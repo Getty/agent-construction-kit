@@ -7,11 +7,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { libCheck } from "./lib-check.ts";
+import { runSurvey } from "./cmd/survey.ts";
 
 const root = dirname(import.meta.dir);
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
   const [command] = argv;
+  if (command === "survey") return runSurvey(argv.slice(1), root);
   if (command === "lib-check") {
     const none = join(mkdtempSync(join(tmpdir(), "ack-lib-check-")), "none");
     const lines = libCheck(join(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
@@ -23,4 +25,4 @@ function main(argv: string[]): number {
   return 2;
 }
 
-process.exit(main(process.argv.slice(2)));
+process.exit(await main(process.argv.slice(2)));
