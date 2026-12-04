@@ -35,6 +35,6 @@ describe("lib-check", () => {
   test("an unknown command is exit 2 with two lines", () => {
     const r = run("src/ack.ts", "nope");
     expect(r.code).toBe(2);
-    expect(r.err.trim().split("\n")).toEqual(["ack: unknown command 'nope'.", "ack: run one of: doctor, lib-check, repo, survey, team"]);
+    expect(r.err.trim().split("\n")).toEqual(["ack: unknown command 'nope'.", "ack: run one of: claude-with, doctor, lib-check, proxy, repo, survey, team, wrappers"]);
   });
 });

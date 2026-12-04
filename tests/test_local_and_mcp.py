@@ -464,8 +464,13 @@ class LocalTest(Sandbox):
 
     @unittest.skipIf(NT, "the sandbox PATH on Windows always includes the host tools")
     def test_probe_local_without_curl_is_one_line_on_stderr(self):
+        # every tool the starter needs, but no curl
         empty = self.root / "emptybin"
         empty.mkdir()
+        for d in ("/usr/bin", "/bin"):
+            for n in os.listdir(d):
+                if n != "curl" and not (empty / n).exists():
+                    os.symlink(os.path.join(d, n), str(empty / n))
         bash = shutil.which("bash")
         r = self.run_cmd(bash, AW, "probe-local", env={"PATH": str(empty)})
         self.assertEqual(r.returncode, 0)
