@@ -1,0 +1,175 @@
+trim		|
+trim	abc	abc|
+trim	  abc  	abc|
+trim	\tx y\t	x y|
+trim	a\r	a|
+trim	\r\n a b \r\n	a b|
+trim	a  b	a  b|
+trim	a\rb	ab|
+trim	  \n  	|
+trim	 x	x|
+is_word	local	yes
+is_word	proxy	yes
+is_word	a	yes
+is_word	abcdefghijklmnop	yes
+is_word	abcdefghijklmnopq	no
+is_word	sk-ABC-DEF	no
+is_word	Local	no
+is_word	x1	no
+is_word		no
+is_word	a b	no
+is_word	a\n	no
+valid_port	1	yes
+valid_port	80	yes
+valid_port	8080	yes
+valid_port	65535	yes
+valid_port	65536	no
+valid_port	99999	no
+valid_port	100000	no
+valid_port	0	no
+valid_port	01	no
+valid_port		no
+valid_port	12a	no
+valid_port	 1	no
+valid_port	-1	no
+valid_port	1 	no
+valid_port	00080	no
+valid_port	18765	yes
+strip_url	https://user:pw@host/path?x=1#f	https://host/path
+strip_url	https://host/a@b/c	https://b/c
+strip_url	http://h:80/p	http://h:80/p
+strip_url	git@github.com:Getty/x.git	git@github.com:Getty/x.git
+strip_url	ssh://git@host/x?y	ssh://host/x
+strip_url	https://a@b@host/p	https://host/p
+strip_url	/plain/path?q	/plain/path
+strip_url	host#frag	host
+strip_url	https://host?a=b@c	https://c
+strip_url	file:///x/y	file:///x/y
+strip_url		
+strip_url	https://	https://
+kebab	Hello World	hello-world
+kebab	p5-Foo-Bar	foo-bar
+kebab	node-foo	foo
+kebab	py-x	x
+kebab	p5-	p5
+kebab	node-	node
+kebab	--a--b--	a-b
+kebab	My_Repo.name	my-repo-name
+kebab	ABC	abc
+kebab	a/b\\c	a-b-c
+kebab		
+kebab	!!!	
+kebab	x y	x-y
+kebab	a\nb	a\nb
+kebab	tail\n	tail
+kebab	P5-Upper	upper
+kebab	p5-node-x	node-x
+kebab	Ünï	n
+kebab	a1-2B	a1-2b
+share_sum	tree	2299040717 96
+share_sum	nonexistent	rc=1 [2299040717 96]
+share_sum	shipped-providers	156040995 391
+key_read	basic A	[plain]
+key_read	basic B	[quoted # not comment]
+key_read	basic C	[single]
+key_read	basic D	[val]
+key_read	basic E	none
+key_read	basic AB	none
+key_read	basic A2	none
+key_read	basic NOPE	none
+key_read	basic 	none
+key_read	bom A	[bom]
+key_read	bom B	[crlf]
+key_read	bom C	[tab]
+key_read	bom D	none
+key_read	bom E	none
+key_read	bom AB	[prefix]
+key_read	bom A2	[other]
+key_read	bom NOPE	none
+key_read	bom 	none
+key_read	last A	[second]
+key_read	last B	[unterminated]
+key_read	last C	[]
+key_read	last D	[spaced value]
+key_read	last E	[a=b=c]
+key_read	last AB	none
+key_read	last A2	none
+key_read	last NOPE	none
+key_read	last 	none
+key_read	missing A	none
+provider	plain|defs|nouser	rc=0\nkeys= PREFIX DESCRIPTION KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL MAX_OUTPUT_TOKENS TOOL_SEARCH PROXY_PORT MCP_CONFIG KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nPREFIX=PLAIN\nDESCRIPTION=Plain\nKEY_VAR=PLAIN_API_KEY\nBASE_URL=https://example.test/v1\nMODEL=m1\nOPUS_MODEL=m1-big\nSONNET_MODEL=m2\nMAX_OUTPUT_TOKENS=1000#notcomment\nTOOL_SEARCH=true\nPROXY_PORT=18765\nMCP_CONFIG=plain.mcp.json\nKEY_FILE_VAR=PLAIN_API_KEY\nKEY_FILE=@/nouser/plain.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://example.test/v1\nANTHROPIC_MODEL=m1\nANTHROPIC_DEFAULT_OPUS_MODEL=m1-big\nANTHROPIC_DEFAULT_SONNET_MODEL=m2\nCLAUDE_CODE_MAX_OUTPUT_TOKENS=1000#notcomment\nENABLE_TOOL_SEARCH=true\nmcp rc=0 path=@/defs/providers/plain.mcp.json\nmcpdir=@/defs/providers
+provider	plain|defs|nouser|PLAIN_MODEL=env-model|PLAIN_BASE_URL=|PLAIN_EFFORT_LEVEL=high	rc=0\nkeys= PREFIX DESCRIPTION KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL MAX_OUTPUT_TOKENS TOOL_SEARCH PROXY_PORT MCP_CONFIG EFFORT_LEVEL KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nPREFIX=PLAIN\nDESCRIPTION=Plain\nKEY_VAR=PLAIN_API_KEY\nBASE_URL=\nMODEL=env-model\nOPUS_MODEL=env-model-big\nSONNET_MODEL=m2\nMAX_OUTPUT_TOKENS=1000#notcomment\nTOOL_SEARCH=true\nPROXY_PORT=18765\nMCP_CONFIG=plain.mcp.json\nEFFORT_LEVEL=high\nKEY_FILE_VAR=PLAIN_API_KEY\nKEY_FILE=@/nouser/plain.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_MODEL=env-model\nANTHROPIC_DEFAULT_OPUS_MODEL=env-model-big\nANTHROPIC_DEFAULT_SONNET_MODEL=m2\nCLAUDE_CODE_MAX_OUTPUT_TOKENS=1000#notcomment\nENABLE_TOOL_SEARCH=true\nCLAUDE_CODE_EFFORT_LEVEL=high\nmcp rc=0 path=@/defs/providers/plain.mcp.json\nmcpdir=@/defs/providers
+provider	plain|defs|nouser|PLAIN_KEY_FILE=/abs/key.env|PLAIN_MCP_CONFIG=other.json	rc=0\nkeys= PREFIX DESCRIPTION KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL MAX_OUTPUT_TOKENS TOOL_SEARCH PROXY_PORT MCP_CONFIG KEY_FILE KEY_FILE_VAR KEY_REQUIRED\nPREFIX=PLAIN\nDESCRIPTION=Plain\nKEY_VAR=PLAIN_API_KEY\nBASE_URL=https://example.test/v1\nMODEL=m1\nOPUS_MODEL=m1-big\nSONNET_MODEL=m2\nMAX_OUTPUT_TOKENS=1000#notcomment\nTOOL_SEARCH=true\nPROXY_PORT=18765\nMCP_CONFIG=other.json\nKEY_FILE=/abs/key.env\nKEY_FILE_VAR=PLAIN_API_KEY\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://example.test/v1\nANTHROPIC_MODEL=m1\nANTHROPIC_DEFAULT_OPUS_MODEL=m1-big\nANTHROPIC_DEFAULT_SONNET_MODEL=m2\nCLAUDE_CODE_MAX_OUTPUT_TOKENS=1000#notcomment\nENABLE_TOOL_SEARCH=true\nack: the MCP file '@/nouser/providers/other.json' does not exist.\nack: create it there, or fix MCP_CONFIG in the definition.\nmcp rc=2 path=\nmcpdir=@/nouser/providers
+provider	crlf|defs|nouser	rc=0\nkeys= PREFIX KEY_VAR BASE_URL KEY_FILE KEY_REQUIRED KEY_FILE_VAR\nPREFIX=CRLF\nKEY_VAR=CRLF_KEY\nBASE_URL=http://x\nKEY_FILE=/home/ack-user/keys/crlf.env\nKEY_REQUIRED=0\nKEY_FILE_VAR=CRLF_KEY\nexports:\nANTHROPIC_BASE_URL=http://x\nmcp rc=0 path=\nmcpdir=@/defs/providers
+provider	loop|defs|nouser	ack: the value of A refers to itself through ${...} references.\nack: break the loop in the definition.\nrc=2
+provider	self|defs|nouser	ack: the value of A refers to itself through ${...} references.\nack: break the loop in the definition.\nrc=2
+provider	unterm|defs|nouser	ack: unterminated ${ in the value of A.\nack: close the reference with }.\nrc=2
+provider	badref|defs|nouser	ack: '${b}' in the value of A is not a key name.\nack: use ${KEY} with a key of the same definition.\nrc=2
+provider	unkref|defs|nouser	ack: the value of A refers to unknown key ${NOPE}.\nack: define NOPE in the definition or remove the reference.\nrc=2
+provider	nokv|defs|nouser	ack: line 3 of '@/defs/providers/nokv.conf' is not KEY=VALUE.\nack: fix or remove that line in the definition.\nrc=2
+provider	badkey|defs|nouser	ack: 'bad key' in '@/defs/providers/badkey.conf' is not a valid key name (only A-Z and _).\nack: rename the key in the definition.\nrc=2
+provider	noprefix|defs|nouser	ack: provider 'noprefix' has no valid PREFIX (A-Z, 0-9 and _, starting with a letter).\nack: set PREFIX=... in its definition.\nrc=2
+provider	lowprefix|defs|nouser	ack: provider 'lowprefix' has no valid PREFIX (A-Z, 0-9 and _, starting with a letter).\nack: set PREFIX=... in its definition.\nrc=2
+provider	pathmcp|defs|nouser	rc=0\nkeys= PREFIX MCP_CONFIG KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nPREFIX=PATHMCP\nMCP_CONFIG=../evil.json\nKEY_FILE_VAR=\nKEY_FILE=@/nouser/pathmcp.env\nKEY_REQUIRED=1\nexports:\nack: MCP_CONFIG '../evil.json' is not a plain file name (no / and no ..).\nack: put the file next to the definition and give only its name.\nmcp rc=2 path=\nmcpdir=@/defs/providers
+provider	missmcp|defs|nouser	rc=0\nkeys= PREFIX MCP_CONFIG KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nPREFIX=MISSMCP\nMCP_CONFIG=gone.json\nKEY_FILE_VAR=\nKEY_FILE=@/nouser/missmcp.env\nKEY_REQUIRED=1\nexports:\nack: the MCP file '@/defs/providers/gone.json' does not exist.\nack: create it there, or fix MCP_CONFIG in the definition.\nmcp rc=2 path=\nmcpdir=@/defs/providers
+provider	ovl|defs|user	rc=0\nkeys= PREFIX BASE_URL MODEL DESCRIPTION HAIKU_MODEL MCP_CONFIG KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nPREFIX=OVL\nBASE_URL=http://shipped\nMODEL=user-model\nDESCRIPTION=shipped\nHAIKU_MODEL=user-haiku\nMCP_CONFIG=ovl.mcp.json\nKEY_FILE_VAR=\nKEY_FILE=@/user/ovl.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=http://shipped\nANTHROPIC_MODEL=user-model\nANTHROPIC_DEFAULT_HAIKU_MODEL=user-haiku\nmcp rc=0 path=@/user/providers/ovl.mcp.json\nmcpdir=@/user/providers
+provider	ovl|defs|user|OVL_MODEL=env-wins	rc=0\nkeys= PREFIX BASE_URL MODEL DESCRIPTION HAIKU_MODEL MCP_CONFIG KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nPREFIX=OVL\nBASE_URL=http://shipped\nMODEL=env-wins\nDESCRIPTION=shipped\nHAIKU_MODEL=user-haiku\nMCP_CONFIG=ovl.mcp.json\nKEY_FILE_VAR=\nKEY_FILE=@/user/ovl.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=http://shipped\nANTHROPIC_MODEL=env-wins\nANTHROPIC_DEFAULT_HAIKU_MODEL=user-haiku\nmcp rc=0 path=@/user/providers/ovl.mcp.json\nmcpdir=@/user/providers
+provider	onlyuser|defs|user	rc=0\nkeys= PREFIX BASE_URL KEY_VAR KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nPREFIX=ONLYUSER\nBASE_URL=http://user\nKEY_VAR=ONLYUSER_KEY\nKEY_FILE_VAR=ONLYUSER_KEY\nKEY_FILE=@/user/onlyuser.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=http://user\nmcp rc=0 path=\nmcpdir=@/defs/providers
+provider	nothere|defs|user	ack: no provider named 'nothere' (looked for @/defs/providers/nothere.conf and @/user/providers/nothere.conf).\nack: choose one of: badkey badref crlf loop lowprefix missmcp nokv noprefix onlyuser ovl pathmcp plain self unkref unterm \nrc=2
+provider	Bad Name|defs|user	ack: 'Bad Name' is not a valid provider name (a-z, 0-9, - and _).\nack: pick a name from the list of providers.\nrc=2
+provider	-x|defs|user	ack: '-x' is not a valid provider name (a-z, 0-9, - and _).\nack: pick a name from the list of providers.\nrc=2
+provider	|defs|user	ack: '' is not a valid provider name (a-z, 0-9, - and _).\nack: pick a name from the list of providers.\nrc=2
+provider	deepseek|../../../share|nouser	rc=0\nkeys= DESCRIPTION UNTESTED PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL SUBAGENT_MODEL CO_AUTHORED_BY CONTEXT_WINDOW AUTOCOMPACT_PCT EFFORT_LEVEL API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=DeepSeek\nUNTESTED=1\nPREFIX=ACK_DEEPSEEK\nKEY_VAR=DEEPSEEK_API_KEY\nBASE_URL=https://api.deepseek.com/anthropic\nMODEL=deepseek-flash[1m]\nOPUS_MODEL=deepseek-flash[1m]\nSONNET_MODEL=deepseek-flash[1m]\nHAIKU_MODEL=deepseek-flash\nSMALL_MODEL=deepseek-flash\nSUBAGENT_MODEL=deepseek-flash\nCO_AUTHORED_BY=deepseek-flash[1m]\nCONTEXT_WINDOW=786432\nAUTOCOMPACT_PCT=70\nEFFORT_LEVEL=max\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=DEEPSEEK_API_KEY\nKEY_FILE=@/nouser/deepseek.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic\nANTHROPIC_MODEL=deepseek-flash[1m]\nANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-flash[1m]\nANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-flash[1m]\nANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash\nANTHROPIC_SMALL_FAST_MODEL=deepseek-flash\nCLAUDE_CODE_SUBAGENT_MODEL=deepseek-flash\nCO_AUTHORED_BY=deepseek-flash[1m]\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=786432\nCLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70\nCLAUDE_CODE_EFFORT_LEVEL=max\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	fireworks|../../../share|nouser	rc=0\nkeys= DESCRIPTION PREFIX KEY_VAR BASE_URL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SUBAGENT_MODEL MODEL SMALL_MODEL CO_AUTHORED_BY CONTEXT_WINDOW AUTOCOMPACT_PCT MAX_OUTPUT_TOKENS MAX_THINKING_TOKENS API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Fireworks AI\nPREFIX=ACK_FIREWORKS\nKEY_VAR=FIREWORKS_API_KEY\nBASE_URL=https://api.fireworks.ai/inference\nOPUS_MODEL=accounts/fireworks/models/glm-5p2\nSONNET_MODEL=accounts/fireworks/models/glm-5p2\nHAIKU_MODEL=accounts/fireworks/models/glm-5p1\nSUBAGENT_MODEL=accounts/fireworks/models/glm-5p1\nMODEL=accounts/fireworks/models/glm-5p2\nSMALL_MODEL=accounts/fireworks/models/glm-5p1\nCO_AUTHORED_BY=accounts/fireworks/models/glm-5p2 via Fireworks AI\nCONTEXT_WINDOW=200000\nAUTOCOMPACT_PCT=70\nMAX_OUTPUT_TOKENS=64000\nMAX_THINKING_TOKENS=32000\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=FIREWORKS_API_KEY\nKEY_FILE=@/nouser/fireworks.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://api.fireworks.ai/inference\nANTHROPIC_DEFAULT_OPUS_MODEL=accounts/fireworks/models/glm-5p2\nANTHROPIC_DEFAULT_SONNET_MODEL=accounts/fireworks/models/glm-5p2\nANTHROPIC_DEFAULT_HAIKU_MODEL=accounts/fireworks/models/glm-5p1\nCLAUDE_CODE_SUBAGENT_MODEL=accounts/fireworks/models/glm-5p1\nANTHROPIC_MODEL=accounts/fireworks/models/glm-5p2\nANTHROPIC_SMALL_FAST_MODEL=accounts/fireworks/models/glm-5p1\nCO_AUTHORED_BY=accounts/fireworks/models/glm-5p2 via Fireworks AI\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=200000\nCLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70\nCLAUDE_CODE_MAX_OUTPUT_TOKENS=64000\nMAX_THINKING_TOKENS=32000\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	huggingface|../../../share|nouser	rc=0\nkeys= DESCRIPTION PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL CO_AUTHORED_BY MAX_THINKING_TOKENS UNKNOWN_MODEL_WINDOW API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Hugging Face Inference Providers\nPREFIX=ACK_HUGGINGFACE\nKEY_VAR=HF_TOKEN\nBASE_URL=https://router.huggingface.co\nMODEL=zai-org/GLM-5.1\nOPUS_MODEL=zai-org/GLM-5.1\nSONNET_MODEL=zai-org/GLM-5.1\nHAIKU_MODEL=zai-org/GLM-5.1\nSMALL_MODEL=zai-org/GLM-5.1\nCO_AUTHORED_BY=zai-org/GLM-5.1\nMAX_THINKING_TOKENS=0\nUNKNOWN_MODEL_WINDOW=1\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=HF_TOKEN\nKEY_FILE=@/nouser/huggingface.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://router.huggingface.co\nANTHROPIC_MODEL=zai-org/GLM-5.1\nANTHROPIC_DEFAULT_OPUS_MODEL=zai-org/GLM-5.1\nANTHROPIC_DEFAULT_SONNET_MODEL=zai-org/GLM-5.1\nANTHROPIC_DEFAULT_HAIKU_MODEL=zai-org/GLM-5.1\nANTHROPIC_SMALL_FAST_MODEL=zai-org/GLM-5.1\nCO_AUTHORED_BY=zai-org/GLM-5.1\nMAX_THINKING_TOKENS=0\nCLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	kimi|../../../share|nouser	rc=0\nkeys= DESCRIPTION PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL FABLE_MODEL SMALL_MODEL SUBAGENT_MODEL CO_AUTHORED_BY CONTEXT_WINDOW AUTOCOMPACT_PCT MAX_OUTPUT_TOKENS EFFORT_LEVEL API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Moonshot AI Kimi\nPREFIX=ACK_MOONSHOT\nKEY_VAR=MOONSHOT_API_KEY\nBASE_URL=https://api.moonshot.ai/anthropic\nMODEL=kimi-k3[1m]\nOPUS_MODEL=kimi-k3[1m]\nSONNET_MODEL=kimi-k3[1m]\nHAIKU_MODEL=kimi-k3[1m]\nFABLE_MODEL=kimi-k3[1m]\nSMALL_MODEL=kimi-k3[1m]\nSUBAGENT_MODEL=kimi-k3[1m]\nCO_AUTHORED_BY=kimi-k3[1m]\nCONTEXT_WINDOW=1000000\nAUTOCOMPACT_PCT=70\nMAX_OUTPUT_TOKENS=131072\nEFFORT_LEVEL=max\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=MOONSHOT_API_KEY\nKEY_FILE=@/nouser/kimi.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://api.moonshot.ai/anthropic\nANTHROPIC_MODEL=kimi-k3[1m]\nANTHROPIC_DEFAULT_OPUS_MODEL=kimi-k3[1m]\nANTHROPIC_DEFAULT_SONNET_MODEL=kimi-k3[1m]\nANTHROPIC_DEFAULT_HAIKU_MODEL=kimi-k3[1m]\nANTHROPIC_DEFAULT_FABLE_MODEL=kimi-k3[1m]\nANTHROPIC_SMALL_FAST_MODEL=kimi-k3[1m]\nCLAUDE_CODE_SUBAGENT_MODEL=kimi-k3[1m]\nCO_AUTHORED_BY=kimi-k3[1m]\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000\nCLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70\nCLAUDE_CODE_MAX_OUTPUT_TOKENS=131072\nCLAUDE_CODE_EFFORT_LEVEL=max\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	minimax|../../../share|nouser	rc=0\nkeys= DESCRIPTION PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL CO_AUTHORED_BY CONTEXT_WINDOW AUTOCOMPACT_PCT MAX_OUTPUT_TOKENS MAX_THINKING_TOKENS API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH MCP_CONFIG KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=MiniMax (Anthropic-compatible API)\nPREFIX=ACK_MINIMAX\nKEY_VAR=MINIMAX_API_KEY\nBASE_URL=https://api.minimax.io/anthropic\nMODEL=MiniMax-M3.1-Flash\nOPUS_MODEL=MiniMax-M3.1-Flash\nSONNET_MODEL=MiniMax-M3.1-Flash\nHAIKU_MODEL=MiniMax-M3.1-Flash\nSMALL_MODEL=MiniMax-M3.1-Flash\nCO_AUTHORED_BY=MiniMax-M3.1-Flash <model@minimax.io>\nCONTEXT_WINDOW=800000\nAUTOCOMPACT_PCT=70\nMAX_OUTPUT_TOKENS=64000\nMAX_THINKING_TOKENS=32000\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nMCP_CONFIG=minimax.mcp.json\nKEY_FILE_VAR=MINIMAX_API_KEY\nKEY_FILE=@/nouser/minimax.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://api.minimax.io/anthropic\nANTHROPIC_MODEL=MiniMax-M3.1-Flash\nANTHROPIC_DEFAULT_OPUS_MODEL=MiniMax-M3.1-Flash\nANTHROPIC_DEFAULT_SONNET_MODEL=MiniMax-M3.1-Flash\nANTHROPIC_DEFAULT_HAIKU_MODEL=MiniMax-M3.1-Flash\nANTHROPIC_SMALL_FAST_MODEL=MiniMax-M3.1-Flash\nCO_AUTHORED_BY=MiniMax-M3.1-Flash <model@minimax.io>\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=800000\nCLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70\nCLAUDE_CODE_MAX_OUTPUT_TOKENS=64000\nMAX_THINKING_TOKENS=32000\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=@/../../../share/providers/minimax.mcp.json\nmcpdir=@/../../../share/providers
+provider	novita|../../../share|nouser	rc=0\nkeys= DESCRIPTION UNTESTED PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL CO_AUTHORED_BY UNKNOWN_MODEL_WINDOW API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Novita AI\nUNTESTED=1\nPREFIX=ACK_NOVITA\nKEY_VAR=NOVITA_API_KEY\nBASE_URL=https://api.novita.ai/anthropic\nMODEL=moonshotai/kimi-k3.1-pro\nOPUS_MODEL=moonshotai/kimi-k3.1-pro\nSONNET_MODEL=moonshotai/kimi-k3.1-pro\nHAIKU_MODEL=deepseek/deepseek-v4.1-flash\nSMALL_MODEL=deepseek/deepseek-v4.1-flash\nCO_AUTHORED_BY=moonshotai/kimi-k3.1-pro\nUNKNOWN_MODEL_WINDOW=1\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=NOVITA_API_KEY\nKEY_FILE=@/nouser/novita.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://api.novita.ai/anthropic\nANTHROPIC_MODEL=moonshotai/kimi-k3.1-pro\nANTHROPIC_DEFAULT_OPUS_MODEL=moonshotai/kimi-k3.1-pro\nANTHROPIC_DEFAULT_SONNET_MODEL=moonshotai/kimi-k3.1-pro\nANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek/deepseek-v4.1-flash\nANTHROPIC_SMALL_FAST_MODEL=deepseek/deepseek-v4.1-flash\nCO_AUTHORED_BY=moonshotai/kimi-k3.1-pro\nCLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	ollama|../../../share|nouser	rc=0\nkeys= DESCRIPTION PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL CO_AUTHORED_BY CONTEXT_WINDOW AUTOCOMPACT_PCT MAX_OUTPUT_TOKENS MAX_THINKING_TOKENS API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Ollama Cloud\nPREFIX=ACK_OLLAMA\nKEY_VAR=OLLAMA_CLOUD_API_KEY\nBASE_URL=https://ollama.com\nMODEL=deepseek-v4-flash\nOPUS_MODEL=deepseek-v4-flash\nSONNET_MODEL=deepseek-v4-flash\nHAIKU_MODEL=deepseek-v4-flash\nSMALL_MODEL=deepseek-v4-flash\nCO_AUTHORED_BY=deepseek-v4-flash\nCONTEXT_WINDOW=800000\nAUTOCOMPACT_PCT=70\nMAX_OUTPUT_TOKENS=64000\nMAX_THINKING_TOKENS=32000\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=OLLAMA_CLOUD_API_KEY\nKEY_FILE=@/nouser/ollama.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://ollama.com\nANTHROPIC_MODEL=deepseek-v4-flash\nANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-flash\nANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-flash\nANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4-flash\nANTHROPIC_SMALL_FAST_MODEL=deepseek-v4-flash\nCO_AUTHORED_BY=deepseek-v4-flash\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=800000\nCLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70\nCLAUDE_CODE_MAX_OUTPUT_TOKENS=64000\nMAX_THINKING_TOKENS=32000\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	openai|../../../share|nouser	rc=0\nkeys= DESCRIPTION PREFIX KEY_REQUIRED AUTH_TOKEN PREFLIGHT PROXY_PORT BASE_URL OPUS_MODEL SONNET_MODEL HAIKU_MODEL FABLE_MODEL SMALL_MODEL MODEL OPUS_MODEL_NAME SONNET_MODEL_NAME HAIKU_MODEL_NAME FABLE_MODEL_NAME CO_AUTHORED_BY UNKNOWN_MODEL_WINDOW KEY_FILE_VAR KEY_FILE\nDESCRIPTION=OpenAI through claude-code-proxy (ChatGPT subscription)\nPREFIX=ACK_OPENAI\nKEY_REQUIRED=0\nAUTH_TOKEN=proxy\nPREFLIGHT=proxy\nPROXY_PORT=18765\nBASE_URL=http://127.0.0.1:18765\nOPUS_MODEL=gpt-5.6-sol\nSONNET_MODEL=gpt-5.6-terra\nHAIKU_MODEL=gpt-5.6-luna\nFABLE_MODEL=gpt-6-astra\nSMALL_MODEL=gpt-5.6-luna\nMODEL=gpt-5.6-sol\nOPUS_MODEL_NAME=GPT-5.6 Sol\nSONNET_MODEL_NAME=GPT-5.6 Terra\nHAIKU_MODEL_NAME=GPT-5.6 Luna\nFABLE_MODEL_NAME=GPT-6 Astra\nCO_AUTHORED_BY=gpt-5.6-sol\nUNKNOWN_MODEL_WINDOW=1\nKEY_FILE_VAR=\nKEY_FILE=@/nouser/openai.env\nexports:\nANTHROPIC_BASE_URL=http://127.0.0.1:18765\nANTHROPIC_DEFAULT_OPUS_MODEL=gpt-5.6-sol\nANTHROPIC_DEFAULT_SONNET_MODEL=gpt-5.6-terra\nANTHROPIC_DEFAULT_HAIKU_MODEL=gpt-5.6-luna\nANTHROPIC_DEFAULT_FABLE_MODEL=gpt-6-astra\nANTHROPIC_SMALL_FAST_MODEL=gpt-5.6-luna\nANTHROPIC_MODEL=gpt-5.6-sol\nANTHROPIC_DEFAULT_OPUS_MODEL_NAME=GPT-5.6 Sol\nANTHROPIC_DEFAULT_SONNET_MODEL_NAME=GPT-5.6 Terra\nANTHROPIC_DEFAULT_HAIKU_MODEL_NAME=GPT-5.6 Luna\nANTHROPIC_DEFAULT_FABLE_MODEL_NAME=GPT-6 Astra\nCO_AUTHORED_BY=gpt-5.6-sol\nCLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	openrouter|../../../share|nouser	rc=0\nkeys= DESCRIPTION UNTESTED PREFIX KEY_VAR API_KEY_EMPTY BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL CO_AUTHORED_BY API_TIMEOUT_MS KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=OpenRouter (one key, many vendors)\nUNTESTED=1\nPREFIX=ACK_OPENROUTER\nKEY_VAR=OPENROUTER_API_KEY\nAPI_KEY_EMPTY=1\nBASE_URL=https://openrouter.ai/api\nMODEL=~anthropic/claude-sonnet-latest\nOPUS_MODEL=~anthropic/claude-opus-latest\nSONNET_MODEL=~anthropic/claude-sonnet-latest\nHAIKU_MODEL=~anthropic/claude-haiku-latest\nSMALL_MODEL=~anthropic/claude-haiku-latest\nCO_AUTHORED_BY=~anthropic/claude-sonnet-latest\nAPI_TIMEOUT_MS=3000000\nKEY_FILE_VAR=OPENROUTER_API_KEY\nKEY_FILE=@/nouser/openrouter.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://openrouter.ai/api\nANTHROPIC_MODEL=~anthropic/claude-sonnet-latest\nANTHROPIC_DEFAULT_OPUS_MODEL=~anthropic/claude-opus-latest\nANTHROPIC_DEFAULT_SONNET_MODEL=~anthropic/claude-sonnet-latest\nANTHROPIC_DEFAULT_HAIKU_MODEL=~anthropic/claude-haiku-latest\nANTHROPIC_SMALL_FAST_MODEL=~anthropic/claude-haiku-latest\nCO_AUTHORED_BY=~anthropic/claude-sonnet-latest\nAPI_TIMEOUT_MS=3000000\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	qwen|../../../share|nouser	rc=0\nkeys= DESCRIPTION UNTESTED PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL CO_AUTHORED_BY CONTEXT_WINDOW MAX_CONTEXT_TOKENS AUTOCOMPACT_PCT API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Alibaba Qwen (Coding Plan, international)\nUNTESTED=1\nPREFIX=ACK_QWEN\nKEY_VAR=DASHSCOPE_API_KEY\nBASE_URL=https://coding-intl.dashscope.aliyuncs.com/apps/anthropic\nMODEL=qwen3.7-plus\nOPUS_MODEL=qwen3.7-plus\nSONNET_MODEL=qwen3.7-plus\nHAIKU_MODEL=qwen3.7-plus\nSMALL_MODEL=qwen3.7-plus\nCO_AUTHORED_BY=qwen3.7-plus\nCONTEXT_WINDOW=1000000\nMAX_CONTEXT_TOKENS=1000000\nAUTOCOMPACT_PCT=70\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=DASHSCOPE_API_KEY\nKEY_FILE=@/nouser/qwen.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://coding-intl.dashscope.aliyuncs.com/apps/anthropic\nANTHROPIC_MODEL=qwen3.7-plus\nANTHROPIC_DEFAULT_OPUS_MODEL=qwen3.7-plus\nANTHROPIC_DEFAULT_SONNET_MODEL=qwen3.7-plus\nANTHROPIC_DEFAULT_HAIKU_MODEL=qwen3.7-plus\nANTHROPIC_SMALL_FAST_MODEL=qwen3.7-plus\nCO_AUTHORED_BY=qwen3.7-plus\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000\nCLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	synthetic|../../../share|nouser	rc=0\nkeys= DESCRIPTION UNTESTED PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL SUBAGENT_MODEL CO_AUTHORED_BY UNKNOWN_MODEL_WINDOW API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Synthetic (open models, flat subscription)\nUNTESTED=1\nPREFIX=ACK_SYNTHETIC\nKEY_VAR=SYNTHETIC_API_KEY\nBASE_URL=https://api.synthetic.new/anthropic\nMODEL=syn:large:vision\nOPUS_MODEL=syn:large:vision\nSONNET_MODEL=syn:large:vision\nHAIKU_MODEL=syn:small:text\nSMALL_MODEL=syn:small:text\nSUBAGENT_MODEL=syn:large:vision\nCO_AUTHORED_BY=syn:large:vision\nUNKNOWN_MODEL_WINDOW=1\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=SYNTHETIC_API_KEY\nKEY_FILE=@/nouser/synthetic.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://api.synthetic.new/anthropic\nANTHROPIC_MODEL=syn:large:vision\nANTHROPIC_DEFAULT_OPUS_MODEL=syn:large:vision\nANTHROPIC_DEFAULT_SONNET_MODEL=syn:large:vision\nANTHROPIC_DEFAULT_HAIKU_MODEL=syn:small:text\nANTHROPIC_SMALL_FAST_MODEL=syn:small:text\nCLAUDE_CODE_SUBAGENT_MODEL=syn:large:vision\nCO_AUTHORED_BY=syn:large:vision\nCLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider	zai|../../../share|nouser	rc=0\nkeys= DESCRIPTION UNTESTED PREFIX KEY_VAR BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL SMALL_MODEL CO_AUTHORED_BY CONTEXT_WINDOW MAX_CONTEXT_TOKENS AUTOCOMPACT_PCT API_TIMEOUT_MS MAX_TOOL_CHAR_BUDGET DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS TOOL_SEARCH KEY_FILE_VAR KEY_FILE KEY_REQUIRED\nDESCRIPTION=Z.ai GLM\nUNTESTED=1\nPREFIX=ACK_ZAI\nKEY_VAR=ZAI_API_KEY\nBASE_URL=https://api.z.ai/api/anthropic\nMODEL=glm-5.3[1m]\nOPUS_MODEL=glm-5.3[1m]\nSONNET_MODEL=glm-5.3[1m]\nHAIKU_MODEL=glm-5.3-flash[1m]\nSMALL_MODEL=glm-5.3-flash[1m]\nCO_AUTHORED_BY=glm-5.3[1m]\nCONTEXT_WINDOW=1000000\nMAX_CONTEXT_TOKENS=1000000\nAUTOCOMPACT_PCT=70\nAPI_TIMEOUT_MS=3000000\nMAX_TOOL_CHAR_BUDGET=48000\nDISABLE_NONESSENTIAL_TRAFFIC=1\nDISABLE_EXPERIMENTAL_BETAS=1\nTOOL_SEARCH=false\nKEY_FILE_VAR=ZAI_API_KEY\nKEY_FILE=@/nouser/zai.env\nKEY_REQUIRED=1\nexports:\nANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic\nANTHROPIC_MODEL=glm-5.3[1m]\nANTHROPIC_DEFAULT_OPUS_MODEL=glm-5.3[1m]\nANTHROPIC_DEFAULT_SONNET_MODEL=glm-5.3[1m]\nANTHROPIC_DEFAULT_HAIKU_MODEL=glm-5.3-flash[1m]\nANTHROPIC_SMALL_FAST_MODEL=glm-5.3-flash[1m]\nCO_AUTHORED_BY=glm-5.3[1m]\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000\nCLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70\nAPI_TIMEOUT_MS=3000000\nSLASH_COMMAND_TOOL_CHAR_BUDGET=48000\nCLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nCLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\nENABLE_TOOL_SEARCH=false\nmcp rc=0 path=\nmcpdir=@/../../../share/providers
+provider_names	defs+user	badkey badref crlf loop lowprefix missmcp nokv noprefix onlyuser ovl pathmcp plain self unkref unterm 
+export_name	DESCRIPTION	none
+export_name	KEY_VAR	none
+export_name	KEY_FILE	none
+export_name	KEY_FILE_VAR	none
+export_name	KEY_REQUIRED	none
+export_name	AUTH_TOKEN	none
+export_name	API_KEY_EMPTY	none
+export_name	UNTESTED	none
+export_name	PREFLIGHT	none
+export_name	PROXY_PORT	none
+export_name	BARE	none
+export_name	MCP_CONFIG	none
+export_name	BASE_URL	ANTHROPIC_BASE_URL
+export_name	MODEL	ANTHROPIC_MODEL
+export_name	OPUS_MODEL	ANTHROPIC_DEFAULT_OPUS_MODEL
+export_name	SONNET_MODEL	ANTHROPIC_DEFAULT_SONNET_MODEL
+export_name	HAIKU_MODEL	ANTHROPIC_DEFAULT_HAIKU_MODEL
+export_name	FABLE_MODEL	ANTHROPIC_DEFAULT_FABLE_MODEL
+export_name	OPUS_MODEL_NAME	ANTHROPIC_DEFAULT_OPUS_MODEL_NAME
+export_name	SONNET_MODEL_NAME	ANTHROPIC_DEFAULT_SONNET_MODEL_NAME
+export_name	HAIKU_MODEL_NAME	ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME
+export_name	FABLE_MODEL_NAME	ANTHROPIC_DEFAULT_FABLE_MODEL_NAME
+export_name	SMALL_MODEL	ANTHROPIC_SMALL_FAST_MODEL
+export_name	SUBAGENT_MODEL	CLAUDE_CODE_SUBAGENT_MODEL
+export_name	CO_AUTHORED_BY	CO_AUTHORED_BY
+export_name	API_TIMEOUT_MS	API_TIMEOUT_MS
+export_name	CONTEXT_WINDOW	CLAUDE_CODE_AUTO_COMPACT_WINDOW
+export_name	MAX_CONTEXT_TOKENS	CLAUDE_CODE_MAX_CONTEXT_TOKENS
+export_name	AUTOCOMPACT_PCT	CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+export_name	MAX_OUTPUT_TOKENS	CLAUDE_CODE_MAX_OUTPUT_TOKENS
+export_name	MAX_THINKING_TOKENS	MAX_THINKING_TOKENS
+export_name	EFFORT_LEVEL	CLAUDE_CODE_EFFORT_LEVEL
+export_name	MAX_TOOL_CHAR_BUDGET	SLASH_COMMAND_TOOL_CHAR_BUDGET
+export_name	TOOL_SEARCH	ENABLE_TOOL_SEARCH
+export_name	DISABLE_NONESSENTIAL_TRAFFIC	CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+export_name	DISABLE_EXPERIMENTAL_BETAS	CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS
+export_name	UNKNOWN_MODEL_WINDOW	CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT
+export_name	PREFIX	none
+export_name	NOPE	none
+clear_vars		ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_CUSTOM_HEADERS CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY
+known_keys		DESCRIPTION KEY_VAR KEY_FILE KEY_FILE_VAR KEY_REQUIRED AUTH_TOKEN API_KEY_EMPTY UNTESTED PREFLIGHT PROXY_PORT BARE MCP_CONFIG BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL FABLE_MODEL OPUS_MODEL_NAME SONNET_MODEL_NAME HAIKU_MODEL_NAME FABLE_MODEL_NAME SMALL_MODEL SUBAGENT_MODEL CO_AUTHORED_BY API_TIMEOUT_MS CONTEXT_WINDOW MAX_CONTEXT_TOKENS AUTOCOMPACT_PCT MAX_OUTPUT_TOKENS MAX_THINKING_TOKENS EFFORT_LEVEL MAX_TOOL_CHAR_BUDGET TOOL_SEARCH DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS UNKNOWN_MODEL_WINDOW

@@ -2,6 +2,11 @@
   "sources": {
     "getty": {
       "git": "https://github.com/Getty/skills"
+    },
+    "agent-bun-runtime": {
+      "git": "https://github.com/Getty/agent-bun-runtime",
+      "ref": "v0.2.1",
+      "path": "skills"
     }
   },
   "install": {
@@ -10,7 +15,13 @@
     ],
     "skills": [
       "getty-git-commit-style@getty",
-      "getty-git-usage@getty"
+      "getty-git-usage@getty",
+      "getty-bun@agent-bun-runtime",
+      "getty-bun-install@agent-bun-runtime",
+      "getty-bun-integration@agent-bun-runtime"
     ]
+  },
+  "vars": {
+    "bun_version": "1.4.5"
   }
 }

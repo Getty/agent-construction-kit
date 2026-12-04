@@ -5,6 +5,8 @@ on:
   pull_request:
 
 jobs:
+  # The bash scripts and their Python tests: the acceptance of the move to TypeScript
+  # (each script leaves this job when its port is done).
   test:
     strategy:
       fail-fast: false
@@ -22,3 +24,27 @@ jobs:
       - name: Run tests
         # `python`, not `python3`: setup-python on Windows provides no python3 name.
         run: python -m unittest discover -s tests -v
+
+  # The TypeScript chain (getty-bun): frozen install, typecheck, the suite, the dist bundle
+  # against a rebuild, and on Ubuntu the getty-bun starters against a fresh render
+  # (scripts/check-starters.ts: the render is platform-independent). All three legs are required.
+  bun:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: bun (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      # package.json gettyBun.bunVersion; the next step fails when the two disagree.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: bun -e "const pin = require('./package.json').gettyBun.bunVersion; if (Bun.version !== pin) { console.error('ci.yml sets up Bun ' + Bun.version + ', package.json gettyBun.bunVersion pins ' + pin); process.exit(1); }"
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run check-dist
+      - if: matrix.os == 'ubuntu-latest'
+        run: bun run check-starters

@@ -1,1 +1,11 @@
 * text=auto eol=lf
+
+# The getty-bun starters and the polyglot are byte-exact, LF.
+/bootstrap/getty-bun.sh text eol=lf
+/bootstrap/getty-bun.ps1 text eol=lf
+/bootstrap/getty-bun.cmd text eol=lf
+/dist/* text eol=lf
+
+# Byte-exact fixtures: CRLF and BOM files of the library tests.
+/tests/fixtures/lib/defs/providers/crlf.conf -text
+/tests/fixtures/lib/keys/*.env -text
