@@ -14,6 +14,9 @@ FAKE_SKILLETOR = ROOT / "tests" / "fake" / "skilletor"
 def sandbox_env(home, fakebin):
     """The environment every sandboxed child gets; reads os.environ at call time."""
     env = {"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % fakebin}
+    # the scripts run on Getty's Bun: a shared GETTY_HOME keeps every sandbox from downloading it
+    if "GETTY_HOME" in os.environ:
+        env["GETTY_HOME"] = os.environ["GETTY_HOME"]
     if os.name == "nt":
         # Windows: the sandbox PATH is fakebin plus the host PATH (bash needs
         # its own directories), so isolation is weaker there, by necessity.

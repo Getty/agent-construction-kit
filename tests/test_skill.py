@@ -15,8 +15,10 @@ TUNE_SKILL = SKILLS_DIR / "agent-tune" / "SKILL.md"
 README = ROOT / "README.md"
 PROVIDER_DIR = ROOT / "share" / "providers"
 AW = str(ROOT / "bin" / "ack-wrappers")
+# the ported commands: their text lives in src/cmd/*.ts, bin/ack-* and share/claude-with start them
 SCRIPTS = sorted(p for p in (ROOT / "bin").iterdir() if p.is_file()) + \
-    [ROOT / "share" / "claude-with", ROOT / "share" / "lib.sh"]
+    [ROOT / "share" / "claude-with", ROOT / "share" / "lib.sh"] + \
+    sorted(p for p in (ROOT / "src" / "cmd").glob("*.ts") if not p.name.endswith(".test.ts"))
 REFS = SKILL_DIR / "references"
 MACHINE_REFS = MACHINE_DIR / "references"
 MACHINE = MACHINE_REFS / "machine.md"
@@ -129,9 +131,9 @@ def spans(text):
 
 
 # How the scripts print a result line's name and its status.
-NAME_FORMS = (r"'{}(?:\\t|%s)", r"\bkind={}\b", r"\bfor kind in [\w ]*\b{}\b",
-              r"\bemit {} \w+")
-STATUS_FORMS = (r"(?:\\t|%s){}(?:\\t|%s)", r'\bst="{}"', r'"\$kind" {}\b',
+NAME_FORMS = (r"['\"`]{}(?:\\t|%s)", r"\bkind={}\b", r"\bfor kind in [\w ]*\b{}\b",
+              r"\bconst kind of \[[\w\", ]*\b{}\b", r"\bemit {} \w+")
+STATUS_FORMS = (r"(?:\\t|%s){}(?:\\t|%s)", r'\bst ?= ?"{}"', r'"\$kind" {}\b',
                 r"\bemit [\w-]+ {}\b", r"\bfor \w+ in [\w ]*\b{}\b")
 DOCTOR_STATUS = r'\bemit "?[\w:$-]+"? {}\b|\btool_line [\w-]+ "[^"]*" {}\b'
 
@@ -462,7 +464,7 @@ class SkillTest(Sandbox):
                 reasons.append((MACHINE.name, m.group(1)))
         self.assertGreater(len(reasons), 5)
         for where, reason in reasons:
-            self.assertTrue(re.search(r'(?:reason="|%%s)%s' % re.escape(reason), src),
+            self.assertTrue(re.search(r'(?:reason ?= ?["\'`]|reason="|%%s|\\t)%s' % re.escape(reason), src),
                             "%s: `test` gives no reason starting with `%s`" % (where, reason))
 
     def test_every_proxy_exit_code_named_is_in_its_header(self):
@@ -503,7 +505,8 @@ class SkillTest(Sandbox):
         # Getty/skills and Getty/karr are skilletor sources, named `getty` and `karr`;
         # the house rules and their bundle carry the names that source gives them
         allowed = ("Getty/marketplace", "github.com/Getty/", "marketplace:getty",
-                   "Getty/skills", "Getty/karr", "@getty", '"getty"', "`getty`", "getty=")
+                   "Getty/skills", "Getty/karr", "@getty", '"getty"', "`getty`", "getty=",
+                   "getty-bun")
         files = [p for top in ("skills", "share") for p in (ROOT / top).rglob("*") if p.is_file()]
         files.append(README)
         self.assertGreater(len(files), 5)

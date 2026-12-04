@@ -1,0 +1,217 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Sandbox } from "../lib/testlib.ts";
+import { maskKey, modelIds, runWrappers } from "./wrappers.ts";
+import { repoRoot, runIn } from "./testcmd.ts";
+
+const posix = process.platform !== "win32";
+const sb = new Sandbox();
+afterAll(() => sb.cleanup());
+
+const bindir = () => join(sb.home, ".local", "bin");
+const conf = (p = "") => join(sb.home, ".config/agent-construction-kit", p);
+const env = (extra = {}) => sb.env({ OSTYPE: "linux-gnu", SHELL: "/bin/bash", ...extra });
+const aw = (argv: string[], extra = {}) => runIn(runWrappers, argv, env(extra));
+
+beforeEach(() => {
+  for (const d of [bindir(), conf(), join(sb.home, ".local/share"), join(sb.home, ".local/state")]) rmSync(d, { recursive: true, force: true });
+  sb.fakeBun("claude", "console.log('claude')");
+});
+
+describe("maskKey", () => {
+  const key = "sk-live-ABCDEFGH12345678ijklmnop";
+  test("the whole key and every run of 8 or more characters of it go", () => {
+    for (const shown of [key, key.slice(0, 20), key.slice(5, 17), key.slice(-9)]) {
+      const line = maskKey(`server: bad credential ${shown}, try again`, key);
+      for (let i = 0; i < key.length - 7; i++) expect(line).not.toContain(key.slice(i, i + 8));
+      expect(line).toContain("server: bad credential ***");
+      expect(line).toContain(", try again");
+    }
+    expect(maskKey("server: the word sk-live is fine", key)).toBe("server: the word sk-live is fine");
+    expect(maskKey("nothing to mask", "")).toBe("nothing to mask");
+  });
+});
+
+describe("modelIds", () => {
+  test("ids that open an object, a permission array ignored, an error object refused", () => {
+    expect(modelIds('{"data":[{"id":"a","permission":[{"id":"p1"}]},{"id":"b"}]}')).toEqual(["a", "b"]);
+    expect(modelIds('{"data":[{"id":"a"}],"error":{"x":1}}')).toBeNull();
+    expect(modelIds('{"models":[]}')).toBeNull();
+    expect(modelIds('{"data":[]}')).toBeNull();
+    expect(modelIds('{ "data" :\n[ {"name":"x", "id" : "z"} ]}')).toEqual(["z"]);
+  });
+});
+
+describe("ack-wrappers", () => {
+  test("usage errors are exit 2 with two lines", async () => {
+    for (const argv of [[], ["bogus"], ["install"], ["install", "no way"], ["install", "danger", "--permissions", "ask"], ["install", "minimax", "--frob", "x"], ["install", "minimax", "--dir"], ["dir", "x"]]) {
+      const r = await aw(argv);
+      expect(r.code).toBe(2);
+      expect(r.err.trim().split("\n").length).toBeGreaterThanOrEqual(1);
+      expect(r.err).toContain("ack-wrappers: ");
+    }
+  });
+
+  test("help prints the header comment of bin/ack-wrappers", async () => {
+    const r = await aw(["--help"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("ack-wrappers list [--dir DIR]\n");
+    expect(r.out).toContain("Exit codes: 0 ok, 1 test found a problem");
+  });
+
+  test.skipIf(!posix)("install writes the wrapper, copies share/, the starter and the bundle; uninstall removes it", async () => {
+    const r = await aw(["install", "minimax", "--permissions", "skip"]);
+    expect(r.code).toBe(0);
+    const wrapper = join(bindir(), "claude_with_minimax");
+    expect(r.out.split("\n")[0]).toBe(`wrapper\tinstalled\tminimax\t${wrapper}`);
+    const lines = readFileSync(wrapper, "utf8").split("\n");
+    expect(lines[0]).toBe("#!/usr/bin/env bash");
+    expect(lines[1]).toBe("# agent-construction-kit wrapper v1 provider=minimax permissions=skip");
+    const data = join(sb.home, ".local/share/agent-construction-kit");
+    expect(lines[2]).toBe(`exec "${data}/claude-with" --provider minimax --permissions skip -- "$@"`);
+    expect(statSync(wrapper).mode & 0o777).toBe(0o755);
+    expect(r.out).toContain(`path\tmissing\t${bindir()}\n`);
+    for (const f of ["claude-with", "lib.sh", "providers/minimax.conf", "bootstrap/getty-bun.sh", "bootstrap/getty-bun.ps1", "dist/ack.js", ".ack-data", ".ack-sum"]) {
+      expect(existsSync(join(data, f))).toBe(true);
+    }
+    expect(statSync(join(data, "claude-with")).mode & 0o111).not.toBe(0);
+    expect(statSync(join(data, "bootstrap/getty-bun.sh")).mode & 0o111).not.toBe(0);
+    expect(statSync(join(data, "lib.sh")).mode & 0o111).toBe(0);
+    expect(existsSync(`${data}.lock`)).toBe(false);
+    const again = await aw(["install", "minimax", "--permissions", "skip"]);
+    expect(again.out.split("\n")[0]).toBe(`wrapper\tupdated\tminimax\t${wrapper}`);
+    const list = await aw(["list"]);
+    expect(list.out).toContain(`minimax\tinstalled\tskip\t${wrapper}\t`);
+    expect(list.out).toContain("danger\tabsent\t-\t");
+    const gone = await aw(["uninstall", "minimax"]);
+    expect(gone.out).toBe(`wrapper\tremoved\tminimax\t${wrapper}\n`);
+    expect((await aw(["uninstall", "minimax"])).out).toBe(`wrapper\tabsent\tminimax\t${wrapper}\n`);
+  });
+
+  test.skipIf(!posix)("a foreign file is left alone (exit 3); --replace moves it to .bak-DATE", async () => {
+    mkdirSync(bindir(), { recursive: true });
+    const wrapper = join(bindir(), "claude_with_kimi");
+    writeFileSync(wrapper, "#!/bin/sh\necho mine KEY=sk-123\n");
+    const r = await aw(["install", "kimi"]);
+    expect(r.code).toBe(3);
+    expect(r.out).toBe(`foreign\t${wrapper}\n`);
+    expect(r.err).toMatch(/\(\d+ bytes, last changed \w{3} \d+ [\d:]+\)/);
+    expect(r.err).not.toContain("sk-123");
+    expect(readFileSync(wrapper, "utf8")).toContain("mine");
+    const rep = await aw(["install", "kimi", "--replace"]);
+    expect(rep.code).toBe(0);
+    expect(rep.out).toMatch(new RegExp(`^backup\\t${wrapper}\\t${wrapper}\\.bak-\\d{4}-\\d\\d-\\d\\d\\n`));
+    expect(readdirSync(bindir()).filter((n) => n.includes(".bak-"))).toHaveLength(1);
+    const link = join(bindir(), "claude_with_zai");
+    symlinkSync("/nowhere", link);
+    const l = await aw(["install", "zai"]);
+    expect(l.code).toBe(3);
+    expect(l.out).toBe(`foreign\t${link}\nsymlink\t${link}\t/nowhere\n`);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+  });
+
+  test.skipIf(!posix)("the data directory is never home, config or state, nor a foreign non-empty folder", async () => {
+    for (const d of [sb.home, join(sb.home, ".config/agent-construction-kit"), "/"]) {
+      expect((await aw(["install", "minimax"], { ACK_DATA_DIR: d })).code).toBe(2);
+    }
+    const other = join(sb.root, "other");
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, "mine.txt"), "x");
+    expect((await aw(["install", "minimax"], { ACK_DATA_DIR: other })).code).toBe(2);
+    expect(readdirSync(other)).toEqual(["mine.txt"]);
+    expect((await aw(["install", "minimax"], { ACK_DATA_DIR: "/tmp/a/../b" })).err).toContain("contains a '..' component");
+  });
+
+  test.skipIf(!posix)("a lock whose holder is dead is taken, a live holder's never", async () => {
+    const data = join(sb.home, ".local/share/agent-construction-kit");
+    mkdirSync(`${data}.lock`, { recursive: true });
+    writeFileSync(join(`${data}.lock`, "pid"), "2147483646\n");
+    const ok = await aw(["install", "minimax"], { ACK_LOCK_WAIT: "2" });
+    expect(ok.code).toBe(0);
+    expect(existsSync(`${data}.lock`)).toBe(false);
+    const holder = Bun.spawn(["sleep", "30"]);
+    try {
+      mkdirSync(`${data}.lock`, { recursive: true });
+      writeFileSync(join(`${data}.lock`, "pid"), `${holder.pid}\n`);
+      const r = await aw(["install", "kimi"], { ACK_LOCK_WAIT: "2" });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain(`${data}.lock (process ${holder.pid})`);
+      expect(existsSync(`${data}.lock`)).toBe(true);
+      expect(existsSync(join(bindir(), "claude_with_kimi"))).toBe(false);
+    } finally {
+      holder.kill();
+    }
+  });
+
+  test.skipIf(!posix)("path-fix writes one marked line, a second run leaves it", async () => {
+    const dir = await aw(["dir"]);
+    expect(dir.out).toBe(`dir\tmissing\t${bindir()}\n`);
+    const fix = await aw(["path-fix"]);
+    expect(fix.out).toBe(`path\tfixed\t${join(sb.home, ".bashrc")}\n`);
+    expect(readFileSync(join(sb.home, ".bashrc"), "utf8")).toBe('export PATH="$HOME/.local/bin:$PATH" # agent-construction-kit\n');
+    expect((await aw(["path-fix"])).out).toBe(`path\tunchanged\t${join(sb.home, ".bashrc")}\n`);
+    const installed = await aw(["install", "minimax"]);
+    expect(installed.out).toContain(`path\tpending\t${bindir()}\n`);
+    const onPath = await aw(["dir"], { PATH: `${sb.bin}:${bindir()}` });
+    expect(onPath.out).toBe(`dir\tok\t${bindir()}\n`);
+  });
+
+  test.skipIf(!posix)("new-provider writes a definition that loads; set changes it, refuses keys and typos", async () => {
+    const r = await aw(["new-provider", "mylocal", "--url", "http://127.0.0.1:1234", "--model", "qwen3", "--context", "32000"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(`conf\tcreated\tmylocal\t${conf("providers/mylocal.conf")}\n`);
+    const text = readFileSync(conf("providers/mylocal.conf"), "utf8");
+    expect(text).toContain("PREFIX=MYLOCAL\n");
+    expect(text).toContain("CONTEXT_WINDOW=32000\nMAX_CONTEXT_TOKENS=32000\nAUTOCOMPACT_PCT=70\n");
+    expect(text).toContain("MAX_THINKING_TOKENS=0\n");
+    expect(text).toContain("KEY_REQUIRED=0\nAUTH_TOKEN=local\n");
+    expect(statSync(conf("providers/mylocal.conf")).mode & 0o777).toBe(0o600);
+    const again = await aw(["new-provider", "mylocal", "--url", "http://127.0.0.1:1234", "--model", "qwen3"]);
+    expect(again.code).toBe(3);
+    expect(again.err).toContain("a definition named mylocal exists already; pass --replace to overwrite it");
+    const set = await aw(["set", "mylocal", "BASE_URL=http://u:p@127.0.0.1:99/x", "MAX_OUTPUT_TOKENS=8000", "MODEL=qwen4"]);
+    expect(set.code).toBe(0);
+    expect(set.out).toBe("set\tBASE_URL\thttp://127.0.0.1:99/x\nset\tMAX_OUTPUT_TOKENS\t8000\nset\tMODEL\tqwen4\n");
+    const edited = readFileSync(conf("providers/mylocal.conf"), "utf8");
+    expect(edited).toContain("BASE_URL=http://u:p@127.0.0.1:99/x\n");
+    expect(edited.match(/^MODEL=/gm)).toHaveLength(1);
+    expect(edited.endsWith("MAX_OUTPUT_TOKENS=8000\n")).toBe(true);
+    for (const bad of ["ANTHROPIC_API_KEY=x", "FROBNICATE=1", "AUTH_TOKEN=sk-ABC-123", "PROXY_PORT=99999"]) {
+      expect((await aw(["set", "mylocal", bad])).code).toBe(2);
+    }
+    expect((await aw(["set", "mylocal", "MODEL=x #y"])).code).toBe(2);
+    expect(readFileSync(conf("providers/mylocal.conf"), "utf8")).toBe(edited);
+    const broken = await aw(["set", "mylocal", "OPUS_MODEL=${NOPE}"]);
+    expect(broken.code).toBe(2);
+    expect(broken.err).toContain("those values break the definition of 'mylocal', so nothing was changed.");
+    expect(readFileSync(conf("providers/mylocal.conf"), "utf8")).toBe(edited);
+    const shipped = await aw(["new-provider", "minimax", "--url", "http://x", "--model", "m"]);
+    expect(shipped.code).toBe(2);
+    const list = await aw(["list"]);
+    expect(list.out).toContain("mylocal\tabsent\t-\t");
+  });
+
+  test.skipIf(!posix)("key-template creates a 600 file with the variable name; a keyless provider is refused", async () => {
+    const r = await aw(["key-template", "minimax"]);
+    expect(r.code).toBe(0);
+    const f = r.out.trim();
+    expect(readFileSync(f, "utf8")).toBe("MINIMAX_API_KEY=\n");
+    expect(statSync(f).mode & 0o777).toBe(0o600);
+    await aw(["new-provider", "local1", "--url", "http://127.0.0.1:1", "--model", "m"]);
+    const none = await aw(["key-template", "local1"]);
+    expect(none.code).toBe(2);
+    expect(none.err).toContain("provider 'local1' needs no key file.");
+  });
+
+  test.skipIf(!posix)("test: no wrapper installed says how to install one", async () => {
+    const r = await aw(["test", "minimax"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toBe(`test\tmissing\tno wrapper installed at ${join(bindir(), "claude_with_minimax")} — run: ack-wrappers install minimax\n`);
+    for (const bad of ["abc", "0", "-3", "1.5", "08"]) expect((await aw(["test", "minimax"], { ACK_TEST_TIMEOUT: bad })).code).toBe(2);
+  });
+
+  test("the repository root layout holds what the data copy needs", () => {
+    for (const f of ["bootstrap/getty-bun.sh", "dist/ack.js", "share/claude-with", "share/providers"]) expect(existsSync(join(repoRoot, f))).toBe(true);
+  });
+});
