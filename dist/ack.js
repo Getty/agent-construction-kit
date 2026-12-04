@@ -3884,7 +3884,7 @@ function cmdService(ctx, action) {
     return 2;
   }
   const bin = needBinary(ctx).path;
-  if (!bin.startsWith("/")) {
+  if (!bin.startsWith("/") && !(process.platform === "win32" && /^[A-Za-z]:[\\/]/.test(bin))) {
     io.err(`ack-proxy: the claude-code-proxy path '${bin}' is not absolute, which a unit needs.
 `);
     io.err(`ack-proxy: put claude-code-proxy on PATH by its full path and run this again.

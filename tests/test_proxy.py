@@ -184,7 +184,6 @@ class ProxyTest(Sandbox):
         self.assertEqual(self.ap("service", "remove").returncode, 3)
         self.assertTrue(unit.exists())
 
-    @unittest.skipIf(NT, "a systemd user service exists on Linux only; on Windows the systemctl fakes are not reached through Bun.spawn (open, see the CI notes)")
     def test_service_install_failure_removes_the_new_unit(self):
         for step in ("daemon-reload", "enable"):
             self.write("fail-on", step)
@@ -194,14 +193,12 @@ class ProxyTest(Sandbox):
             self.assertIn("on demand", r.stderr)
             self.assertFalse((self.home / UNIT).exists())
 
-    @unittest.skipIf(NT, "a systemd user service exists on Linux only; on Windows the systemctl fakes are not reached through Bun.spawn (open, see the CI notes)")
     def test_service_install_failure_keeps_an_updated_unit(self):
         self.assertEqual(self.ap("service", "install").returncode, 0)
         self.write("fail-on", "enable")
         self.assertEqual(self.ap("service", "install").returncode, 7)
         self.assertTrue((self.home / UNIT).exists())
 
-    @unittest.skipIf(NT, "a systemd user service exists on Linux only; on Windows the systemctl fakes are not reached through Bun.spawn (open, see the CI notes)")
     def test_service_remove_failure_keeps_the_unit(self):
         self.ap("service", "install")
         self.write("fail-on", "disable")
@@ -328,7 +325,6 @@ class ProxyTest(Sandbox):
         r = self.ap("check-slots", env={"ACK_OPENAI_OPUS_MODEL": "gpt-5.6"})
         self.assertIn("OPUS_MODEL\tunknown\tgpt-5.6\n", r.stdout)
 
-    @unittest.skipIf(NT, "a systemd user service exists on Linux only; on Windows the systemctl fakes are not reached through Bun.spawn (open, see the CI notes)")
     def test_status_with_a_unit_names_its_port(self):
         self.ap("service", "install")
         self.assertIn("service\tok\t", self.ap("status").stdout)
@@ -507,7 +503,6 @@ class ProxyTest(Sandbox):
         self.assertIn("binary\tmissing\tnot on PATH, in ~/.local/bin or in ~/bin\n", r.stdout)
         self.assertIn("auth\tmissing\tneeds claude-code-proxy\n", r.stdout)
 
-    @unittest.skipIf(NT, "a systemd user service exists on Linux only; on Windows the systemctl fakes are not reached through Bun.spawn (open, see the CI notes)")
     def test_service_install_uses_the_binary_found_off_path(self):
         b = self.hide_on_path()
         self.assertEqual(self.ap("service", "install").returncode, 0)
