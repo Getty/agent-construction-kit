@@ -15,8 +15,10 @@ TUNE_SKILL = SKILLS_DIR / "agent-tune" / "SKILL.md"
 README = ROOT / "README.md"
 PROVIDER_DIR = ROOT / "share" / "providers"
 AW = str(ROOT / "bin" / "ack-wrappers")
+# the ported commands: their text lives in src/cmd/*.ts, bin/ack-* and share/claude-with start them
 SCRIPTS = sorted(p for p in (ROOT / "bin").iterdir() if p.is_file()) + \
-    [ROOT / "share" / "claude-with", ROOT / "share" / "lib.sh"]
+    [ROOT / "share" / "claude-with", ROOT / "share" / "lib.sh"] + \
+    sorted(p for p in (ROOT / "src" / "cmd").glob("*.ts") if not p.name.endswith(".test.ts"))
 REFS = SKILL_DIR / "references"
 MACHINE_REFS = MACHINE_DIR / "references"
 MACHINE = MACHINE_REFS / "machine.md"
@@ -91,7 +93,7 @@ def links(path):
 
 def source():
     """Every script the docs describe, as one text."""
-    return "\n".join(read(p) for p in SCRIPTS)
+    return "\n".join(read(p) for p in SCRIPTS + sorted((ROOT / "src" / "cmd").glob("*.ts")))
 
 
 def header(name):
@@ -129,11 +131,11 @@ def spans(text):
 
 
 # How the scripts print a result line's name and its status.
-NAME_FORMS = (r"'{}(?:\\t|%s)", r"\bkind={}\b", r"\bfor kind in [\w ]*\b{}\b",
-              r"\bemit {} \w+")
-STATUS_FORMS = (r"(?:\\t|%s){}(?:\\t|%s)", r'\bst="{}"', r'"\$kind" {}\b',
-                r"\bemit [\w-]+ {}\b", r"\bfor \w+ in [\w ]*\b{}\b")
-DOCTOR_STATUS = r'\bemit "?[\w:$-]+"? {}\b|\btool_line [\w-]+ "[^"]*" {}\b'
+NAME_FORMS = (r'\bline\("{}"', r"['\"`]{}(?:\\t|%s)", r"\bconst kind of \[[\w\", ]*\b{}\b", r"\bkind={}\b", r"\bfor kind in [\w ]*\b{}\b",
+              r"\bemit {} \w+", r'\bemit\("{}", "\w+"', r"`{}\$\{{TAB\}}")
+STATUS_FORMS = (r'\bline\("[a-z]+", "{}"', r'\bfor \(const \w+ of \[[^\]]*"{}"', r"(?:\\t|%s|\$\{{TAB\}}){}(?:\\t|%s|\$\{{TAB\}})", r'\bst ?= ?"{}"', r'"\$kind" {}\b',
+                r"\bemit [\w-]+ {}\b", r'\bemit\("[\w-]+", "{}"', r'[?:] "{}"(?: :|;|,|\))', r"\bfor \w+ in [\w ]*\b{}\b")
+DOCTOR_STATUS = r'\bemit\(["`][\w:${{}}-]+["`], "{}"|\btoolLine\("[\w-]+", "[^"]*", "{}"'
 
 
 def shipped_providers():
@@ -306,9 +308,9 @@ class SkillTest(Sandbox):
             "fixed start sentence and this folder's full path", "Remote Control",
             "the admin", "looked after by the admin on every platform",
             "`ack-wrappers list` shows `absent`", "`/agent-tune`")
-        doctor = read(ROOT / "bin" / "ack-doctor")      # Step 1 fixes these lines
-        required = set(re.findall(r"\bemit ([a-z:]+) missing [^\n]* required\b", doctor))
-        required |= {"plugin:" + n for n in re.findall(r"^plugin_line (\S+) required$",
+        doctor = read(ROOT / "src" / "cmd" / "doctor.ts")      # Step 1 fixes these lines
+        required = set(re.findall(r'\bemit\("([a-z:]+)", "missing", [^\n]*, true\);', doctor))
+        required |= {"plugin:" + n for n in re.findall(r'^\s*pluginLine\("(\S+)", true\);',
                                                        doctor, re.M)}
         self.assertEqual(len(required), 4, sorted(required))
         for name in sorted(required):
@@ -393,12 +395,12 @@ class SkillTest(Sandbox):
                 self.assertNotIn("\\|", span, "%s: `%s`" % (doc.name, span))
 
     def doctor_name_ok(self, name, doctor):
-        if re.search(r'\bemit "?%s[" ]' % placeholder_re(name), doctor):
+        if re.search(r'\bemit\(["`]%s["`]' % placeholder_re(name), doctor):
             return True
-        group, sep, item = name.partition(":")      # plugin:skilletor via plugin_line skilletor
+        group, sep, item = name.partition(":")      # plugin:skilletor via pluginLine("skilletor"
         return bool(sep and "<" not in item
-                    and re.search(r'\bemit "%s:\$' % re.escape(group), doctor)
-                    and re.search(r"^\s*%s_line %s\b" % (re.escape(group), re.escape(item)),
+                    and re.search(r'\bemit\(`%s:\$' % re.escape(group), doctor)
+                    and re.search(r'^\s*(?:await )?%sLine\("%s"' % (re.escape(group), re.escape(item)),
                                   doctor, re.M))
 
     def assert_printed(self, forms, word, where, src):
@@ -406,8 +408,8 @@ class SkillTest(Sandbox):
                         "%s: `%s` is printed by no script" % (where, word))
 
     def test_every_result_line_named_is_printed_by_a_script(self):
-        src, doctor = source(), read(ROOT / "bin" / "ack-doctor")
-        groups = set(re.findall(r'\bemit "?([a-z]+):', doctor))    # plugin:, tool:, ...
+        src, doctor = source(), read(ROOT / "src" / "cmd" / "doctor.ts")
+        groups = set(re.findall(r'\bemit\(["`]([a-z]+):', doctor))    # plugin:, tool:, ...
         self.assertIn("plugin", groups)
         checked = 0
         for doc in docs():
@@ -462,7 +464,7 @@ class SkillTest(Sandbox):
                 reasons.append((MACHINE.name, m.group(1)))
         self.assertGreater(len(reasons), 5)
         for where, reason in reasons:
-            self.assertTrue(re.search(r'(?:reason="|%%s)%s' % re.escape(reason), src),
+            self.assertTrue(re.search(r'(?:reason ?= ?["\'`]|reason="|%%s|\\t)%s' % re.escape(reason), src),
                             "%s: `test` gives no reason starting with `%s`" % (where, reason))
 
     def test_every_proxy_exit_code_named_is_in_its_header(self):
@@ -503,7 +505,8 @@ class SkillTest(Sandbox):
         # Getty/skills and Getty/karr are skilletor sources, named `getty` and `karr`;
         # the house rules and their bundle carry the names that source gives them
         allowed = ("Getty/marketplace", "github.com/Getty/", "marketplace:getty",
-                   "Getty/skills", "Getty/karr", "@getty", '"getty"', "`getty`", "getty=")
+                   "Getty/skills", "Getty/karr", "@getty", '"getty"', "`getty`", "getty=",
+                   "getty-bun")
         files = [p for top in ("skills", "share") for p in (ROOT / top).rglob("*") if p.is_file()]
         files.append(README)
         self.assertGreater(len(files), 5)
@@ -826,13 +829,13 @@ class SkillTest(Sandbox):
             printed |= {"team:" + s for s in subs.split("|")}
         self.assertGreater(len(printed), 16)
         self.assertEqual(printed - documented, set(), "ack-repo lines no team reference explains")
-        emitted = set(re.findall(r"^\s*(?:\S.*)?\bemit ([a-z-]+) (?:ok|missing|warn)\b",
-                                 read(ROOT / "bin" / "ack-team"), re.M))
+        team_ts = read(ROOT / "src" / "cmd" / "team.ts")
+        emitted = set(re.findall(r'\bthis\.emit\("([a-z-]+)", "(?:ok|missing|warn)"', team_ts))
         whats = {spans(row[0])[0] for _, row in tables(read(REFS / "team-rules.md"), "What")}
         self.assertGreaterEqual(len(emitted), 7)
         self.assertTrue({"agent", "skill", "settings"} <= emitted,
                         "ack-team prints the agent, skill and settings lines itself")
-        self.assertNotRegex(read(ROOT / "bin" / "ack-team"), r"emit (?:hook|briefing)\b")
+        self.assertNotRegex(team_ts, r'emit\("(?:hook|briefing)"')
         self.assertNotIn("hook", whats)
         # `owner` is ack-team's subcommand (`ack-team owner FILE...`, tests/test_team.py), not a
         # line of `check`; the project text no longer mentions it, so the What table omits it

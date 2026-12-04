@@ -1,0 +1,373 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { shown, type Env } from "../lib/index.ts";
+import { Sandbox } from "../lib/testlib.ts";
+import { runRepo } from "./repo.ts";
+import { REPO_HELP } from "./repo-help.ts";
+
+const posix = process.platform !== "win32";
+const sb = new Sandbox();
+afterAll(() => sb.cleanup());
+
+const gitconfig = sb.write("gitconfig", "");
+const baseEnv = (): Env => ({
+  ...sb.env({ PATH: process.env["PATH"] ?? "" }),
+  GIT_CONFIG_GLOBAL: gitconfig,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "t@example.invalid",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "t@example.invalid",
+});
+
+interface Out {
+  code: number;
+  rows: string[][];
+  err: string[];
+}
+
+function ar(args: string[], env: Env = {}): Out {
+  let out = "";
+  let err = "";
+  const code = runRepo(args, { env: { ...baseEnv(), ...env }, self: "/x/ack-repo" }, { out: (s) => (out += s), err: (s) => (err += s) });
+  return { code, rows: out.split("\n").filter((l) => l !== "").map((l) => l.split("\t")), err: err.split("\n").filter((l) => l !== "") };
+}
+
+const fact = (o: Out, key: string): string[][] => o.rows.filter((r) => r[0] === key);
+
+function git(cwd: string, ...args: string[]): string {
+  const r = Bun.spawnSync(["git", ...args], { cwd, env: baseEnv() as Record<string, string> });
+  expect(r.exitCode).toBe(0);
+  return r.stdout.toString().trim();
+}
+
+let n = 0;
+let work = "";
+beforeEach(() => {
+  work = join(sb.root, `work${n++}`);
+  mkdirSync(work, { recursive: true });
+});
+
+function repo(name = "proj", commit = true): string {
+  const d = join(work, name);
+  mkdirSync(d);
+  git(d, "init", "-q");
+  git(d, "symbolic-ref", "HEAD", "refs/heads/main");
+  if (commit) {
+    writeFileSync(join(d, "README"), "x\n");
+    git(d, "add", "README");
+    git(d, "commit", "-q", "-m", "first");
+  }
+  return d;
+}
+
+function put(d: string, rel: string, text = "x\n"): void {
+  const p = join(d, rel);
+  mkdirSync(join(p, ".."), { recursive: true });
+  writeFileSync(p, text);
+}
+
+describe("inspect", () => {
+  test("a folder without git: one git line, the signals, the suggested name", () => {
+    const d = join(work, "plain dir");
+    mkdirSync(d);
+    put(d, "package.json");
+    const o = ar(["inspect", d]);
+    expect(o.code).toBe(0);
+    expect(fact(o, "git")).toEqual([["git", "missing", shown(d)]]);
+    for (const k of ["commits", "branch", "dirty", "remote"]) expect(fact(o, k)).toEqual([]);
+    expect(fact(o, "signal")).toEqual([["signal", "node", "package.json"]]);
+    expect(fact(o, "prefix")).toEqual([["prefix", "plain-dir"]]);
+  });
+
+  test("a repository: commits, branch, dirty, remotes without credentials and their kind", () => {
+    const d = repo("my repo");
+    put(d, "a");
+    put(d, "sub/b");
+    git(d, "remote", "add", "origin", "https://user:pw@github.com/x/y.git?q=1#f");
+    git(d, "remote", "add", "lab", "git@gitlab.example.org:a/b.git");
+    git(d, "remote", "add", "forge", "https://gitea.example.org:3000/a/b");
+    git(d, "remote", "add", "disk", "/srv/x.git");
+    git(d, "remote", "add", "oth", "ssh://example.com/x");
+    const o = ar(["inspect", d]);
+    expect(o.rows.slice(0, 3)).toEqual([["git", "ok", shown(d)], ["commits", "1"], ["branch", "main"]]);
+    expect(fact(o, "dirty")).toEqual([["dirty", "2"]]);
+    const order = ["origin", "lab", "forge", "disk", "oth"];
+    expect(fact(o, "remote").sort((x, y) => order.indexOf(x[1]!) - order.indexOf(y[1]!))).toEqual([
+      ["remote", "origin", "github", "https://github.com/x/y.git"],
+      ["remote", "lab", "gitlab", "git@gitlab.example.org:a/b.git"],
+      ["remote", "forge", "forge", "https://gitea.example.org:3000/a/b"],
+      ["remote", "disk", "disk", "/srv/x.git"],
+      ["remote", "oth", "other", "ssh://example.com/x"],
+    ]);
+    expect(fact(o, "prefix")).toEqual([["prefix", "my-repo"]]);
+  });
+
+  test("a repository without a commit, and a detached HEAD", () => {
+    const d = repo("p", false);
+    expect(ar(["inspect", d]).rows.slice(0, 3)).toEqual([["git", "ok", shown(d)], ["commits", "0"], ["branch", "main"]]);
+    put(d, "f");
+    git(d, "add", "f");
+    git(d, "commit", "-q", "-m", "m");
+    git(d, "checkout", "-q", "--detach");
+    expect(fact(ar(["inspect", d]), "branch")).toEqual([["branch", "detached"]]);
+  });
+
+  test("below the top folder: inside, and the rest is read from DIR itself", () => {
+    const top = repo("parent");
+    const d = join(top, "sub");
+    put(d, "package.json");
+    const o = ar(["inspect", d]);
+    expect(fact(o, "git")).toEqual([["git", "inside", shown(top)]]);
+    expect(fact(o, "commits")).toEqual([]);
+    expect(fact(o, "signal")).toEqual([["signal", "node", "package.json"]]);
+    expect(fact(o, "team").find((r) => r[1] === "board")).toEqual(["team", "board", "none"]);
+  });
+
+  test("the home folder: git home, then home, nothing else", () => {
+    git(sb.home, "init", "-q");
+    const o = ar(["inspect", sb.home]);
+    expect(o.rows.map((r) => r[0])).toEqual(["git", "home"]);
+    expect(o.rows[0]).toEqual(["git", "home", shown(sb.home)]);
+    expect(o.rows[1]).toEqual(["home", shown(sb.home)]);
+  });
+
+  test("signals: build files, one make line, workflows in file order", () => {
+    const d = repo();
+    for (const f of ["Makefile.PL", "cpanfile", "pyproject.toml", "go.mod", "Cargo.toml", "Makefile", "GNUmakefile", ".gitlab-ci.yml", ".github/workflows/b.yaml", ".github/workflows/a.yml", ".github/workflows/c.txt"]) put(d, f);
+    const sig = fact(ar(["inspect", d]), "signal").map((r) => r.slice(1).join(" "));
+    expect(sig).toEqual(["perl Makefile.PL", "perl cpanfile", "python pyproject.toml", "go go.mod", "rust Cargo.toml", "make Makefile", "ci .gitlab-ci.yml", "ci .github/workflows/a.yml", "ci .github/workflows/b.yaml"]);
+  });
+
+  test("tests: the count skips caches, helper folders and bytecode; nested when a file lies below a folder", () => {
+    const d = repo();
+    put(d, "tests/a.py");
+    put(d, "tests/b.pyc");
+    put(d, "tests/fixtures/f");
+    put(d, "tests/__pycache__/x");
+    put(d, "t/one.t");
+    put(d, "t/deep/two.t");
+    const t = fact(ar(["inspect", d]), "tests");
+    expect(t).toEqual([["tests", "t", "2", "nested"], ["tests", "tests", "1", "flat"]]);
+  });
+
+  test("team: agents and rules count .md files, skills count entries (links too), board karr beats file", () => {
+    const d = repo();
+    put(d, ".claude/agents/a.md");
+    put(d, ".claude/agents/.hidden.md");
+    put(d, ".claude/agents/b.txt");
+    put(d, ".claude/skills/s/SKILL.md");
+    if (posix) symlinkSync(join(work, "gone"), join(d, ".claude/skills/dangling"));
+    put(d, "BOARD.md");
+    let team = fact(ar(["inspect", d]), "team");
+    expect(team).toEqual([["team", "agents", "1"], ["team", "rules", "0"], ["team", "skills", posix ? "2" : "1"], ["team", "skilletor", "no"], ["team", "board", "file"]]);
+    put(d, ".claude/skilletor.json", "{}");
+    git(d, "update-ref", "refs/karr/tasks/1", "HEAD");
+    team = fact(ar(["inspect", d]), "team");
+    expect(team.slice(3)).toEqual([["team", "skilletor", "yes"], ["team", "board", "karr"]]);
+  });
+
+  test("siblings: the same prefix with git, in any case or with a p5-/node-/py- prefix", () => {
+    const d = repo("acme-web");
+    repo("acme");
+    repo("p5-Acme-x");
+    repo("Node.acme");
+    repo("other");
+    mkdirSync(join(work, "acme-nogit"));
+    const o = ar(["inspect", d]);
+    expect(fact(o, "sibling").map((r) => r[1]!.slice(work.length + 1))).toEqual(["Node.acme", "acme", "p5-Acme-x"]);
+    expect(fact(o, "prefix")).toEqual([["prefix", "acme-web"]]);
+  });
+
+  test("accounts: gh by file (a token is never shown), ssh by known_hosts, gitconfig by url/credential", () => {
+    const d = repo();
+    sb.write("bin/gh", "#!/bin/sh\nexit 99\n", 0o755);
+    put(sb.home, ".config/gh/hosts.yml", "github.com:\n    oauth_token: ghp_SECRET123\n    user: octo # c\n    git_protocol: https\n");
+    put(sb.home, ".ssh/known_hosts", "|1|x|y ssh-rsa A\n[gitlab.com]:22,1.2.3.4 ssh-rsa A\n");
+    writeFileSync(gitconfig, '[credential "https://codeberg.org"]\n\thelper = store\n');
+    const o = ar(["inspect", d], { PATH: `${sb.bin}:${process.env["PATH"] ?? ""}` });
+    expect(fact(o, "account")).toEqual([["account", "github", "gh", "octo"], ["account", "gitlab", "ssh", ""], ["account", "codeberg", "gitconfig", ""]]);
+    expect(JSON.stringify(o.rows)).not.toContain("SECRET");
+    writeFileSync(gitconfig, "");
+    // without the tool a hosts file counts for nothing
+    if (!posix) return;
+    mkdirSync(join(sb.root, "gitonly"));
+    symlinkSync(Bun.which("git") ?? "git", join(sb.root, "gitonly", "git"));
+    expect(fact(ar(["inspect", d], { PATH: join(sb.root, "gitonly") }), "account").map((r) => r[1])).toEqual(["gitlab"]);
+  });
+
+  test("usage errors: two lines, exit 2, nothing on stdout", () => {
+    for (const [args, what] of [[["inspect", "a", "b"], "at most one"], [["inspect", "-x"], "unknown option '-x'"], [["inspect", join(work, "nope")], "is not a directory"], [["frob"], "unknown subcommand 'frob'"], [[], "missing subcommand"]] as const) {
+      const o = ar([...args]);
+      expect(o.code).toBe(2);
+      expect(o.rows).toEqual([]);
+      expect(o.err.length).toBe(2);
+      expect(o.err[0]).toContain(what);
+      expect(o.err.every((l) => l.startsWith("ack-repo: "))).toBe(true);
+    }
+    expect(ar(["init", "--zzz"]).err[1]).toContain("(see the header of /x/ack-repo)");
+  });
+
+  test("--help prints the header, exit 0", () => {
+    let out = "";
+    const code = runRepo(["--help"], { env: baseEnv() }, { out: (s) => (out += s), err: () => {} });
+    expect(code).toBe(0);
+    expect(out).toBe(REPO_HELP.join("\n") + "\n");
+    expect(out).toContain("ack-repo init [--own] [DIR]");
+    expect(out).toContain("--dir DIR");
+  });
+});
+
+describe("init", () => {
+  test("creates a repository on main with a .gitignore, and is quiet the second time", () => {
+    const d = join(work, "new");
+    mkdirSync(d);
+    expect(ar(["init", d]).rows).toEqual([["git", "created", shown(d)]]);
+    expect(git(d, "symbolic-ref", "HEAD")).toBe("refs/heads/main");
+    expect(readFileSync(join(d, ".gitignore"), "utf8")).toBe(".claude/settings.local.json\n.env\n*.key\n");
+    expect(ar(["init", d]).rows).toEqual([["git", "ok", shown(d)]]);
+  });
+
+  test("an existing .gitignore stays", () => {
+    const d = join(work, "keep");
+    put(d, ".gitignore", "mine\n");
+    ar(["init", d]);
+    expect(readFileSync(join(d, ".gitignore"), "utf8")).toBe("mine\n");
+  });
+
+  test("inside another repository nothing changes without --own; with it a repository of its own", () => {
+    const top = repo("parent");
+    const d = join(top, "proj");
+    mkdirSync(d);
+    expect(ar(["init", d]).rows).toEqual([["git", "inside", shown(top)]]);
+    expect(existsSync(join(d, ".git"))).toBe(false);
+    expect(ar(["init", "--own", d]).rows).toEqual([["git", "created", shown(d)]]);
+    expect(existsSync(join(d, ".git"))).toBe(true);
+  });
+
+  test("--own refuses when the other repository tracks files in the folder", () => {
+    const top = repo("parent");
+    put(top, "sub/f");
+    git(top, "add", "sub/f");
+    git(top, "commit", "-q", "-m", "s");
+    const o = ar(["init", "--own", join(top, "sub")]);
+    expect(o.code).toBe(3);
+    expect(o.err[0]).toContain("already tracks files");
+  });
+
+  test("the home folder is no project; an empty HOME names no folder", () => {
+    const o = ar(["init", sb.home]);
+    expect(o.code).toBe(2);
+    expect(o.err[0]).toBe(`ack-repo: '${shown(sb.home)}' is your home folder, which is no project.`);
+    const d = join(work, "e");
+    mkdirSync(d);
+    expect(ar(["init", d], { HOME: "" }).rows).toEqual([["git", "created", shown(d)]]);
+  });
+
+  test("a .git git cannot read gets the kit's reason, and init leaves it alone", () => {
+    const d = join(work, "empty");
+    mkdirSync(join(d, ".git"), { recursive: true });
+    const g = fact(ar(["inspect", d]), "git");
+    expect(g[0]!.slice(0, 3)).toEqual(["git", "refused", shown(d)]);
+    expect(g[0]![3]).toContain("empty folder");
+    const o = ar(["init", d]);
+    expect(o.code).toBe(3);
+    expect(o.err[1]).toContain("tell the user; the fix is theirs");
+  });
+});
+
+describe("disk-remote", () => {
+  const disk = (): string => {
+    const t = join(work, "disk");
+    mkdirSync(t, { recursive: true });
+    return t;
+  };
+
+  test("creates TARGET/<repo>.git, the remote origin, the push lines, and pushes branches, tags and karr", () => {
+    const d = repo();
+    git(d, "tag", "v1");
+    git(d, "update-ref", "refs/karr/tasks/1", "HEAD");
+    const t = disk();
+    const o = ar(["disk-remote", t, "--dir", d]);
+    expect(o.code).toBe(0);
+    expect(o.rows).toEqual([["remote", "created", "origin", `${shown(t)}/proj.git`], ["push", "ok", "all branches, tags, refs/karr"]]);
+    expect(git(d, "config", "--get-all", "remote.origin.push").split("\n")).toEqual(["refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"]);
+    expect(git(`${t}/proj.git`, "symbolic-ref", "HEAD")).toBe("refs/heads/main");
+    expect(git(`${t}/proj.git`, "for-each-ref", "--format=%(refname)").split("\n")).toEqual(["refs/heads/main", "refs/karr/tasks/1", "refs/tags/v1"]);
+    // again: the same copy, nothing missing, pushed
+    expect(ar(["disk-remote", t, "--dir", d]).rows[0]).toEqual(["remote", "updated", "origin", `${shown(t)}/proj.git`]);
+  });
+
+  test("a second remote is called backup and also carries karr's cards, forced", () => {
+    const d = repo();
+    git(d, "remote", "add", "origin", "/elsewhere.git");
+    const o = ar(["disk-remote", disk(), "--dir", d]);
+    expect(o.rows[0]!.slice(0, 3)).toEqual(["remote", "created", "backup"]);
+    expect(git(d, "config", "--get-all", "remote.backup.push").split("\n")).toContain("+refs/karr/*:refs/karr/*");
+  });
+
+  test("no commit yet: the push is skipped", () => {
+    const d = repo("empty", false);
+    expect(ar(["disk-remote", disk(), "--dir", d]).rows[1]).toEqual(["push", "skipped", "no commit yet"]);
+  });
+
+  test("refusals: a name git cannot take, a target inside, a folder without a repository of its own, the home folder", () => {
+    const d = repo();
+    const t = disk();
+    for (const name of ["a b", "-x", "x.lock", "a..b", ".hid", ""]) {
+      const o = ar(["disk-remote", t, "--name", name, "--dir", d]);
+      expect(o.code).toBe(2);
+      expect(o.err[0]).toContain("cannot be the name of a remote");
+    }
+    expect(existsSync(join(t, "proj.git"))).toBe(false);
+    const inside = join(d, "in");
+    mkdirSync(inside);
+    expect(ar(["disk-remote", inside, "--dir", d]).err[0]).toContain("lies inside the repository");
+    expect(ar(["disk-remote", t, "--dir", inside]).err[1]).toContain("ack-repo init --own");
+    expect(ar(["disk-remote", t, "--dir", sb.home]).err[0]).toContain("home folder");
+    expect(ar(["disk-remote", join(work, "none"), "--dir", d]).err[0]).toContain("does not exist");
+    expect(ar(["disk-remote", t, "--dir", join(work, "none")]).code).toBe(2);
+  });
+
+  test("exit 3: the name exists for another repository, or the copy exists without the remote", () => {
+    const d = repo();
+    const t = disk();
+    git(d, "remote", "add", "usb", "/elsewhere.git");
+    const o = ar(["disk-remote", t, "--name", "usb", "--dir", d]);
+    expect(o.code).toBe(3);
+    expect(o.err[0]).toContain("already exists and is not the copy");
+    mkdirSync(join(t, "proj.git"));
+    expect(ar(["disk-remote", t, "--dir", d]).code).toBe(3);
+  });
+
+  test("usage errors", () => {
+    expect(ar(["disk-remote"]).err[0]).toContain("needs a target directory");
+    expect(ar(["disk-remote", "a", "b"]).err[0]).toContain("takes one target directory");
+    expect(ar(["disk-remote", "--name"]).err[0]).toContain("--name needs a value");
+    expect(ar(["disk-remote", "--zz"]).err[0]).toContain("unknown option '--zz'");
+  });
+});
+
+describe("the entry", () => {
+  test("the header of the shim bin/ack-repo is the text of --help", () => {
+    const lines = readFileSync(join(import.meta.dir, "..", "..", "bin", "ack-repo"), "utf8").split("\n").slice(1);
+    const header: string[] = [];
+    for (const l of lines) {
+      if (!l.startsWith("#")) break;
+      header.push(l.slice(1).replace(/^ /, ""));
+    }
+    expect(header).toEqual([...REPO_HELP]);
+  });
+  test("`ack repo` through the source entry prints the same as a direct run", () => {
+    const d = repo();
+    const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "ack.ts"), "repo", "inspect", d], { env: baseEnv() as Record<string, string> });
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout.toString()).toBe(ar(["inspect", d]).rows.map((x) => x.join("\t") + "\n").join(""));
+  });
+  test("git missing from PATH: one error, exit 2", () => {
+    const o = ar(["inspect", work], { PATH: sb.bin });
+    expect(o.code).toBe(2);
+    expect(o.err).toEqual(["ack-repo: git is not installed.", "ack-repo: install git and run ack-repo again."]);
+  });
+});

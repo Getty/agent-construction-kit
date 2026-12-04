@@ -2,10 +2,12 @@ import os
 import time
 import unittest
 
+from fakeproxy import FakeProxy
 from helpers import ROOT, Sandbox
 
 CW = str(ROOT / "share" / "claude-with")
 AP = str(ROOT / "bin" / "ack-proxy")
+NT = os.name == "nt"
 
 FAKE_PROXY = """#!/usr/bin/env bash
 case "$1" in
@@ -14,22 +16,6 @@ case "$1" in
   serve) echo "$*" > "$HOME/serve-args"; echo "serve ran"; : > "$HOME/proxy-started" ;;
 esac
 exit 0
-"""
-FAKE_CURL = """#!/usr/bin/env bash
-echo "$*" >> "$HOME/curl.log"
-case "$*" in *"http://127.0.0.1:18765/"*) ;; *) exit 7 ;; esac
-# another program on the port: HTML on every path
-# (like real curl, print nothing when the caller sends the body to -o /dev/null)
-if [ -f "$HOME/foreign" ]; then
-  case "$*" in *"-o /dev/null"*) ;; *) echo '<html>hello</html>' ;; esac
-  exit 0
-fi
-# the proxy: /healthz gives its compact body, every other path a 404 (still an answer)
-if [ -f "$HOME/proxy-started" ]; then
-  case "$*" in *"/healthz"*) printf '{"ok":true}' ;; esac
-  exit 0
-fi
-exit 7
 """
 FAKE_SYSTEMCTL = """#!/usr/bin/env bash
 echo "$*" >> "$HOME/systemctl.log"
@@ -47,7 +33,12 @@ class ProxyTest(Sandbox):
         super().setUp()
         self.env["ACK_UNAME"] = "Linux"
         self.fake("claude-code-proxy", FAKE_PROXY)
-        self.fake("curl", FAKE_CURL)
+        # the commands probe the proxy over HTTP themselves: a listener of our own, on a port
+        # of its own, so that nothing on the machine and no other run can be in the way
+        self.listener = FakeProxy(self.home)
+        self.addCleanup(self.listener.stop)
+        self.port = self.listener.port
+        self.env["ACK_OPENAI_PROXY_PORT"] = str(self.port)
         self.fake("systemctl", FAKE_SYSTEMCTL)
 
     def ap(self, *args, env=None):
@@ -77,7 +68,7 @@ class ProxyTest(Sandbox):
         r = self.cw("--provider", "openai", "--", "x")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(self.started())
-        self.assertIn("ANTHROPIC_BASE_URL=http://127.0.0.1:18765", r.stdout)
+        self.assertIn("ANTHROPIC_BASE_URL=http://127.0.0.1:%d" % self.port, r.stdout)
 
     def test_launcher_exits_5_without_the_binary(self):
         (self.fakebin / "claude-code-proxy").unlink()
@@ -95,7 +86,6 @@ class ProxyTest(Sandbox):
 
     def test_existing_unit_is_started_via_systemctl(self):
         self.write(UNIT, "[Unit]\n")
-        self.fake("curl", '#!/usr/bin/env bash\nif [ -f "$HOME/proxy-up" ]; then\n  case "$*" in *"/healthz"*) printf \'{"ok":true}\' ;; esac\n  exit 0\nfi\nexit 7\n')
         r = self.cw("--provider", "openai", "--", "x")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("--user start claude-code-proxy.service", self.systemctl_log())
@@ -111,14 +101,23 @@ class ProxyTest(Sandbox):
         self.assertNotIn("was started", r.stderr)
 
     def test_probe_ignores_http_proxy_variables(self):
-        self.cw("--provider", "openai", "--", "x", env={"http_proxy": "http://gw:3128"})
-        self.assertIn("--noproxy *", (self.home / "curl.log").read_text())
+        # a gateway that answers everything (502 pages included) must not be asked, or its
+        # answer would count as the proxy's
+        gateway = FakeProxy(self.home)
+        self.addCleanup(gateway.stop)
+        self.write("proxy-started", "")
+        env = {"http_proxy": "http://127.0.0.1:%d" % gateway.port,
+               "HTTP_PROXY": "http://127.0.0.1:%d" % gateway.port}
+        rows = dict((l.split("\t")[0], l.split("\t")[1]) for l in self.ap("status", env=env).stdout.splitlines())
+        self.assertEqual(rows["reachable"], "ok")
+        self.assertEqual(gateway.paths, [])
+        self.assertIn("/healthz", self.listener.paths)
 
     def test_start_is_detached_with_args_and_log(self):
         r = self.cw("--provider", "openai", "--", "x")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual((self.home / "serve-args").read_text().strip(),
-                         "serve --no-monitor --port 18765")
+                         "serve --no-monitor --port %d" % self.port)
         log = self.home / ".local/state/agent-construction-kit/proxy.log"
         self.assertIn("serve ran", log.read_text())
 
@@ -146,7 +145,7 @@ class ProxyTest(Sandbox):
         self.fake("claude-code-proxy", FAKE_PROXY.replace(': > "$HOME/proxy-started"', ':'))
         r = self.cw("--provider", "openai", "--", "x")
         self.assertEqual(r.returncode, 5)
-        self.assertIn("nothing answers on port 18765", r.stderr)
+        self.assertIn("nothing answers on port %d" % self.port, r.stderr)
         self.assertIn("proxy.log", r.stderr)
         self.assertNotIn("ARGV:", r.stdout)
 
@@ -229,7 +228,7 @@ class ProxyTest(Sandbox):
         r = self.ap("service", "install", env={"ACK_PROXY_BIN": str(odd / "claude-code-proxy")})
         self.assertEqual(r.returncode, 0, r.stderr)
         want = '"%s/we \\"q\\" \\\\b $$HOME 1%%%%/claude-code-proxy"' % self.root
-        self.assertIn("ExecStart=%s serve --no-monitor --port 18765\n" % want, (self.home / UNIT).read_text())
+        self.assertIn("ExecStart=%s serve --no-monitor --port %d\n" % (want, self.port), (self.home / UNIT).read_text())
 
     def test_a_port_that_is_not_a_number_is_refused(self):
         for bad in ("1 --evil; x", "", "0", "65536", "08", "abc"):
@@ -261,7 +260,7 @@ class ProxyTest(Sandbox):
         unit = self.home / UNIT
         lines = unit.read_text().splitlines()
         self.assertEqual(lines[1], "# agent-construction-kit unit v1")
-        self.assertIn("ExecStart=%s serve --no-monitor --port 18765" % (self.fakebin / "claude-code-proxy"), lines)
+        self.assertIn("ExecStart=%s serve --no-monitor --port %d" % (self.fakebin / "claude-code-proxy", self.port), lines)
         self.assertIn("Restart=on-failure", lines)
         self.assertIn("WantedBy=default.target", lines)
         log = self.systemctl_log()
@@ -305,7 +304,7 @@ class ProxyTest(Sandbox):
         r = self.ap("ensure")
         self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
         self.assertIn("another program", r.stderr)
-        self.assertIn("18765", r.stderr)
+        self.assertIn(str(self.port), r.stderr)
         self.assertIn("PROXY_PORT", r.stderr)
         self.assertFalse(self.started(), "the proxy was started on a taken port")
 
@@ -329,7 +328,7 @@ class ProxyTest(Sandbox):
     def test_status_with_a_unit_names_its_port(self):
         self.ap("service", "install")
         self.assertIn("service\tok\t", self.ap("status").stdout)
-        self.assertIn("(port 18765)", self.ap("status").stdout)
+        self.assertIn("(port %d)" % self.port, self.ap("status").stdout)
         r = self.ap("status", env={"ACK_OPENAI_PROXY_PORT": "19999"})
         self.assertIn("service\tinfo\t", r.stdout)
         self.assertIn("19999", r.stdout)
@@ -508,7 +507,7 @@ class ProxyTest(Sandbox):
         b = self.hide_on_path()
         self.assertEqual(self.ap("service", "install").returncode, 0)
         unit = (self.home / UNIT).read_text()
-        self.assertIn('ExecStart="%s" serve --no-monitor --port 18765' % self.shown(b).replace("%", "%%"), unit)
+        self.assertIn('ExecStart="%s" serve --no-monitor --port %d' % (self.shown(b).replace("%", "%%"), self.port), unit)
 
     def test_check_slots_checks_the_small_model_slot(self):
         r = self.ap("check-slots", env={"ACK_OPENAI_SMALL_MODEL": "typo-model"})

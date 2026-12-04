@@ -1,0 +1,23 @@
+{
+  "name": "agent-construction-kit",
+  "private": true,
+  "type": "module",
+  "license": "Artistic-2.0",
+  "gettyBun": {
+    "contractVersion": 1,
+    "bunVersion": "1.4.5"
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "check-dist": "bun scripts/check-dist.ts",
+    "check-starters": "bun scripts/check-starters.ts",
+    "check": "bun run typecheck && bun run test && bun run check-dist && bun run check-starters",
+    "typecheck": "bun --bun tsc -p tsconfig.json",
+    "test": "bun test --timeout=30000 ./src/"
+  },
+  "devDependencies": {
+    "@getty/agent-bun-runtime": "0.2.1",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

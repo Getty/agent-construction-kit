@@ -4,6 +4,7 @@ import shutil
 import stat
 import unittest
 
+from fakeproxy import free_port
 from helpers import ROOT, Sandbox
 
 AW = str(ROOT / "bin" / "ack-wrappers")
@@ -927,10 +928,9 @@ class WrappersTest(Sandbox):
             self.assertNotIn("sk-live-1", r.stdout + r.stderr)
 
     def test_test_without_the_proxy_binary_says_it_is_not_installed(self):
-        # never reach a real proxy, curl target or service manager
-        self.fake("curl", "#!/usr/bin/env bash\nexit 7\n")
+        # never reach a real proxy or service manager: a port nothing listens on
         self.aw("install", "openai")
-        r = self.aw("test", "openai", env={"ACK_UNAME": "Darwin"})
+        r = self.aw("test", "openai", env={"ACK_UNAME": "Darwin", "ACK_OPENAI_PROXY_PORT": str(free_port())})
         self.assertEqual(r.returncode, 1)
         self.assertIn("test\tmissing\tclaude-code-proxy is not installed", r.stdout)
         self.assertNotIn("could not reach", r.stdout)
@@ -945,10 +945,9 @@ class WrappersTest(Sandbox):
         self.write(CONF + "providers/px.conf",
                    "PREFIX=PX\nDESCRIPTION=px\nKEY_REQUIRED=0\nAUTH_TOKEN=proxy\nPREFLIGHT=proxy\n"
                    "PROXY_PORT=18999\nBASE_URL=http://127.0.0.1:${PROXY_PORT}\n")
-        self.fake("curl", "#!/usr/bin/env bash\nexit 7\n")
         self.fake("claude-code-proxy", "#!/usr/bin/env bash\nexit 0\n")
         self.assertEqual(self.aw("install", "px").returncode, 0)
-        r = self.aw("test", "px", env={"ACK_UNAME": "Darwin"})
+        r = self.aw("test", "px", env={"ACK_UNAME": "Darwin", "PX_PROXY_PORT": str(free_port())})
         self.assertEqual(r.returncode, 1)
         self.assertIn("test\tmissing\tthe proxy did not start", r.stdout)
 

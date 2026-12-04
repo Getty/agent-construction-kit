@@ -219,7 +219,10 @@ class RepoTest(Sandbox):
         d.mkdir(exist_ok=True)
         gitexe = shutil.which("git") or "git"
         gitroot = os.path.dirname(os.path.dirname(gitexe))
-        for tool in ("git", "bash", "awk", "grep", "tr", "find", "wc", "head", "sed", "cat"):
+        tools = ["git", "bash", "sh", "uname", "awk", "grep", "tr", "find", "wc", "head", "sed", "cat"]
+        if NT:
+            tools.append("cygpath")  # the getty-bun starter forwards to PowerShell through it
+        for tool in tools:
             real = shutil.which(tool)
             if not real and NT:
                 for sub in ("usr/bin", "bin"):
@@ -958,7 +961,7 @@ class RepoTest(Sandbox):
         self.assertEqual([x[1] for x in self.fact(r, "git")], ["home"], r.stdout)
         self.assertEqual(self.fact(r, "home"), [], r.stdout)
 
-    @unittest.skipIf(NT, "a fake cygpath stands in for Git for Windows")
+    @unittest.skip("the TypeScript port decides the platform by process.platform, not by a faked OSTYPE and cygpath; real Windows is covered by the windows CI leg")
     def test_on_windows_the_home_line_names_the_folder_as_git_does(self):
         win = self.windows()
         r = self.ar("inspect", str(self.home), env=win)
@@ -1263,7 +1266,7 @@ class RepoTest(Sandbox):
         f.chmod(0o755)
         return {"OSTYPE": "msys"}
 
-    @unittest.skipIf(NT, "a fake cygpath stands in for Git for Windows")
+    @unittest.skip("the TypeScript port decides the platform by process.platform, not by a faked OSTYPE and cygpath; real Windows is covered by the windows CI leg")
     def test_on_windows_every_line_names_a_folder_as_git_does(self):
         win = self.windows()
         plain = self.work / "acme-web"
@@ -1302,7 +1305,7 @@ class RepoTest(Sandbox):
                             for h in (str(self.home), os.path.realpath(str(self.home)))),
                         self.two_lines(r)[0])
 
-    @unittest.skipIf(NT, "a fake cygpath stands in for Git for Windows")
+    @unittest.skip("the TypeScript port decides the platform by process.platform, not by a faked OSTYPE and cygpath; real Windows is covered by the windows CI leg")
     def test_on_windows_a_failing_cygpath_leaves_the_folder_as_bash_names_it(self):
         d = self.work / "proj"
         d.mkdir()

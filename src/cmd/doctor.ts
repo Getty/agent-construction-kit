@@ -1,0 +1,407 @@
+// ack-doctor: check this machine. The TypeScript port of bin/ack-doctor; the header of that
+// file (kept in the shim) is the contract. Prints name<TAB>status<TAB>detail, status
+// ok|missing|warn|info. Exit 0 when no required line is missing, 1 when one is, 2 when the
+// install is broken (the share directory next to bin/ is missing).
+import { spawnSync } from "node:child_process";
+import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { ackPaths, findClaude, findProxy, onPath, runBounded, shareSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
+import { launchable } from "../lib/winexec.ts";
+import { stdio } from "./sysio.ts";
+
+const NOASK = "could not ask claude";
+const AGAIN = "; run the check again";
+
+export interface DoctorIo {
+  out(text: string): void;
+  err(text: string): void;
+}
+
+export interface DoctorOpts {
+  /** The plugin's folder: bin/, share/ are in it. */
+  root: string;
+  /** The program that asks the questions that take time; tests replace it. */
+  bounded?: (secs: number, cmd: string, args: string[], env: Env) => Promise<Bounded>;
+}
+
+/** url_host: the host without scheme, credentials, port and path. */
+export function urlHost(url: string): string {
+  let h = url;
+  const i = h.indexOf("://");
+  if (i >= 0) h = h.slice(i + 3);
+  h = h.slice(h.lastIndexOf("@") + 1);
+  const cut = h.search(/[/?#]/);
+  if (cut >= 0) h = h.slice(0, cut);
+  if (h.startsWith("[")) {
+    const j = h.indexOf("]");
+    h = (j >= 0 ? h.slice(0, j) : h) + "]";
+  } else {
+    const j = h.indexOf(":");
+    if (j >= 0) h = h.slice(0, j);
+  }
+  return h;
+}
+
+export interface PluginEntry {
+  id: string;
+  status: "enabled" | "disabled";
+  scope: string;
+}
+
+/**
+ * parse_plugins: one entry per block of the text of `claude plugin list` ("  ❯ id@market",
+ * then "Scope: user" and "Status: ✔ enabled" or "Status: ✘ disabled"). A block without a
+ * recognizable status counts as disabled; the scope is the Scope line's first word, empty
+ * without one.
+ */
+export function parsePlugins(text: string): PluginEntry[] {
+  const entries: PluginEntry[] = [];
+  let id = "";
+  let st: "enabled" | "disabled" | "" = "";
+  let sc = "";
+  const flush = () => {
+    if (id !== "") entries.push({ id, status: st || "disabled", scope: sc });
+  };
+  for (let line of text.split("\n")) {
+    line = line.replaceAll("\r", "");
+    if (line.includes("❯")) {
+      flush();
+      const rest = trim(line.slice(line.indexOf("❯") + 1));
+      id = rest.split(/[ \t\n\v\f\r]/)[0]!;
+      st = "";
+      sc = "";
+    } else if (/[Ss]tatus:/.test(line)) {
+      if (id === "") continue;
+      if (line.includes("disabled")) st = "disabled";
+      else if (line.includes("enabled")) st = "enabled";
+    } else if (/[Ss]cope:/.test(line)) {
+      if (id === "") continue;
+      const m = /[Ss]cope:/.exec(line)!;
+      sc = trim(line.slice(m.index + m[0].length)).split(/[ \t\n\v\f\r]/)[0]!;
+    }
+  }
+  flush();
+  return entries;
+}
+
+export interface PluginState {
+  state: "enabled" | "disabled" | "absent";
+  /** project when every enabled entry is of the project or local scope, else all. */
+  scope: "project" | "all";
+}
+
+/** plugin_state: a plugin counts as enabled if any entry is enabled. */
+export function pluginState(entries: PluginEntry[], name: string): PluginState {
+  let seen = false;
+  let on = false;
+  let wide = false;
+  for (const e of entries) {
+    if (!e.id.startsWith(`${name}@`)) continue;
+    seen = true;
+    if (e.status !== "enabled") continue;
+    on = true;
+    if (e.scope !== "project" && e.scope !== "local") wide = true;
+  }
+  return { state: on ? "enabled" : seen ? "disabled" : "absent", scope: on && !wide ? "project" : "all" };
+}
+
+/** _missing_program: the program a first stderr line says is missing, or null. */
+export function missingProgram(text: string): string | null {
+  let t = text;
+  const a = " is required but was not found";
+  const b = ": command not found";
+  if (t.includes(a)) t = t.slice(0, t.indexOf(a));
+  else if (t.includes(b)) t = t.slice(0, t.indexOf(b));
+  else return null;
+  const k = t.lastIndexOf(": ");
+  const r = trim(k >= 0 ? t.slice(k + 2) : t);
+  return r === "" ? null : r;
+}
+
+/** `IFS=<TAB> read -r a b c`: runs of tabs are one separator, the last name takes the rest. */
+export function readTabs(line: string, n: number): string[] {
+  const out: string[] = [];
+  let rest = line.replace(/^\t+/, "");
+  for (let i = 0; i < n - 1; i++) {
+    const m = /^([^\t]*)\t+/.exec(rest);
+    if (m) {
+      out.push(m[1]!);
+      rest = rest.slice(m[0].length);
+    } else {
+      out.push(rest);
+      rest = "";
+    }
+  }
+  out.push(rest.replace(/\t+$/, ""));
+  return out;
+}
+
+const firstLine = (s: string): string => s.split("\n")[0]!;
+
+function isReadable(p: string): boolean {
+  try {
+    if (!statSync(p).isFile()) return false;
+    accessSync(p, constants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function runText(cmd: string, args: string[], env: Env): { ok: boolean; out: string } {
+  const l = launchable(cmd, args, env);
+  const r = spawnSync(l.cmd, l.args, { env: env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  return { ok: r.status === 0 && !r.error, out: (r.stdout ?? "").replace(/\n+$/, "") };
+}
+
+export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<number> {
+  const share = join(opts.root, "share");
+  const bounded = opts.bounded ?? runBounded;
+  try {
+    if (!statSync(share).isDirectory()) throw new Error();
+  } catch {
+    io.err("ack-doctor: cannot find the share directory next to bin/.\nack-doctor: reinstall agent-construction-kit.\n");
+    return 2;
+  }
+  const wrappers = join(opts.root, "bin", "ack-wrappers");
+  const paths = ackPaths(env);
+  let rc = 0;
+
+  // emit NAME STATUS DETAIL [required]: one line; tabs and newlines in DETAIL become spaces.
+  const emit = (name: string, status: string, detail: string, required = false): void => {
+    const d = detail.replaceAll("\t", " ").replaceAll("\r", "").replaceAll("\n", " ");
+    io.out(`${name}\t${status}\t${d}\n`);
+    if (required && status === "missing") rc = 1;
+  };
+
+  // ---------------------------------------------------------------- platform
+  const os = env["ACK_UNAME"] || runText("uname", ["-s"], env).out;
+  const machine = () => runText("uname", ["-m"], env).out;
+  if (os === "Linux") emit("platform", "ok", `linux ${machine()}`);
+  else if (os === "Darwin") emit("platform", "ok", `macos ${machine()}`);
+  else if (/^(MINGW|MSYS|CYGWIN)/.test(os)) {
+    const bash = onPath("bash", env);
+    const w = bash ? runText("cygpath", ["-w", bash], env) : { ok: false, out: "" };
+    emit("platform", "ok", `windows ${w.ok && w.out !== "" ? w.out : bash}`);
+  } else emit("platform", "warn", `unknown system ${os}; the kit supports linux, macos and windows`);
+
+  // ---------------------------------------------------------------- wrapper-dir
+  const wd = spawnSync("bash", [wrappers, "dir"], { env: env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  const wdOut = (wd.stdout ?? "").replace(/\n+$/, "");
+  if (wd.status === 0 && !wd.error && wdOut !== "") {
+    const [, st, dd] = readTabs(firstLine(wdOut), 3);
+    const dir = (dd ?? "").replaceAll("\r", "");
+    if (st === "ok") emit("wrapper-dir", "ok", dir);
+    else emit("wrapper-dir", "warn", `${dir} is not on PATH; the setup can add it to PATH`);
+  } else emit("wrapper-dir", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");
+
+  // ---------------------------------------------------------------- claude, git
+  let claude = "";
+  let claudeOk = true;
+  const found = findClaude(env);
+  if (found !== null) {
+    claude = found;
+    const v = await bounded(15, claude, ["--version"], env);
+    if (v.code === 124) {
+      emit("claude", "warn", `${claude} did not answer --version within 15 s; run it by hand to see why`);
+      claudeOk = false;
+    } else if (v.code === 0 && v.out !== "") {
+      emit("claude", "ok", `${claude} (${firstLine(v.out)})`, true);
+    } else {
+      emit("claude", "warn", `${claude} did not answer --version; run it by hand to see why`);
+    }
+  } else {
+    emit("claude", "missing", "claude is not installed or not on PATH; install Claude Code and run this again", true);
+  }
+
+  const gitbin = onPath("git", env);
+  if (gitbin !== "") {
+    const gv = runText(gitbin, ["--version"], env);
+    if (gv.ok && gv.out !== "") emit("git", "ok", `${gitbin} (${gv.out})`, true);
+    else emit("git", "warn", `${gitbin} did not answer --version`);
+  } else {
+    emit("git", "missing", "git is not installed or not on PATH; install git and run this again", true);
+  }
+
+  // ---------------------------------------------------------------- ask claude
+  // One question each about the marketplaces and the plugins; the lines that use the
+  // answers follow below (runtime:*, marketplace:getty, plugin:*).
+  let markets = "";
+  let entries: PluginEntry[] = [];
+  let askedM = false;
+  let askedP = false;
+  if (claude !== "" && claudeOk) {
+    const m = await bounded(15, claude, ["plugin", "marketplace", "list"], env);
+    if (m.code === 0) {
+      askedM = true;
+      for (let line of m.out.split("\n")) {
+        line = line.replaceAll("\r", "");
+        if (!line.includes("❯")) continue;
+        markets += ` ${trim(line.slice(line.indexOf("❯") + 1)).split(/[ \t\n\v\f\r]/)[0]}`;
+      }
+    }
+    const p = await bounded(15, claude, ["plugin", "list"], env);
+    if (p.code === 0) {
+      askedP = true;
+      entries = parsePlugins(p.out);
+    }
+  }
+
+  // ---------------------------------------------------------------- skilletor
+  // Not needed for the starters, needed to build and run an agent team, so a missing one
+  // counts as missing (exit 1). Only an answer to --version counts: a command that is found
+  // but does not answer is a warning that says to update, or to install the program its first
+  // stderr line names as missing; one that is not found is missing, and the advice follows the
+  // plugin's own state.
+  const runtimeLine = async (n: string): Promise<void> => {
+    const what = "and building and running an agent team needs it";
+    const reload = ", then run /reload-plugins.";
+    const b = onPath(n, env);
+    if (b !== "") {
+      const v = await bounded(15, b, ["--version"], env);
+      if (v.code === 0 && v.out !== "") {
+        emit(`runtime:${n}`, "ok", `${b} (${firstLine(v.out).replaceAll("\r", "")})`);
+      } else {
+        const why = v.err !== "" ? ` (${v.err})` : "";
+        const prog = missingProgram(v.err);
+        if (prog !== null) emit(`runtime:${n}`, "warn", `${b} did not answer --version${why}. Install ${prog} and run this again.`);
+        else emit(`runtime:${n}`, "warn", `${b} did not answer --version${why}. Update the plugin with: claude plugin update ${n}@getty${reload}`);
+      }
+      return;
+    }
+    // the plugin's own state decides the advice: update what is installed, install the rest
+    let have = "";
+    let scope = "all";
+    if (askedP) {
+      const s = pluginState(entries, n);
+      have = s.state;
+      scope = s.scope;
+    }
+    if (have === "enabled" && scope === "project") have = "project";
+    switch (have) {
+      case "enabled":
+        emit(`runtime:${n}`, "missing", `${n} is installed and enabled but its command was not found on PATH, ${what}. Update the plugin with: claude plugin update ${n}@getty${reload}`, true);
+        break;
+      case "project":
+        emit(`runtime:${n}`, "missing", `${n} is enabled only in a project scope (this project's or another's), so its command was not found on PATH, ${what}. Enable it in the user scope with: claude plugin enable ${n} --scope user (or for this project only: claude plugin enable ${n} --scope project, run in this project)${reload}`, true);
+        break;
+      case "disabled":
+        emit(`runtime:${n}`, "missing", `${n} is installed but disabled, so its command was not found on PATH, ${what}. Enable the plugin with: claude plugin enable ${n}${reload}`, true);
+        break;
+      case "absent":
+        emit(`runtime:${n}`, "missing", `${n} is not installed, ${what}. Install the plugin with: claude plugin install ${n}@getty${reload}`, true);
+        break;
+      default:
+        emit(`runtime:${n}`, "missing", `${n} was not found on PATH, ${what}. Update or install the plugin with: claude plugin update ${n}@getty (or claude plugin install ${n}@getty)${reload}`, true);
+    }
+  };
+  await runtimeLine("skilletor");
+
+  // ---------------------------------------------------------------- repo
+  if (gitbin === "") {
+    emit("repo", "info", "git is not available");
+  } else if (runText(gitbin, ["rev-parse", "--is-inside-work-tree"], env).out === "true") {
+    let remotes = "";
+    for (let line of runText(gitbin, ["remote", "-v"], env).out.split("\n")) {
+      line = line.replaceAll("\r", "");
+      if (!line.endsWith("(fetch)")) continue;
+      if (line.endsWith(" (fetch)")) line = line.slice(0, -" (fetch)".length);
+      const rn = line.split(/[ \t\n\v\f\r]/)[0]!;
+      const ru = trim(line.slice(rn.length));
+      remotes = `${remotes !== "" ? `${remotes}, ` : ""}${rn} ${stripUrl(ru)}`;
+    }
+    if (remotes !== "") emit("repo", "ok", remotes);
+    else emit("repo", "info", "no remote");
+  } else {
+    emit("repo", "info", "the current directory is not inside a git work tree");
+  }
+
+  // ---------------------------------------------------------------- session-model
+  const model = env["ANTHROPIC_MODEL"] ?? "";
+  const host = env["ANTHROPIC_BASE_URL"] ? urlHost(env["ANTHROPIC_BASE_URL"]) : "";
+  let detail = model || "default";
+  if (host !== "") detail = `${detail} via ${host}`;
+  emit("session-model", "info", detail);
+
+  // ---------------------------------------------------------------- marketplace, plugins
+  if (askedM) {
+    if (`${markets} `.includes(" getty ")) emit("marketplace:getty", "ok", "marketplace getty is configured", true);
+    else emit("marketplace:getty", "missing", "marketplace getty is not configured; run: claude plugin marketplace add Getty/marketplace", true);
+  } else {
+    emit("marketplace:getty", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
+  }
+
+  const pluginLine = (n: string, required: boolean): void => {
+    if (!askedP) {
+      if (required) emit(`plugin:${n}`, "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
+      else emit(`plugin:${n}`, "warn", `${NOASK}${AGAIN}`);
+      return;
+    }
+    const s = pluginState(entries, n);
+    if (s.state === "enabled") {
+      if (s.scope === "project") emit(`plugin:${n}`, "ok", `${n} is installed and enabled, but only in a project scope (this project's or another's)`);
+      else emit(`plugin:${n}`, "ok", `${n} is installed and enabled`);
+    } else if (s.state === "disabled") {
+      emit(`plugin:${n}`, "warn", `${n} is installed but disabled; run: claude plugin enable ${n}`);
+    } else if (required) {
+      emit(`plugin:${n}`, "missing", `${n} is not installed; run: claude plugin install ${n}@getty`, true);
+    } else {
+      emit(`plugin:${n}`, "missing", `${n} is not installed (optional)`);
+    }
+  };
+  pluginLine("skilletor", true);
+  pluginLine("superpowers", false);
+  pluginLine("mattpocock-skills", false);
+
+  // ---------------------------------------------------------------- tools
+  const toolLine = (n: string, missingDetail: string, missingStatus: string): void => {
+    const p = onPath(n, env);
+    if (p !== "") emit(`tool:${n}`, "ok", p);
+    else emit(`tool:${n}`, missingStatus, missingDetail);
+  };
+  toolLine("karr", "not installed (optional)", "info");
+  const proxy = findProxy(env);
+  if (proxy !== null) emit("tool:claude-code-proxy", "ok", proxy.onPath ? shown(proxy.path) : `${shown(proxy.path)} (not on PATH)`);
+  else emit("tool:claude-code-proxy", "info", "not installed (optional)");
+  toolLine("uvx", "needed only for the MiniMax MCP server", "info");
+  toolLine("curl", "not installed; the proxy check and the local-model probe need it", "warn");
+
+  // ---------------------------------------------------------------- kit-data
+  // install leaves a checksum of the plugin's share/ in the copy the starters run
+  const data = paths.dataDir;
+  if (isReadable(`${data}/VERSION`)) {
+    let have = "";
+    if (isReadable(`${data}/.ack-sum`)) have = firstLine(readFileSync(`${data}/.ack-sum`, "utf8"));
+    const same = (() => {
+      try {
+        return realpathSync(data) === realpathSync(share);
+      } catch {
+        return false;
+      }
+    })();
+    if (same) emit("kit-data", "ok", `the plugin's own files in ${data}`);
+    else if (shareSum(share) === have && have !== "") emit("kit-data", "ok", `up to date in ${data}`);
+    else emit("kit-data", "warn", `the starters' copy in ${data} is older than the plugin; the setup can refresh it`);
+  } else {
+    emit("kit-data", "info", `not installed in ${data}; ack-wrappers install creates it`);
+  }
+
+  // ---------------------------------------------------------------- wrappers
+  const wl = spawnSync("bash", [wrappers, "list"], { env: env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  if (wl.status === 0 && !wl.error) {
+    for (const line of (wl.stdout ?? "").replace(/\n+$/, "").split("\n")) {
+      const [n, st, perm, path] = readTabs(line, 5);
+      const p = (path ?? "").replaceAll("\r", "");
+      if (st === "installed") emit(`wrapper:${n}`, "ok", `${p} (permissions ${perm})`);
+      else if (st === "foreign") emit(`wrapper:${n}`, "info", `${p} (not made by this kit)`);
+    }
+  } else {
+    emit("wrapper:list", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");
+  }
+  return rc;
+}
+
+/** The entry `ack doctor`: ROOT is the plugin's folder. */
+export function runDoctor(root: string): Promise<number> {
+  return doctor(process.env, stdio, { root });
+}

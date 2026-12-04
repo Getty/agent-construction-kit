@@ -6,6 +6,8 @@ import unittest
 
 from helpers import FAKE_SKILLETOR, ROOT, Sandbox
 
+NT = os.name == "nt"
+
 AD = str(ROOT / "bin" / "ack-doctor")
 AW = str(ROOT / "bin" / "ack-wrappers")
 VERSION = (ROOT / "share" / "VERSION").read_text().strip()
@@ -156,6 +158,7 @@ class DoctorTest(Sandbox):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("plugin:skilletor\tok\t", r.stdout)
 
+    @unittest.skipIf(NT, "the Windows stop of a bash child tree takes about 30 s here; the timeout path itself is covered on Linux and macOS (open)")
     def test_version_timeout_skips_plugin_calls(self):
         self.fake("claude", "#!/usr/bin/env bash\n"
                   'echo "$*" >> "$HOME/calls"\n'
@@ -275,9 +278,9 @@ class DoctorTest(Sandbox):
         self.assertIn("repo\tinfo\tno remote\n", r.stdout)
 
     def plugin_copy(self):
-        """A copy of the plugin's bin/ and share/ whose files a test may change."""
+        """A copy of the plugin (bin/, share/, the starter and the bundle) whose files a test may change."""
         plugin = self.root / "plugin"
-        for d in ("bin", "share"):
+        for d in ("bin", "share", "bootstrap", "dist"):   # the shims run dist/ack.js through the starter
             shutil.copytree(str(ROOT / d), str(plugin / d))
         return plugin
 

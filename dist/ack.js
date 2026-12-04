@@ -1,0 +1,5651 @@
+// @bun
+// src/ack.ts
+import { mkdtempSync as mkdtempSync2 } from "fs";
+import { tmpdir as tmpdir2 } from "os";
+import { dirname as dirname4, join as join6 } from "path";
+
+// src/cmd/team.ts
+import { accessSync as accessSync2, constants as constants2, existsSync as existsSync2, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, statSync as statSync6, writeSync } from "fs";
+import { spawnSync as spawnSync4 } from "child_process";
+
+// src/lib/errors.ts
+class AckError extends Error {
+  lines;
+  code;
+  constructor(lines, code = 2) {
+    super(lines.join(`
+`));
+    this.name = "AckError";
+    this.lines = lines;
+    this.code = code;
+  }
+}
+// src/lib/env.ts
+import { homedir } from "os";
+function homeOf(env) {
+  const h = env["HOME"] || env["USERPROFILE"] || homedir();
+  return process.platform === "win32" ? h.replaceAll("\\", "/") : h;
+}
+function ackPaths(env = process.env) {
+  const home = homeOf(env);
+  const pick = (own, xdg, fallback) => env[own] || `${env[xdg] || `${home}/${fallback}`}/agent-construction-kit`;
+  return {
+    dataDir: pick("ACK_DATA_DIR", "XDG_DATA_HOME", ".local/share"),
+    configDir: pick("ACK_CONFIG_DIR", "XDG_CONFIG_HOME", ".config"),
+    stateDir: pick("ACK_STATE_DIR", "XDG_STATE_HOME", ".local/state")
+  };
+}
+// src/lib/text.ts
+var SPACE = ` 	
+\v\f\r`;
+function trim(s) {
+  s = s.replaceAll("\r", "");
+  let a = 0;
+  let b = s.length;
+  while (a < b && SPACE.includes(s[a]))
+    a++;
+  while (b > a && SPACE.includes(s[b - 1]))
+    b--;
+  return s.slice(a, b);
+}
+function stripComment(s) {
+  const m = /[ \t\n\v\f\r]#/.exec(s);
+  return m ? s.slice(0, m.index) : s;
+}
+function isWord(s) {
+  return /^[a-z]+$/.test(s) && s.length <= 16;
+}
+function validPort(s) {
+  if (!/^[1-9][0-9]*$/.test(s))
+    return false;
+  return s.length <= 5 && Number(s) <= 65535;
+}
+function stripUrl(u) {
+  const cut = (s) => s.replace(/[?#][\s\S]*$/, "");
+  const i = u.indexOf("://");
+  if (i < 0)
+    return cut(u);
+  const scheme = u.slice(0, i);
+  let rest = u.slice(i + 3);
+  rest = rest.slice(rest.lastIndexOf("@") + 1);
+  return `${scheme}://${cut(rest)}`;
+}
+function kebab(name) {
+  let n = name.replace(/[A-Z]/g, (c) => c.toLowerCase()).replace(/[^a-z0-9\n]/g, "-").replace(/-+/g, "-");
+  n = n.replace(/\n+$/, "");
+  if (n.startsWith("-"))
+    n = n.slice(1);
+  if (n.endsWith("-"))
+    n = n.slice(0, -1);
+  for (const p of ["p5-", "node-", "py-"]) {
+    if (n.startsWith(p) && n.length > p.length) {
+      n = n.slice(p.length);
+      break;
+    }
+  }
+  return n;
+}
+// src/lib/cksum.ts
+var TABLE = (() => {
+  const t = [];
+  for (let i = 0;i < 256; i++) {
+    let c = i << 24;
+    for (let k = 0;k < 8; k++)
+      c = c & 2147483648 ? c << 1 ^ 79764919 : c << 1;
+    t.push(c >>> 0);
+  }
+  return t;
+})();
+function cksum(data) {
+  let crc = 0;
+  const step = (b) => {
+    crc = (crc << 8 >>> 0 ^ TABLE[(crc >>> 24 ^ b) & 255]) >>> 0;
+  };
+  for (const b of data)
+    step(b);
+  for (let n = data.length;n > 0; n = Math.floor(n / 256))
+    step(n % 256);
+  return [~crc >>> 0, data.length];
+}
+// src/lib/provider.ts
+import { readdirSync, readFileSync, statSync } from "fs";
+var ACK_KNOWN_KEYS = "DESCRIPTION KEY_VAR KEY_FILE KEY_FILE_VAR KEY_REQUIRED AUTH_TOKEN API_KEY_EMPTY UNTESTED PREFLIGHT PROXY_PORT BARE MCP_CONFIG BASE_URL MODEL OPUS_MODEL SONNET_MODEL HAIKU_MODEL FABLE_MODEL OPUS_MODEL_NAME SONNET_MODEL_NAME HAIKU_MODEL_NAME FABLE_MODEL_NAME SMALL_MODEL SUBAGENT_MODEL CO_AUTHORED_BY API_TIMEOUT_MS CONTEXT_WINDOW MAX_CONTEXT_TOKENS AUTOCOMPACT_PCT MAX_OUTPUT_TOKENS MAX_THINKING_TOKENS EFFORT_LEVEL MAX_TOOL_CHAR_BUDGET TOOL_SEARCH DISABLE_NONESSENTIAL_TRAFFIC DISABLE_EXPERIMENTAL_BETAS UNKNOWN_MODEL_WINDOW".split(" ");
+var ACK_CLEAR_VARS = "ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_CUSTOM_HEADERS CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY".split(" ");
+var EXPORT_NAMES = {
+  BASE_URL: "ANTHROPIC_BASE_URL",
+  MODEL: "ANTHROPIC_MODEL",
+  OPUS_MODEL: "ANTHROPIC_DEFAULT_OPUS_MODEL",
+  SONNET_MODEL: "ANTHROPIC_DEFAULT_SONNET_MODEL",
+  HAIKU_MODEL: "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+  FABLE_MODEL: "ANTHROPIC_DEFAULT_FABLE_MODEL",
+  OPUS_MODEL_NAME: "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME",
+  SONNET_MODEL_NAME: "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME",
+  HAIKU_MODEL_NAME: "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME",
+  FABLE_MODEL_NAME: "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME",
+  SMALL_MODEL: "ANTHROPIC_SMALL_FAST_MODEL",
+  SUBAGENT_MODEL: "CLAUDE_CODE_SUBAGENT_MODEL",
+  CO_AUTHORED_BY: "CO_AUTHORED_BY",
+  API_TIMEOUT_MS: "API_TIMEOUT_MS",
+  CONTEXT_WINDOW: "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+  MAX_CONTEXT_TOKENS: "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+  AUTOCOMPACT_PCT: "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+  MAX_OUTPUT_TOKENS: "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+  MAX_THINKING_TOKENS: "MAX_THINKING_TOKENS",
+  EFFORT_LEVEL: "CLAUDE_CODE_EFFORT_LEVEL",
+  MAX_TOOL_CHAR_BUDGET: "SLASH_COMMAND_TOOL_CHAR_BUDGET",
+  TOOL_SEARCH: "ENABLE_TOOL_SEARCH",
+  DISABLE_NONESSENTIAL_TRAFFIC: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+  DISABLE_EXPERIMENTAL_BETAS: "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
+  UNKNOWN_MODEL_WINDOW: "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT"
+};
+function exportName(key) {
+  return Object.hasOwn(EXPORT_NAMES, key) ? EXPORT_NAMES[key] : undefined;
+}
+function clearEnv(env = process.env) {
+  for (const k of ACK_KNOWN_KEYS) {
+    const n = exportName(k);
+    if (n !== undefined)
+      delete env[n];
+  }
+  for (const n of ACK_CLEAR_VARS)
+    delete env[n];
+}
+function readDef(file) {
+  const out = new Map;
+  const lines = readFileSync(file, "utf8").split(`
+`);
+  if (lines.at(-1) === "")
+    lines.pop();
+  lines.forEach((raw, i) => {
+    const line = trim(raw);
+    if (line === "" || line.startsWith("#"))
+      return;
+    const eq = line.indexOf("=");
+    if (eq < 0) {
+      throw new AckError([`ack: line ${i + 1} of '${file}' is not KEY=VALUE.`, "ack: fix or remove that line in the definition."]);
+    }
+    const key = trim(line.slice(0, eq));
+    const val = trim(stripComment(line.slice(eq + 1)));
+    if (key === "" || /[^A-Z_]/.test(key)) {
+      throw new AckError([`ack: '${key}' in '${file}' is not a valid key name (only A-Z and _).`, "ack: rename the key in the definition."]);
+    }
+    out.set(key, val);
+  });
+  return out;
+}
+
+class Provider {
+  name;
+  keys;
+  conf;
+  mcpDir;
+  constructor(name, keys, conf, mcpDir) {
+    this.name = name;
+    this.keys = keys;
+    this.conf = conf;
+    this.mcpDir = mcpDir;
+  }
+  get(key) {
+    return this.conf.get(key) ?? "";
+  }
+  exports() {
+    const out = [];
+    for (const k of this.keys) {
+      const n = exportName(k);
+      const v = this.get(k);
+      if (n !== undefined && v !== "")
+        out.push(`${n}=${v}`);
+    }
+    return out;
+  }
+  mcpPath() {
+    const m = this.get("MCP_CONFIG");
+    if (m === "")
+      return "";
+    if (/[/\\]|\.\./.test(m)) {
+      throw new AckError([`ack: MCP_CONFIG '${m}' is not a plain file name (no / and no ..).`, "ack: put the file next to the definition and give only its name."]);
+    }
+    const p = `${this.mcpDir}/${m}`;
+    if (!isFile(p)) {
+      throw new AckError([`ack: the MCP file '${p}' does not exist.`, "ack: create it there, or fix MCP_CONFIG in the definition."]);
+    }
+    return p;
+  }
+}
+function isFile(p) {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+function providerNames(base, env = process.env) {
+  const { configDir } = ackPaths(env);
+  const names = new Set;
+  for (const dir of [`${base}/providers`, `${configDir}/providers`]) {
+    let entries;
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const e of entries)
+      if (e.endsWith(".conf") && e !== ".conf" && isFile(`${dir}/${e}`))
+        names.add(e.slice(0, -5));
+  }
+  return [...names].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+}
+var REF = /^[A-Z_]+$/;
+function resolveAll(keys, raw) {
+  const done = new Map;
+  const busy = new Set;
+  const one = (key) => {
+    const have = done.get(key);
+    if (have !== undefined)
+      return have;
+    if (busy.has(key)) {
+      throw new AckError([`ack: the value of ${key} refers to itself through \${...} references.`, "ack: break the loop in the definition."]);
+    }
+    busy.add(key);
+    let val = raw.get(key) ?? "";
+    let out = "";
+    while (val.includes("${")) {
+      const open = val.indexOf("${");
+      out += val.slice(0, open);
+      val = val.slice(open + 2);
+      const close = val.indexOf("}");
+      if (close < 0) {
+        throw new AckError([`ack: unterminated \${ in the value of ${key}.`, "ack: close the reference with }."]);
+      }
+      const ref = val.slice(0, close);
+      val = val.slice(close + 1);
+      if (!REF.test(ref)) {
+        throw new AckError([`ack: '\${${ref}}' in the value of ${key} is not a key name.`, "ack: use ${KEY} with a key of the same definition."]);
+      }
+      if (!keys.includes(ref)) {
+        throw new AckError([`ack: the value of ${key} refers to unknown key \${${ref}}.`, `ack: define ${ref} in the definition or remove the reference.`]);
+      }
+      out += one(ref);
+    }
+    busy.delete(key);
+    done.set(key, out + val);
+    return out + val;
+  };
+  for (const k of keys)
+    one(k);
+  return done;
+}
+function loadProvider(name, base, env = process.env) {
+  const { configDir } = ackPaths(env);
+  if (name === "" || /[^a-z0-9_-]/.test(name) || name.startsWith("-")) {
+    throw new AckError([`ack: '${name}' is not a valid provider name (a-z, 0-9, - and _).`, "ack: pick a name from the list of providers."]);
+  }
+  const keys = [];
+  const raw = new Map;
+  let mcpDir = `${base}/providers`;
+  const shipped = `${mcpDir}/${name}.conf`;
+  const user = `${configDir}/providers/${name}.conf`;
+  let found = false;
+  const merge = (file) => {
+    const def = readDef(file);
+    for (const [k, v] of def) {
+      if (!keys.includes(k))
+        keys.push(k);
+      raw.set(k, v);
+    }
+    return new Set(def.keys());
+  };
+  if (isFile(shipped)) {
+    found = true;
+    merge(shipped);
+  }
+  if (isFile(user)) {
+    found = true;
+    if (merge(user).has("MCP_CONFIG"))
+      mcpDir = `${configDir}/providers`;
+  }
+  if (!found) {
+    throw new AckError([
+      `ack: no provider named '${name}' (looked for ${shipped} and ${user}).`,
+      `ack: choose one of: ${providerNames(base, env).map((n) => n + " ").join("")}`
+    ]);
+  }
+  const prefix = raw.get("PREFIX") ?? "";
+  if (!/^[A-Z][A-Z0-9_]*$/.test(prefix)) {
+    throw new AckError([`ack: provider '${name}' has no valid PREFIX (A-Z, 0-9 and _, starting with a letter).`, "ack: set PREFIX=... in its definition."]);
+  }
+  for (const k of [...ACK_KNOWN_KEYS, ...keys]) {
+    if (k === "PREFIX")
+      continue;
+    const v = env[`${prefix}_${k}`];
+    if (v === undefined)
+      continue;
+    if (!keys.includes(k))
+      keys.push(k);
+    raw.set(k, v);
+    if (k === "MCP_CONFIG")
+      mcpDir = `${configDir}/providers`;
+  }
+  const conf = resolveAll(keys, raw);
+  if (!conf.get("KEY_FILE_VAR"))
+    conf.set("KEY_FILE_VAR", conf.get("KEY_VAR") ?? "");
+  if (!conf.get("KEY_FILE"))
+    conf.set("KEY_FILE", `${configDir}/${name}.env`);
+  const kf = conf.get("KEY_FILE");
+  if (kf.startsWith("~/"))
+    conf.set("KEY_FILE", `${homeOf(env)}/${kf.slice(2)}`);
+  if (!conf.get("KEY_REQUIRED"))
+    conf.set("KEY_REQUIRED", "1");
+  for (const k of ["KEY_FILE_VAR", "KEY_FILE", "KEY_REQUIRED"])
+    if (!keys.includes(k))
+      keys.push(k);
+  return new Provider(name, keys, conf, mcpDir);
+}
+// src/lib/keys.ts
+import { readFileSync as readFileSync2, statSync as statSync2 } from "fs";
+function keyRead(file, variable) {
+  if (variable === "")
+    return null;
+  let text;
+  try {
+    if (!statSync2(file).isFile())
+      return null;
+    text = readFileSync2(file, "utf8");
+  } catch {
+    return null;
+  }
+  const lines = text.split(`
+`);
+  if (lines.at(-1) === "")
+    lines.pop();
+  let out = null;
+  lines.forEach((raw, i) => {
+    let line = i === 0 ? raw.replace(/^\uFEFF/, "") : raw;
+    line = trim(line);
+    if (/^export[ \t\n\v\f\r]/.test(line))
+      line = trim(line.slice("export".length));
+    let rest = line.startsWith(variable) ? trim(line.slice(variable.length)) : "";
+    if (!rest.startsWith("="))
+      return;
+    rest = trim(rest.slice(1));
+    let v;
+    if (rest.startsWith('"')) {
+      v = rest.slice(1);
+      const q = v.indexOf('"');
+      if (q >= 0)
+        v = v.slice(0, q);
+    } else if (rest.startsWith("'")) {
+      v = rest.slice(1);
+      const q = v.indexOf("'");
+      if (q >= 0)
+        v = v.slice(0, q);
+    } else {
+      v = trim(stripComment(rest));
+    }
+    out = v;
+  });
+  return out;
+}
+// src/lib/find.ts
+import { accessSync, constants, statSync as statSync3 } from "fs";
+import { delimiter } from "path";
+function isFile2(p) {
+  try {
+    return statSync3(p).isFile();
+  } catch {
+    return false;
+  }
+}
+function isExecutable(p) {
+  if (!isFile2(p))
+    return false;
+  if (process.platform === "win32")
+    return true;
+  try {
+    accessSync(p, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function onPath(name, env = process.env) {
+  const exts = process.platform === "win32" ? ["", ".exe"] : [""];
+  for (const dir of (env["PATH"] ?? "").split(delimiter)) {
+    if (dir === "")
+      continue;
+    for (const ext of exts) {
+      const p = `${dir.replace(/[/\\]$/, "")}/${name}${ext}`;
+      if (isExecutable(p))
+        return p;
+    }
+  }
+  return "";
+}
+function findClaude(env = process.env) {
+  const own = env["ACK_CLAUDE_BIN"];
+  if (own)
+    return isExecutable(own) ? own : null;
+  const p = onPath("claude", env);
+  if (p)
+    return p;
+  const home = homeOf(env);
+  for (const c of [`${home}/.local/bin/claude`, `${home}/bin/claude`])
+    if (isExecutable(c))
+      return c;
+  return null;
+}
+function findProxy(env = process.env) {
+  const ext = process.platform === "win32" ? ".exe" : "";
+  const found = onPath("claude-code-proxy", env);
+  const own = env["ACK_PROXY_BIN"];
+  if (own)
+    return isExecutable(own) ? { path: own, onPath: own === found } : null;
+  if (found)
+    return { path: found, onPath: true };
+  const home = homeOf(env);
+  for (const p of [`${home}/.local/bin/claude-code-proxy`, `${home}/bin/claude-code-proxy`]) {
+    if (isExecutable(p))
+      return { path: p, onPath: false };
+    if (ext && isExecutable(p + ext))
+      return { path: p + ext, onPath: false };
+  }
+  return null;
+}
+function proxyName(found) {
+  if (found.onPath)
+    return "claude-code-proxy";
+  return /[ \t\n\v\f\r]/.test(found.path) ? `"${found.path}"` : found.path;
+}
+// src/lib/dirs.ts
+import { lstatSync, readdirSync as readdirSync2, readFileSync as readFileSync3, realpathSync, statSync as statSync4 } from "fs";
+import { resolve } from "path";
+import { spawnSync } from "child_process";
+function isDir(p) {
+  try {
+    return statSync4(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function fwd(p) {
+  return process.platform === "win32" ? p.replaceAll("\\", "/") : p;
+}
+function absDir(dir, env = process.env) {
+  const pwd = env["PWD"];
+  const cwd = pwd && isDir(pwd) ? pwd : process.cwd();
+  const abs = fwd(resolve(cwd, dir));
+  return isDir(abs) ? abs : null;
+}
+function physDir(dir, env = process.env) {
+  const abs = absDir(dir, env);
+  if (abs === null)
+    return null;
+  try {
+    return fwd(realpathSync.native(abs).replace(/^\\\\\?\\/, ""));
+  } catch {
+    return null;
+  }
+}
+function shown(dir) {
+  return process.platform === "win32" ? dir.replaceAll("\\", "/") : dir;
+}
+function sameDir(a, b, env = process.env) {
+  if (a === "" || b === "")
+    return false;
+  let pa = physDir(a, env);
+  let pb = physDir(b, env);
+  if (pa === null || pb === null)
+    return false;
+  if (process.platform === "darwin" || process.platform === "win32") {
+    pa = pa.toLowerCase();
+    pb = pb.toLowerCase();
+  }
+  return pa === pb;
+}
+function shareSum(dir) {
+  const files = [];
+  const walk = (rel) => {
+    for (const e of readdirSync2(`${dir}/${rel}`, { withFileTypes: true })) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory())
+        walk(r);
+      else if (e.isFile() && !e.name.startsWith("."))
+        files.push(r);
+    }
+  };
+  try {
+    walk(".");
+    const cmp = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+    files.sort(cmp);
+    const parts = [];
+    for (const f of files) {
+      const [crc, size] = cksum(readFileSync3(`${dir}/${f}`));
+      parts.push(Buffer.from(`${f} ${crc} ${size}
+`));
+    }
+    const [crc, size] = cksum(Buffer.concat(parts));
+    return `${crc} ${size}`;
+  } catch {
+    return null;
+  }
+}
+function exists(p) {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function gitRefused(dir, env) {
+  let err = "";
+  if (isDir(dir)) {
+    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8", ...env === undefined ? {} : { env } });
+    if (r.status === 0)
+      return null;
+    err = r.stderr ?? "";
+  }
+  err = err.split(`
+`)[0].replaceAll("\r", "").replace(/^fatal: /, "");
+  let p = dir;
+  for (;; ) {
+    if (exists(`${p}/.git`)) {
+      if (p === dir)
+        break;
+      if (err.startsWith("not a git repository"))
+        return null;
+      break;
+    }
+    if (p === "" || p === "/")
+      return null;
+    const i = p.lastIndexOf("/");
+    if (i < 0)
+      return null;
+    p = p.slice(0, i);
+  }
+  const git = `${p}/.git`;
+  if (lstatSync(git).isSymbolicLink() && !isReachable(git)) {
+    err = "'.git' is a link to something that does not exist";
+  } else if (isDir(git) && readdirSync2(git).length === 0) {
+    err = "'.git' is an empty folder, no repository";
+  }
+  return { reason: err || "git cannot read it", at: p || "/" };
+}
+function isReachable(p) {
+  try {
+    statSync4(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+// src/lib/bounded.ts
+import { spawn, spawnSync as spawnSync2 } from "child_process";
+
+// src/lib/winexec.ts
+import { closeSync, existsSync, openSync, readSync } from "fs";
+import { dirname, join } from "path";
+function startsWithShebang(file) {
+  try {
+    const fd = openSync(file, "r");
+    try {
+      const b = Buffer.alloc(2);
+      return readSync(fd, b, 0, 2, 0) === 2 && b[0] === 35 && b[1] === 33;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+function q(w) {
+  return `'${w.replaceAll("'", `'\\''`)}'`;
+}
+function fwd2(p) {
+  return p.replaceAll("\\", "/");
+}
+function gitBash(env) {
+  const git = onPath("git", env);
+  if (git !== "") {
+    const b = join(dirname(git), "..", "bin", "bash.exe");
+    if (existsSync(b))
+      return b;
+  }
+  return onPath("bash", env);
+}
+function logged(cmd, args, log, env = process.env) {
+  if (process.platform !== "win32")
+    return null;
+  const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
+  const bash = gitBash(env);
+  if (file === "" || bash === "")
+    return null;
+  return { cmd: bash, args: ["-c", `exec ${[fwd2(file), ...args].map(q).join(" ")} >>${q(fwd2(log))} 2>&1`] };
+}
+function launchable(cmd, args, env = process.env) {
+  if (process.platform !== "win32")
+    return { cmd, args };
+  const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
+  if (file === "" || /\.(exe|com)$/i.test(file) || !startsWithShebang(file))
+    return { cmd, args };
+  const bash = gitBash(env);
+  return bash === "" ? { cmd: file, args } : { cmd: bash, args: ["-c", `exec ${[fwd2(file), ...args].map(q).join(" ")}`] };
+}
+
+// src/lib/bounded.ts
+var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function boundedStop(pid, exited, group) {
+  const target = group ? -pid : pid;
+  const send = (sig) => {
+    if (process.platform === "win32") {
+      spawnSync2("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+      return;
+    }
+    try {
+      process.kill(target, sig);
+    } catch {
+      if (group) {
+        try {
+          process.kill(pid, sig);
+        } catch {}
+      }
+    }
+  };
+  send("SIGTERM");
+  for (let i = 0;i < 20 && !exited(); i++)
+    await sleep(100);
+  if (!exited())
+    send("SIGKILL");
+}
+async function runBounded(secs, cmd, args, env = process.env) {
+  const group = process.platform !== "win32";
+  const l = launchable(cmd, args, env);
+  const child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env });
+  const chunks = [];
+  const errChunks = [];
+  child.stdout.on("data", (c) => chunks.push(c));
+  child.stderr.on("data", (c) => errChunks.push(c));
+  let done = false;
+  let status = null;
+  let signal = null;
+  const closed = new Promise((resolve) => {
+    child.on("error", () => {
+      done = true;
+      status = 127;
+      resolve();
+    });
+    child.on("close", (code, sig) => {
+      done = true;
+      status = code;
+      signal = sig;
+      resolve();
+    });
+  });
+  let ending = false;
+  const onSignal = (status) => async () => {
+    ending = true;
+    if (child.pid !== undefined)
+      await boundedStop(child.pid, () => done, group);
+    process.exit(status);
+  };
+  const handlers = [
+    ["SIGINT", onSignal(130)],
+    ["SIGTERM", onSignal(143)],
+    ["SIGHUP", onSignal(129)]
+  ];
+  for (const [sig, h] of handlers)
+    process.on(sig, h);
+  const timer = sleep(secs * 1000).then(() => "timeout");
+  const winner = await Promise.race([closed.then(() => "closed"), timer]);
+  if (ending)
+    await new Promise(() => {});
+  for (const [sig, h] of handlers)
+    process.off(sig, h);
+  let code;
+  if (winner === "timeout" && !done) {
+    if (child.pid !== undefined)
+      await boundedStop(child.pid, () => done, group);
+    await Promise.race([closed, sleep(1000)]);
+    code = 124;
+  } else {
+    code = status ?? (signal ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15, SIGKILL: 9 }[signal] ?? 0) : 1);
+  }
+  const out = Buffer.concat(chunks).toString("utf8").replace(/\n+$/, "");
+  const err = (Buffer.concat(errChunks).toString("utf8").split(`
+`)[0] ?? "").replaceAll("\r", "");
+  return { code, out, err };
+}
+// src/lib/proxy.ts
+import { spawn as spawn2, spawnSync as spawnSync3 } from "child_process";
+import { chmodSync, closeSync as closeSync2, mkdirSync, openSync as openSync2, statSync as statSync5, truncateSync } from "fs";
+import { request } from "http";
+var ACK_PROXY_UNIT = "claude-code-proxy.service";
+var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
+function hasUserService(env = process.env) {
+  const uname = env["ACK_UNAME"] || { linux: "Linux", darwin: "Darwin", win32: "Windows_NT" }[process.platform];
+  return uname === "Linux" && onPath("systemctl", env) !== "";
+}
+function proxyUnitFile(env = process.env) {
+  return `${homeOf(env)}/.config/systemd/user/${ACK_PROXY_UNIT}`;
+}
+function proxyReachable(port) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (r) => {
+      if (!settled) {
+        settled = true;
+        resolve(r);
+      }
+    };
+    const req = request({ host: "127.0.0.1", port: Number(port), path: "/healthz", method: "GET", agent: false, timeout: 2000 }, (res) => {
+      const parts = [];
+      let size = 0;
+      res.on("data", (c) => {
+        size += c.length;
+        if (size > 1024) {
+          finish("taken");
+          req.destroy();
+          return;
+        }
+        parts.push(c);
+      });
+      res.on("end", () => finish(Buffer.concat(parts).toString("utf8").replace(/\s/g, "") === '{"ok":true}' ? "up" : "taken"));
+      res.on("error", () => finish("down"));
+    });
+    req.on("timeout", () => {
+      req.destroy();
+      finish("down");
+    });
+    req.on("error", () => finish("down"));
+    req.end();
+  });
+}
+async function proxyEnsure(port, io, env = process.env, provider = "openai") {
+  if (port === "") {
+    io.err("ack: the provider has no PROXY_PORT, so the proxy cannot be started.");
+    io.err("ack: set PROXY_PORT=... in its definition.");
+    return 5;
+  }
+  if (!validPort(port)) {
+    io.err(`ack: PROXY_PORT '${port}' is not a port number from 1 to 65535, so the proxy cannot be started.`);
+    io.err("ack: set PROXY_PORT to a number in its definition (ack-wrappers set <provider> PROXY_PORT=18765).");
+    return 5;
+  }
+  const taken = () => {
+    io.err(`ack: another program answers on port ${port}, not claude-code-proxy, so the proxy cannot start there.`);
+    io.err(`ack: pick a free port with: ack-wrappers set ${provider} PROXY_PORT=<port>`);
+    return 5;
+  };
+  const first = await proxyReachable(port);
+  if (first === "up")
+    return 0;
+  if (first === "taken")
+    return taken();
+  const { stateDir } = ackPaths(env);
+  if (hasUserService(env) && exists2(proxyUnitFile(env))) {
+    const r = (() => {
+      const sc = launchable("systemctl", ["--user", "start", ACK_PROXY_UNIT], env);
+      return spawnSync3(sc.cmd, sc.args, { stdio: "ignore", env });
+    })();
+    if (r.status === 0) {
+      if (await proxyWait(port) === "up")
+        return 0;
+      io.err(`ack: the proxy service was started but nothing answers on port ${port}.`);
+      io.err(`ack: check it with: systemctl --user status ${ACK_PROXY_UNIT}`);
+      return 5;
+    }
+    io.err(`ack: systemctl --user could not start ${ACK_PROXY_UNIT} (no user service manager session?); starting the proxy directly.`);
+  }
+  const found = findProxy(env);
+  if (found === null) {
+    io.err("ack: claude-code-proxy is not installed.");
+    io.err("ack: install it (see the OpenAI proxy reference of /agent-machine), then try again.");
+    return 5;
+  }
+  const log = `${stateDir}/proxy.log`;
+  try {
+    mkdirSync(stateDir, { recursive: true, mode: 448 });
+    if (exists2(log)) {
+      chmodSync(log, 384);
+      if (statSync5(log).size > 1048576)
+        truncateSync(log, 0);
+    }
+  } catch {
+    return 5;
+  }
+  const childEnv = { ...env };
+  delete childEnv["ANTHROPIC_API_KEY"];
+  delete childEnv["ANTHROPIC_AUTH_TOKEN"];
+  const fd = openSync2(log, "a", 384);
+  let gone = false;
+  const serve = ["serve", "--no-monitor", "--port", port];
+  const viaBash = logged(found.path, serve, log, env);
+  const l = viaBash ?? launchable(found.path, serve, env);
+  const child = spawn2(l.cmd, l.args, {
+    detached: true,
+    stdio: viaBash === null ? ["ignore", fd, fd] : "ignore",
+    env: childEnv
+  });
+  closeSync2(fd);
+  child.on("exit", () => gone = true);
+  child.on("error", () => gone = true);
+  child.unref();
+  if (await proxyWait(port, () => gone) === "up")
+    return 0;
+  const auth = await runBounded(20, found.path, ["codex", "auth", "status"], env);
+  if (auth.code === 124) {
+    io.err("ack: the proxy was started but 'claude-code-proxy codex auth status' timed out after 20 s.");
+    io.err(`ack: read the log at ${log}.`);
+    return 5;
+  }
+  if (auth.code !== 0) {
+    io.err(`ack: The proxy is not signed in. Run: ${proxyName(found)} codex auth login`);
+    return 5;
+  }
+  io.err(`ack: the proxy was started but nothing answers on port ${port}.`);
+  io.err(`ack: read the log at ${log}.`);
+  return 5;
+}
+async function proxyWait(port, gone) {
+  for (let i = 0;i < 10; i++) {
+    const r = await proxyReachable(port);
+    if (r === "up")
+      return r;
+    if (gone?.())
+      return proxyReachable(port);
+    await sleep2(500);
+  }
+  return proxyReachable(port);
+}
+function exists2(p) {
+  try {
+    statSync5(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+// src/cmd/team.ts
+var TAB = "\t";
+
+class Exit extends Error {
+  code;
+  constructor(code) {
+    super(`exit ${code}`);
+    this.code = code;
+  }
+}
+function lines(text) {
+  const l = text.split(`
+`);
+  if (l[l.length - 1] === "")
+    l.pop();
+  return l;
+}
+function readText(path) {
+  try {
+    return readFileSync4(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+function isFile3(p) {
+  try {
+    return statSync6(p).isFile();
+  } catch {
+    return false;
+  }
+}
+function isDir2(p) {
+  try {
+    return statSync6(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function isLink(p) {
+  try {
+    return lstatSync2(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+function readable(p) {
+  try {
+    accessSync2(p, constants2.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function slashes(p) {
+  return process.platform === "win32" ? p.replaceAll("\\", "/") : p;
+}
+function unquote(v) {
+  const t = trim(v);
+  if (t.startsWith('"')) {
+    const r = t.slice(1);
+    const i = r.indexOf('"');
+    return i < 0 ? r : r.slice(0, i);
+  }
+  if (t.startsWith("'")) {
+    const r = t.slice(1);
+    const i = r.indexOf("'");
+    return i < 0 ? r : r.slice(0, i);
+  }
+  const m = /[ \t]#/.exec(t);
+  return trim(m ? t.slice(0, m.index) : t);
+}
+function hasWord(text, word) {
+  return ` ${text.replace(/[^A-Za-z]/g, " ")} `.includes(` ${word} `);
+}
+function segments(path, strict) {
+  const out = [];
+  for (const seg of path.split("/")) {
+    if (seg === "" || seg === ".")
+      continue;
+    if (seg === "..") {
+      if (out.length > 0)
+        out.pop();
+      else if (strict)
+        return null;
+      continue;
+    }
+    out.push(seg);
+  }
+  return out.join("/");
+}
+function collapsePath(path) {
+  if (path.startsWith("/"))
+    return null;
+  return segments(path, true);
+}
+var DRIVE = /^[A-Za-z]:/;
+function findMd(root, kinds) {
+  const hits = [];
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync3(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = `${dir}/${e.name}`;
+      if (e.isDirectory())
+        walk(p);
+      else if (e.name.endsWith(".md") && (e.isFile() || kinds === "file-or-link" && e.isSymbolicLink()))
+        hits.push(p);
+    }
+  };
+  walk(root);
+  return hits.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+}
+function addSkills(acc, text) {
+  let t = text;
+  if (t.startsWith("["))
+    t = t.slice(1);
+  if (t.endsWith("]"))
+    t = t.slice(0, -1);
+  while (t !== "") {
+    const c = t.indexOf(",");
+    const item = c < 0 ? t : t.slice(0, c);
+    t = c < 0 ? "" : t.slice(c + 1);
+    const v = unquote(item);
+    if (v !== "")
+      acc = `${acc} ${v}`;
+  }
+  return acc;
+}
+function parseAgent(file) {
+  const p = { fm: false, hasName: false, name: "", hasDesc: false, dis: "", skills: "", brief: false };
+  const text = readText(file);
+  if (text === null)
+    return p;
+  let first = true;
+  let mode = "";
+  for (let raw of lines(text)) {
+    let line = raw.replaceAll("\r", "");
+    if (first)
+      line = line.replace(/^\uFEFF/, "");
+    const t = trim(line);
+    if (first) {
+      first = false;
+      if (t !== "---")
+        return p;
+      p.fm = true;
+      continue;
+    }
+    if (t === "---")
+      return p;
+    if (t === "" || t.startsWith("#"))
+      continue;
+    if (line.startsWith(" ") || line.startsWith(TAB)) {
+      if (mode === "dis")
+        p.dis = `${p.dis} ${t}`;
+      else if (mode === "skills" && t.startsWith("-"))
+        p.skills = addSkills(p.skills, trim(t.slice(1)));
+      continue;
+    }
+    if (mode === "dis" && t.startsWith("-")) {
+      p.dis = `${p.dis} ${t}`;
+      continue;
+    }
+    if (mode === "skills" && t.startsWith("-")) {
+      p.skills = addSkills(p.skills, trim(t.slice(1)));
+      continue;
+    }
+    mode = "";
+    const colon = t.indexOf(":");
+    if (colon < 0)
+      continue;
+    const item = trim(t.slice(0, colon));
+    const val = trim(t.slice(colon + 1));
+    switch (item) {
+      case "name":
+        p.hasName = true;
+        p.name = unquote(val);
+        break;
+      case "description":
+        p.hasDesc = true;
+        break;
+      case "briefing":
+        p.brief = true;
+        break;
+      case "disallowedTools":
+        p.dis = val;
+        mode = "dis";
+        break;
+      case "skills":
+        if (val !== "")
+          p.skills = addSkills(p.skills, val);
+        else
+          mode = "skills";
+        break;
+    }
+  }
+  return p;
+}
+
+class Team {
+  env;
+  io;
+  self;
+  rc = 0;
+  dir = "";
+  gitTop = "";
+  home;
+  agNames = [];
+  agDis = [];
+  agFiles = [];
+  afFiles = [];
+  afState = [];
+  afSkills = [];
+  ownerAgents = [];
+  rulePaths = [];
+  ruleDirs = [];
+  ruleOwners = [];
+  mapError = "";
+  constructor(env, io, self) {
+    this.env = env;
+    this.io = io;
+    this.self = self;
+    this.home = env["HOME"] ?? "";
+  }
+  fail(code, what, todo) {
+    this.io.err(`ack-team: ${what}
+ack-team: ${todo}
+`);
+    throw new Exit(code);
+  }
+  usageErr(what) {
+    return this.fail(2, what, `usage: ack-team check [DIR] | owner [--dir DIR] [--] FILE... (see the header of ${this.self}).`);
+  }
+  emit(what, status, name, text = "") {
+    const t = text.replaceAll(TAB, " ").replaceAll("\r", "").replaceAll(`
+`, " ");
+    this.io.out(`${what}	${status}	${name}	${t}
+`);
+    if (status === "missing")
+      this.rc = 1;
+  }
+  help() {
+    const text = readText(this.self) ?? "";
+    const out = [];
+    let n = 0;
+    for (const line of lines(text)) {
+      n++;
+      if (n < 2)
+        continue;
+      if (!line.startsWith("#"))
+        break;
+      let l = line.slice(1);
+      if (l.startsWith(" "))
+        l = l.slice(1);
+      out.push(l);
+    }
+    this.io.out(out.map((l) => `${l}
+`).join(""));
+  }
+  git(cwd, ...args) {
+    const r = spawnSync4("git", ["-C", cwd, ...args], { encoding: "utf8", env: this.env });
+    if (r.error || r.status !== 0)
+      return { ok: false, out: "" };
+    return { ok: true, out: (r.stdout ?? "").replace(/\n+$/, "") };
+  }
+  hasGit() {
+    return onPath("git", this.env) !== "";
+  }
+  skillFound(n) {
+    if (/^[^]+:[^]+$/.test(n)) {
+      const pl = n.slice(0, n.indexOf(":"));
+      const sk = n.slice(n.indexOf(":") + 1);
+      const cache = `${this.home}/.claude/plugins/cache`;
+      for (const market of globDirs(cache)) {
+        for (const version of globDirs(`${cache}/${market}/${pl}`)) {
+          if (isFile3(`${cache}/${market}/${pl}/${version}/skills/${sk}/SKILL.md`))
+            return true;
+        }
+      }
+      return false;
+    }
+    return isFile3(`${this.dir}/.claude/skills/${n}/SKILL.md`) || isFile3(`${this.home}/.claude/skills/${n}/SKILL.md`);
+  }
+  scanAgents() {
+    this.agNames = [];
+    this.agDis = [];
+    this.agFiles = [];
+    this.afFiles = [];
+    this.afState = [];
+    this.afSkills = [];
+    const root = `${this.dir}/.claude/agents`;
+    if (!isDir2(root))
+      return;
+    for (const f of findMd(root, "file-or-link")) {
+      const rel = f.slice(root.length + 1);
+      if (!isFile3(f)) {
+        this.afFiles.push(rel);
+        this.afState.push("dangling");
+        this.afSkills.push("");
+        continue;
+      }
+      let base = rel.slice(rel.lastIndexOf("/") + 1);
+      base = base.slice(0, -3);
+      if (base.startsWith(".local.") && base.length > 7)
+        base = base.slice(7);
+      const a = parseAgent(f);
+      let st = "ok";
+      if (!a.fm)
+        st = "nofm";
+      else if (!a.hasName || a.name === "")
+        st = "noname";
+      else if (a.brief)
+        st = "brief";
+      else if (!a.hasDesc)
+        st = "nodesc";
+      this.afFiles.push(rel);
+      this.afState.push(st);
+      this.afSkills.push(a.skills);
+      if (!a.fm)
+        continue;
+      this.agNames.push(base);
+      this.agFiles.push(rel);
+      this.agDis.push(a.dis);
+    }
+  }
+  checkAgents() {
+    for (let i = 0;i < this.afFiles.length; i++) {
+      const f = this.afFiles[i];
+      switch (this.afState[i]) {
+        case "dangling":
+          this.emit("agent", "missing", f, "The link leads nowhere. Point it at an existing agent file or remove it.");
+          break;
+        case "nofm":
+          this.emit("agent", "missing", f, "The file has no frontmatter. Start it with a line --- holding name, description and skills, closed by ---.");
+          break;
+        case "noname":
+          this.emit("agent", "missing", f, "The frontmatter has no name. Add a name: line.");
+          break;
+        case "brief":
+          this.emit("agent", "missing", f, "The frontmatter has a briefing: block. Write the list as a top-level skills: key, which Claude Code loads.");
+          break;
+        case "nodesc":
+          this.emit("agent", "warn", f, "The frontmatter has no description. Add a description: line saying when to use the agent.");
+          break;
+        default:
+          this.emit("agent", "ok", f, "");
+      }
+    }
+    const seen = new Set;
+    for (let i = 0;i < this.afFiles.length; i++) {
+      for (const n of this.afSkills[i].split(/[ \t\n]+/).filter((x) => x !== "")) {
+        if (seen.has(n))
+          continue;
+        seen.add(n);
+        if (this.skillFound(n)) {
+          this.emit("skill", "ok", n, "");
+        } else {
+          let msg = `${this.afFiles[i]} names this skill, and it is in no skills folder of the project or of HOME`;
+          if (/^[^]+:[^]+$/.test(n))
+            msg = `${this.afFiles[i]} names this skill, and the plugin cache has no plugin and skill of that name`;
+          this.emit("skill", "missing", n, `${msg}. Install it (skilletor or claude plugin install) or correct the name; Claude Code skips an unknown skill without a word.`);
+        }
+      }
+    }
+  }
+  checkSettings() {
+    for (const rel of [".claude/settings.json", ".claude/settings.local.json"]) {
+      const f = `${this.dir}/${rel}`;
+      if (!isFile3(f)) {
+        if (rel === ".claude/settings.json")
+          this.emit("settings", "ok", rel, "");
+        continue;
+      }
+      let text = "";
+      try {
+        text = readFileSync4(f, "latin1");
+      } catch {
+        text = "";
+      }
+      if (text.includes('"briefing@')) {
+        this.emit("settings", "missing", rel, "enabledPlugins names briefing@. Remove that entry: Claude Code loads the skills of an agent itself.");
+      } else {
+        this.emit("settings", "ok", rel, "");
+      }
+    }
+  }
+  checkReadonly() {
+    for (let i = 0;i < this.agNames.length; i++) {
+      const name = this.agNames[i];
+      const ro = ["scout", "reviewer", "checker", "coordinator"].some((r) => name.endsWith(`-${r}`));
+      if (!ro)
+        continue;
+      const dis = this.agDis[i];
+      if (hasWord(dis, "Edit") && hasWord(dis, "Write"))
+        this.emit("readonly", "ok", this.agFiles[i], "");
+      else
+        this.emit("readonly", "warn", this.agFiles[i], "read-only role without disallowedTools naming Edit and Write");
+    }
+  }
+  checkRules() {
+    const root = `${this.dir}/.claude/rules`;
+    let hit = false;
+    if (isDir2(root) && !isLink(root))
+      hit = findMd(root, "file").length > 0;
+    if (hit)
+      this.emit("rules", "ok", ".claude/rules", "");
+    else
+      this.emit("rules", "missing", ".claude/rules", "no rule files");
+  }
+  checkBoard() {
+    if (this.gitTop !== "") {
+      const k = this.git(this.dir, "for-each-ref", "--count=1", "refs/karr");
+      if (k.out !== "") {
+        this.emit("board", "ok", "karr", "");
+        return;
+      }
+    }
+    const file = `${this.dir}/BOARD.md`;
+    if (!isFile3(file)) {
+      this.emit("board", "missing", "BOARD.md", "no karr refs and no BOARD.md");
+      return;
+    }
+    const seen = { todo: false, prog: false, rev: false, done: false };
+    let fence = false;
+    for (const raw of lines(readText(file) ?? "")) {
+      const line = raw.replaceAll("\r", "");
+      let t = trim(line);
+      if (t.startsWith("```") || t.startsWith("~~~")) {
+        fence = !fence;
+        continue;
+      }
+      if (fence)
+        continue;
+      t = line;
+      if (t.startsWith("    ") || t.startsWith(TAB))
+        continue;
+      t = t.replace(/^ +/, "");
+      const marks = /^#*/.exec(t)[0];
+      if (marks.length < 1 || marks.length > 6)
+        continue;
+      t = t.slice(marks.length);
+      if (!(t === "" || t.startsWith(" ") || t.startsWith(TAB)))
+        continue;
+      t = t.replace(/[*`]/g, "");
+      t = trim(t);
+      t = t.replace(/#+$/, "");
+      t = trim(t);
+      t = t.replace(/^_+/, "").replace(/_+$/, "");
+      switch (t.replace(/[A-Z]/g, (c) => c.toLowerCase())) {
+        case "todo":
+          seen.todo = true;
+          break;
+        case "in progress":
+          seen.prog = true;
+          break;
+        case "review":
+          seen.rev = true;
+          break;
+        case "done":
+          seen.done = true;
+          break;
+      }
+    }
+    const miss = [];
+    if (!seen.todo)
+      miss.push("Todo");
+    if (!seen.prog)
+      miss.push("In progress");
+    if (!seen.rev)
+      miss.push("Review");
+    if (!seen.done)
+      miss.push("Done");
+    if (miss.length === 0)
+      this.emit("board", "ok", "BOARD.md", "");
+    else
+      this.emit("board", "warn", "BOARD.md", `no heading for: ${miss.join(", ")}`);
+  }
+  checkClaudeMd() {
+    const file = `${this.dir}/CLAUDE.md`;
+    if (!isFile3(file)) {
+      this.emit("claude-md", "warn", "CLAUDE.md", "not found");
+      return;
+    }
+    const text = readText(file) ?? "";
+    let bad = false;
+    for (const n of this.agNames) {
+      const rx = new RegExp(`(^|[^A-Za-z0-9_-])${n.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}([^A-Za-z0-9_-]|$)`, "m");
+      if (!rx.test(text)) {
+        this.emit("claude-md", "warn", "CLAUDE.md", `does not name the agent ${n}`);
+        bad = true;
+      }
+    }
+    if (!bad)
+      this.emit("claude-md", "ok", "CLAUDE.md", "");
+  }
+  checkGit() {
+    if (this.gitTop === "") {
+      const refused = this.hasGit() ? gitRefused(this.dir, this.env) : null;
+      if (refused)
+        this.emit("git", "missing", ".", `git cannot read the repository: ${refused.reason}`);
+      else
+        this.emit("git", "missing", ".", "not a git repository");
+    } else if (this.git(this.dir, "remote").out === "") {
+      this.emit("git", "warn", ".", "no remote: the history exists only on this machine");
+    } else {
+      this.emit("git", "ok", ".", "");
+    }
+  }
+  loadOwnerAgents() {
+    this.ownerAgents = [];
+    const root = `${this.dir}/.claude/agents`;
+    if (!isDir2(root))
+      return;
+    for (const f of findMd(root, "file-or-link")) {
+      if (!isFile3(f))
+        continue;
+      const a = parseAgent(f);
+      if (a.fm && a.hasName && a.name !== "")
+        this.ownerAgents.push(a.name);
+    }
+  }
+  ownerKnown(name) {
+    return name === "main" || this.ownerAgents.includes(name);
+  }
+  ruleSpelling(input) {
+    let path = input;
+    if (path === "" || path.includes(TAB) || path.includes(`
+`) || path.includes("\r") || path.startsWith("/") || DRIVE.test(path))
+      return null;
+    let directory = false;
+    if (path.endsWith("/")) {
+      directory = true;
+      path = path.slice(0, -1);
+    }
+    if (path === "" || path.includes("\\"))
+      return null;
+    const c = collapsePath(path);
+    if (c === null || c === "" || DRIVE.test(c))
+      return null;
+    return { path: c, directory };
+  }
+  inputPath(input) {
+    if (input.includes(TAB) || input.includes(`
+`) || input.includes("\r"))
+      return null;
+    const path = slashes(input);
+    if (path === "" || path.startsWith("/") || DRIVE.test(path))
+      return null;
+    const c = collapsePath(path);
+    if (c === null || c === "" || DRIVE.test(c))
+      return null;
+    return c;
+  }
+  readMap() {
+    const map = `${this.dir}/OWNERS`;
+    this.rulePaths = [];
+    this.ruleDirs = [];
+    this.ruleOwners = [];
+    this.mapError = "";
+    if (!isFile3(map) || !readable(map)) {
+      this.mapError = "is missing or unreadable";
+      return false;
+    }
+    this.loadOwnerAgents();
+    for (const raw of lines(readText(map) ?? "")) {
+      const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+      const trimmed = trim(line);
+      if (trimmed === "" || trimmed.startsWith("#"))
+        continue;
+      const tab = line.indexOf(TAB);
+      if (tab < 0) {
+        this.mapError = "has a malformed row";
+        return false;
+      }
+      const path = line.slice(0, tab);
+      const owner = line.slice(tab + 1);
+      if (owner === "" || owner.includes(TAB) || owner.includes(`
+`) || owner.includes("\r")) {
+        this.mapError = "has a malformed row";
+        return false;
+      }
+      const rule = this.ruleSpelling(path);
+      if (rule === null) {
+        this.mapError = "has a path outside the selected directory or not using forward slashes";
+        return false;
+      }
+      if (!this.ownerKnown(owner)) {
+        this.mapError = "names an owner that is neither main nor a declared agent";
+        return false;
+      }
+      for (let i = 0;i < this.rulePaths.length; i++) {
+        if (this.rulePaths[i] === rule.path && this.ruleDirs[i] === rule.directory) {
+          this.mapError = "has a duplicate normalized path";
+          return false;
+        }
+      }
+      this.rulePaths.push(rule.path);
+      this.ruleDirs.push(rule.directory);
+      this.ruleOwners.push(owner);
+    }
+    return true;
+  }
+  ownerFor(path) {
+    for (let i = 0;i < this.rulePaths.length; i++) {
+      if (!this.ruleDirs[i] && this.rulePaths[i] === path)
+        return this.ruleOwners[i];
+    }
+    let found = null;
+    let longest = -1;
+    for (let i = 0;i < this.rulePaths.length; i++) {
+      if (!this.ruleDirs[i])
+        continue;
+      const rule = this.rulePaths[i];
+      if (path.length <= rule.length || !path.startsWith(rule) || path[rule.length] !== "/")
+        continue;
+      if (rule.length > longest) {
+        found = this.ruleOwners[i];
+        longest = rule.length;
+      }
+    }
+    return found;
+  }
+  checkOwners() {
+    const p = `${this.dir}/OWNERS`;
+    if (!existsSync2(p) && !isLink(p)) {
+      this.emit("owners", "warn", "OWNERS", "no OWNERS map: no path has a recorded write owner");
+    } else if (this.readMap()) {
+      this.emit("owners", "ok", "OWNERS", "");
+    } else {
+      this.emit("owners", "missing", "OWNERS", `The OWNERS map ${this.mapError}. Correct the map and run ack-team check again.`);
+    }
+  }
+  areasHub() {
+    if (this.gitTop === "")
+      return false;
+    const ls = this.git(this.dir, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD", "--", ".claude/rules");
+    for (const f of lines(ls.out)) {
+      if (!f.endsWith(".md"))
+        continue;
+      if (f.slice(f.lastIndexOf("/") + 1).startsWith(".local."))
+        continue;
+      const path = `${this.dir}/${f}`;
+      if (!isFile3(path))
+        continue;
+      const text = readText(path);
+      if (text === null)
+        continue;
+      let line = text.split(`
+`)[0];
+      if (text === "")
+        continue;
+      if (line.endsWith("\r"))
+        line = line.slice(0, -1);
+      line = trim(line.replace(/^\uFEFF/, ""));
+      if (!(line.startsWith("<!-- ack:") && line.endsWith("-->") && line.length >= 12))
+        continue;
+      const inner = line.slice("<!-- ack:".length, -"-->".length);
+      if (/[ \t]shape=hub[ \t]/.test(` ${inner} `))
+        return true;
+    }
+    return false;
+  }
+  areasBad(text) {
+    this.emit("areas", "missing", "AREAS", `${text} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.`);
+  }
+  areasRead(table) {
+    const rows = [];
+    let n = 0;
+    for (const raw of lines(readText(table) ?? "")) {
+      n++;
+      const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+      const t = trim(line);
+      if (t === "" || t.startsWith("#"))
+        continue;
+      const tabs = line.split(TAB).length - 1;
+      if (tabs >= 3) {
+        this.areasBad(`Line ${n} of AREAS has more than three fields.`);
+        return null;
+      }
+      if (tabs < 2) {
+        this.areasBad(`Line ${n} of AREAS has fewer than three fields.`);
+        return null;
+      }
+      const first = line.indexOf(TAB);
+      const f = line.slice(0, first);
+      const rest = line.slice(first + 1);
+      const second = rest.indexOf(TAB);
+      const kind = trim(rest.slice(0, second));
+      const board = trim(rest.slice(second + 1));
+      let path = slashes(f);
+      if (path.startsWith("~/") && path.length > 2)
+        path = `${this.home}/${path.slice(2)}`;
+      else if (path.startsWith("/") && path.length > 1 || /^[A-Za-z]:\/./.test(path)) {} else {
+        this.areasBad(`Line ${n} of AREAS names a folder that is neither absolute nor below ~/.`);
+        return null;
+      }
+      if (path.endsWith("/"))
+        path = path.slice(0, -1);
+      if (!/^[a-z][a-z-]*$/.test(kind)) {
+        this.areasBad(`Line ${n} of AREAS has a kind that is not one lowercase word.`);
+        return null;
+      }
+      if (board !== "file" && board !== "karr") {
+        this.areasBad(`Line ${n} of AREAS names the board '${board}', which is neither file nor karr.`);
+        return null;
+      }
+      if (rows.some((r) => r.path === path)) {
+        this.areasBad(`Line ${n} of AREAS names a folder that an earlier row names already.`);
+        return null;
+      }
+      rows.push({ shown: f, path, board });
+    }
+    return rows;
+  }
+  areaRow(s, p, board) {
+    const fix = "Build the area's team there, or correct its row in AREAS.";
+    if (!isDir2(p)) {
+      this.emit("areas", "missing", s, `The folder does not exist. ${fix}`);
+      return;
+    }
+    const top = this.git(p, "rev-parse", "--show-toplevel").out;
+    if (top === "") {
+      this.emit("areas", "missing", s, `The folder is no git repository. ${fix}`);
+      return;
+    }
+    if (!sameDir(top, p, this.env)) {
+      this.emit("areas", "missing", s, "The folder lies inside another repository instead of being the top of its own. Give the area a repository of its own, or correct its row in AREAS.");
+      return;
+    }
+    let hit = false;
+    try {
+      hit = readdirSync3(`${p}/.claude/agents`).some((n) => n.endsWith(".md") && n !== ".md" && !n.startsWith(".") && existsSync2(`${p}/.claude/agents/${n}`));
+    } catch {
+      hit = false;
+    }
+    if (!hit) {
+      this.emit("areas", "missing", s, `The folder has no agent file (*.md) in .claude/agents/. ${fix}`);
+      return;
+    }
+    if (board === "file") {
+      if (!isFile3(`${p}/BOARD.md`)) {
+        this.emit("areas", "missing", s, "The row names the board file, but the folder has no BOARD.md. Start the area's board there, or correct the board word in AREAS.");
+        return;
+      }
+    } else if (this.git(p, "for-each-ref", "--count=1", "refs/karr").out === "") {
+      this.emit("areas", "missing", s, "The row names the board karr, but the folder has no karr refs (refs/karr/*). Start the area's board there, or correct the board word in AREAS.");
+      return;
+    }
+    this.emit("areas", "ok", s, "");
+  }
+  checkAreas() {
+    const table = `${this.gitTop || this.dir}/AREAS`;
+    if (!existsSync2(table) && !isLink(table)) {
+      if (!this.areasHub())
+        return;
+      this.emit("areas", "missing", "AREAS", "The rules say shape=hub, but there is no AREAS file at the top of this folder. Write AREAS with one row per area (folder, kind and board, separated by tabs), or correct the shape in the rules.");
+      return;
+    }
+    if (!isFile3(table) || !readable(table)) {
+      this.emit("areas", "missing", "AREAS", "AREAS is no readable file. Make it a file with one row per area and run ack-team check again.");
+      return;
+    }
+    const rows = this.areasRead(table);
+    if (rows === null)
+      return;
+    if (rows.length === 0) {
+      this.emit("areas", "warn", "AREAS", "AREAS has no row yet. Add one row per area: its folder, kind and board, separated by tabs.");
+      return;
+    }
+    for (const r of rows)
+      this.areaRow(r.shown, r.path, r.board);
+  }
+  resolveDir(d) {
+    const abs = absDir(d === "" ? "." : d, this.env);
+    if (abs === null)
+      return null;
+    try {
+      accessSync2(abs, constants2.X_OK);
+    } catch {
+      return null;
+    }
+    const dir = slashes(abs);
+    return dir.endsWith("/") ? dir.slice(0, -1) : dir;
+  }
+  cmdOwner(args) {
+    let directory = ".";
+    let directorySet = false;
+    let i = 0;
+    while (i < args.length) {
+      const a = args[i];
+      if (a === "--dir") {
+        if (directorySet)
+          this.usageErr("owner takes --dir only once.");
+        if (args.length - i < 2)
+          this.usageErr("--dir needs a directory.");
+        directory = args[i + 1];
+        directorySet = true;
+        i += 2;
+      } else if (a === "--") {
+        i++;
+        break;
+      } else if (a === "-h" || a === "--help") {
+        this.help();
+        return 0;
+      } else if (a.startsWith("-")) {
+        this.usageErr(`unknown option '${a}'.`);
+      } else
+        break;
+    }
+    const files = args.slice(i);
+    if (files.length === 0)
+      this.usageErr("owner needs at least one file.");
+    const dir = this.resolveDir(directory);
+    if (dir === null || dir === "")
+      this.fail(2, `'${directory}' is not a directory.`, "pass the directory that contains OWNERS.");
+    this.dir = dir;
+    if (!this.readMap()) {
+      this.emit("owner", "missing", "OWNERS", `The OWNERS map ${this.mapError}. Correct the map and run ack-team owner again.`);
+      return this.rc;
+    }
+    for (const file of files) {
+      const path = this.inputPath(file);
+      if (path === null) {
+        const shown = file.replaceAll(TAB, " ").replaceAll("\r", " ").replaceAll(`
+`, " ");
+        this.emit("owner", "missing", shown, "The requested path is outside the selected directory or contains a tab or newline. Use a relative file path below the selected directory.");
+        continue;
+      }
+      const owner = this.ownerFor(path);
+      if (owner !== null)
+        this.emit("owner", "ok", path, owner);
+      else
+        this.emit("owner", "missing", path, "No owner is mapped for this path. Add an exact or directory rule to OWNERS.");
+    }
+    return this.rc;
+  }
+  cmdCheck(args) {
+    if (args.length > 1)
+      this.usageErr("check takes at most one directory.");
+    const arg = args[0] ?? "";
+    if (arg.startsWith("-"))
+      this.usageErr(`unknown option '${arg}'.`);
+    const dir = this.resolveDir(arg);
+    if (dir === null || dir === "")
+      this.fail(2, `'${arg === "" ? "." : arg}' is not a directory.`, "pass the repository that holds the team.");
+    this.dir = dir;
+    this.gitTop = this.hasGit() ? this.git(dir, "rev-parse", "--show-toplevel").out : "";
+    this.scanAgents();
+    this.checkAgents();
+    this.checkSettings();
+    this.checkReadonly();
+    this.checkRules();
+    this.checkBoard();
+    this.checkClaudeMd();
+    this.checkGit();
+    this.checkOwners();
+    this.checkAreas();
+    return this.rc;
+  }
+  main(args) {
+    if (args.length === 0)
+      this.usageErr("missing subcommand.");
+    const sub = args[0];
+    const rest = args.slice(1);
+    switch (sub) {
+      case "check":
+        return this.cmdCheck(rest);
+      case "owner":
+        return this.cmdOwner(rest);
+      case "-h":
+      case "--help":
+      case "help":
+        this.help();
+        return 0;
+      default:
+        return this.usageErr(`unknown subcommand '${sub}'.`);
+    }
+  }
+}
+function globDirs(dir) {
+  try {
+    return readdirSync3(dir).filter((n) => !n.startsWith(".")).sort();
+  } catch {
+    return [];
+  }
+}
+function runTeam(args, env = process.env, io = stdio()) {
+  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"));
+  try {
+    return team.main(args);
+  } catch (e) {
+    if (e instanceof Exit)
+      return e.code;
+    throw e;
+  }
+}
+function stdio() {
+  const write = (fd, text) => {
+    const buf = Buffer.from(text);
+    let off = 0;
+    while (off < buf.length) {
+      try {
+        off += writeSync(fd, buf, off);
+      } catch (e) {
+        if (e.code !== "EAGAIN")
+          throw e;
+      }
+    }
+  };
+  return { out: (t) => write(1, t), err: (t) => write(2, t) };
+}
+
+// src/lib-check.ts
+import { readFileSync as readFileSync5 } from "fs";
+function libCheck(share, env) {
+  const out = [];
+  for (const name of providerNames(share, env)) {
+    try {
+      const p = loadProvider(name, share, env);
+      const mcp = p.mcpPath();
+      out.push({ name: `provider:${name}`, status: "ok", detail: `${p.keys.length} keys${mcp ? ", mcp " + p.get("MCP_CONFIG") : ""}` });
+    } catch (e) {
+      out.push({ name: `provider:${name}`, status: "fail", detail: e instanceof AckError ? e.lines.join(" ") : String(e) });
+    }
+  }
+  try {
+    out.push({ name: "version", status: "ok", detail: readFileSync5(`${share}/VERSION`, "utf8").trim() });
+  } catch {
+    out.push({ name: "version", status: "fail", detail: "share/VERSION is missing" });
+  }
+  const sum = shareSum(share);
+  out.push(sum === null ? { name: "share-sum", status: "fail", detail: "share/ cannot be read" } : { name: "share-sum", status: "ok", detail: sum });
+  return out;
+}
+
+// src/cmd/doctor.ts
+import { spawnSync as spawnSync5 } from "child_process";
+import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync7 } from "fs";
+import { join as join2 } from "path";
+
+// src/cmd/sysio.ts
+import { writeSync as writeSync2 } from "fs";
+function put(fd, text) {
+  let buf = Buffer.from(text);
+  while (buf.length > 0) {
+    try {
+      buf = buf.subarray(writeSync2(fd, buf));
+    } catch (e) {
+      if (e.code === "EAGAIN")
+        continue;
+      if (e.code === "EPIPE")
+        return;
+      throw e;
+    }
+  }
+}
+var stdio2 = {
+  out: (text) => put(1, text),
+  err: (text) => put(2, text)
+};
+
+// src/cmd/doctor.ts
+var NOASK = "could not ask claude";
+var AGAIN = "; run the check again";
+function urlHost(url) {
+  let h = url;
+  const i = h.indexOf("://");
+  if (i >= 0)
+    h = h.slice(i + 3);
+  h = h.slice(h.lastIndexOf("@") + 1);
+  const cut = h.search(/[/?#]/);
+  if (cut >= 0)
+    h = h.slice(0, cut);
+  if (h.startsWith("[")) {
+    const j = h.indexOf("]");
+    h = (j >= 0 ? h.slice(0, j) : h) + "]";
+  } else {
+    const j = h.indexOf(":");
+    if (j >= 0)
+      h = h.slice(0, j);
+  }
+  return h;
+}
+function parsePlugins(text) {
+  const entries = [];
+  let id = "";
+  let st = "";
+  let sc = "";
+  const flush = () => {
+    if (id !== "")
+      entries.push({ id, status: st || "disabled", scope: sc });
+  };
+  for (let line of text.split(`
+`)) {
+    line = line.replaceAll("\r", "");
+    if (line.includes("\u276F")) {
+      flush();
+      const rest = trim(line.slice(line.indexOf("\u276F") + 1));
+      id = rest.split(/[ \t\n\v\f\r]/)[0];
+      st = "";
+      sc = "";
+    } else if (/[Ss]tatus:/.test(line)) {
+      if (id === "")
+        continue;
+      if (line.includes("disabled"))
+        st = "disabled";
+      else if (line.includes("enabled"))
+        st = "enabled";
+    } else if (/[Ss]cope:/.test(line)) {
+      if (id === "")
+        continue;
+      const m = /[Ss]cope:/.exec(line);
+      sc = trim(line.slice(m.index + m[0].length)).split(/[ \t\n\v\f\r]/)[0];
+    }
+  }
+  flush();
+  return entries;
+}
+function pluginState(entries, name) {
+  let seen = false;
+  let on = false;
+  let wide = false;
+  for (const e of entries) {
+    if (!e.id.startsWith(`${name}@`))
+      continue;
+    seen = true;
+    if (e.status !== "enabled")
+      continue;
+    on = true;
+    if (e.scope !== "project" && e.scope !== "local")
+      wide = true;
+  }
+  return { state: on ? "enabled" : seen ? "disabled" : "absent", scope: on && !wide ? "project" : "all" };
+}
+function missingProgram(text) {
+  let t = text;
+  const a = " is required but was not found";
+  const b = ": command not found";
+  if (t.includes(a))
+    t = t.slice(0, t.indexOf(a));
+  else if (t.includes(b))
+    t = t.slice(0, t.indexOf(b));
+  else
+    return null;
+  const k = t.lastIndexOf(": ");
+  const r = trim(k >= 0 ? t.slice(k + 2) : t);
+  return r === "" ? null : r;
+}
+function readTabs(line, n) {
+  const out = [];
+  let rest = line.replace(/^\t+/, "");
+  for (let i = 0;i < n - 1; i++) {
+    const m = /^([^\t]*)\t+/.exec(rest);
+    if (m) {
+      out.push(m[1]);
+      rest = rest.slice(m[0].length);
+    } else {
+      out.push(rest);
+      rest = "";
+    }
+  }
+  out.push(rest.replace(/\t+$/, ""));
+  return out;
+}
+var firstLine = (s) => s.split(`
+`)[0];
+function isReadable(p) {
+  try {
+    if (!statSync7(p).isFile())
+      return false;
+    accessSync3(p, constants3.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function runText(cmd, args, env) {
+  const l = launchable(cmd, args, env);
+  const r = spawnSync5(l.cmd, l.args, { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  return { ok: r.status === 0 && !r.error, out: (r.stdout ?? "").replace(/\n+$/, "") };
+}
+async function doctor(env, io, opts) {
+  const share = join2(opts.root, "share");
+  const bounded = opts.bounded ?? runBounded;
+  try {
+    if (!statSync7(share).isDirectory())
+      throw new Error;
+  } catch {
+    io.err(`ack-doctor: cannot find the share directory next to bin/.
+ack-doctor: reinstall agent-construction-kit.
+`);
+    return 2;
+  }
+  const wrappers = join2(opts.root, "bin", "ack-wrappers");
+  const paths = ackPaths(env);
+  let rc = 0;
+  const emit = (name, status, detail, required = false) => {
+    const d = detail.replaceAll("\t", " ").replaceAll("\r", "").replaceAll(`
+`, " ");
+    io.out(`${name}	${status}	${d}
+`);
+    if (required && status === "missing")
+      rc = 1;
+  };
+  const os = env["ACK_UNAME"] || runText("uname", ["-s"], env).out;
+  const machine = () => runText("uname", ["-m"], env).out;
+  if (os === "Linux")
+    emit("platform", "ok", `linux ${machine()}`);
+  else if (os === "Darwin")
+    emit("platform", "ok", `macos ${machine()}`);
+  else if (/^(MINGW|MSYS|CYGWIN)/.test(os)) {
+    const bash = onPath("bash", env);
+    const w = bash ? runText("cygpath", ["-w", bash], env) : { ok: false, out: "" };
+    emit("platform", "ok", `windows ${w.ok && w.out !== "" ? w.out : bash}`);
+  } else
+    emit("platform", "warn", `unknown system ${os}; the kit supports linux, macos and windows`);
+  const wd = spawnSync5("bash", [wrappers, "dir"], { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  const wdOut = (wd.stdout ?? "").replace(/\n+$/, "");
+  if (wd.status === 0 && !wd.error && wdOut !== "") {
+    const [, st, dd] = readTabs(firstLine(wdOut), 3);
+    const dir = (dd ?? "").replaceAll("\r", "");
+    if (st === "ok")
+      emit("wrapper-dir", "ok", dir);
+    else
+      emit("wrapper-dir", "warn", `${dir} is not on PATH; the setup can add it to PATH`);
+  } else
+    emit("wrapper-dir", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");
+  let claude = "";
+  let claudeOk = true;
+  const found = findClaude(env);
+  if (found !== null) {
+    claude = found;
+    const v = await bounded(15, claude, ["--version"], env);
+    if (v.code === 124) {
+      emit("claude", "warn", `${claude} did not answer --version within 15 s; run it by hand to see why`);
+      claudeOk = false;
+    } else if (v.code === 0 && v.out !== "") {
+      emit("claude", "ok", `${claude} (${firstLine(v.out)})`, true);
+    } else {
+      emit("claude", "warn", `${claude} did not answer --version; run it by hand to see why`);
+    }
+  } else {
+    emit("claude", "missing", "claude is not installed or not on PATH; install Claude Code and run this again", true);
+  }
+  const gitbin = onPath("git", env);
+  if (gitbin !== "") {
+    const gv = runText(gitbin, ["--version"], env);
+    if (gv.ok && gv.out !== "")
+      emit("git", "ok", `${gitbin} (${gv.out})`, true);
+    else
+      emit("git", "warn", `${gitbin} did not answer --version`);
+  } else {
+    emit("git", "missing", "git is not installed or not on PATH; install git and run this again", true);
+  }
+  let markets = "";
+  let entries = [];
+  let askedM = false;
+  let askedP = false;
+  if (claude !== "" && claudeOk) {
+    const m = await bounded(15, claude, ["plugin", "marketplace", "list"], env);
+    if (m.code === 0) {
+      askedM = true;
+      for (let line of m.out.split(`
+`)) {
+        line = line.replaceAll("\r", "");
+        if (!line.includes("\u276F"))
+          continue;
+        markets += ` ${trim(line.slice(line.indexOf("\u276F") + 1)).split(/[ \t\n\v\f\r]/)[0]}`;
+      }
+    }
+    const p = await bounded(15, claude, ["plugin", "list"], env);
+    if (p.code === 0) {
+      askedP = true;
+      entries = parsePlugins(p.out);
+    }
+  }
+  const runtimeLine = async (n) => {
+    const what = "and building and running an agent team needs it";
+    const reload = ", then run /reload-plugins.";
+    const b = onPath(n, env);
+    if (b !== "") {
+      const v = await bounded(15, b, ["--version"], env);
+      if (v.code === 0 && v.out !== "") {
+        emit(`runtime:${n}`, "ok", `${b} (${firstLine(v.out).replaceAll("\r", "")})`);
+      } else {
+        const why = v.err !== "" ? ` (${v.err})` : "";
+        const prog = missingProgram(v.err);
+        if (prog !== null)
+          emit(`runtime:${n}`, "warn", `${b} did not answer --version${why}. Install ${prog} and run this again.`);
+        else
+          emit(`runtime:${n}`, "warn", `${b} did not answer --version${why}. Update the plugin with: claude plugin update ${n}@getty${reload}`);
+      }
+      return;
+    }
+    let have = "";
+    let scope = "all";
+    if (askedP) {
+      const s = pluginState(entries, n);
+      have = s.state;
+      scope = s.scope;
+    }
+    if (have === "enabled" && scope === "project")
+      have = "project";
+    switch (have) {
+      case "enabled":
+        emit(`runtime:${n}`, "missing", `${n} is installed and enabled but its command was not found on PATH, ${what}. Update the plugin with: claude plugin update ${n}@getty${reload}`, true);
+        break;
+      case "project":
+        emit(`runtime:${n}`, "missing", `${n} is enabled only in a project scope (this project's or another's), so its command was not found on PATH, ${what}. Enable it in the user scope with: claude plugin enable ${n} --scope user (or for this project only: claude plugin enable ${n} --scope project, run in this project)${reload}`, true);
+        break;
+      case "disabled":
+        emit(`runtime:${n}`, "missing", `${n} is installed but disabled, so its command was not found on PATH, ${what}. Enable the plugin with: claude plugin enable ${n}${reload}`, true);
+        break;
+      case "absent":
+        emit(`runtime:${n}`, "missing", `${n} is not installed, ${what}. Install the plugin with: claude plugin install ${n}@getty${reload}`, true);
+        break;
+      default:
+        emit(`runtime:${n}`, "missing", `${n} was not found on PATH, ${what}. Update or install the plugin with: claude plugin update ${n}@getty (or claude plugin install ${n}@getty)${reload}`, true);
+    }
+  };
+  await runtimeLine("skilletor");
+  if (gitbin === "") {
+    emit("repo", "info", "git is not available");
+  } else if (runText(gitbin, ["rev-parse", "--is-inside-work-tree"], env).out === "true") {
+    let remotes = "";
+    for (let line of runText(gitbin, ["remote", "-v"], env).out.split(`
+`)) {
+      line = line.replaceAll("\r", "");
+      if (!line.endsWith("(fetch)"))
+        continue;
+      if (line.endsWith(" (fetch)"))
+        line = line.slice(0, -" (fetch)".length);
+      const rn = line.split(/[ \t\n\v\f\r]/)[0];
+      const ru = trim(line.slice(rn.length));
+      remotes = `${remotes !== "" ? `${remotes}, ` : ""}${rn} ${stripUrl(ru)}`;
+    }
+    if (remotes !== "")
+      emit("repo", "ok", remotes);
+    else
+      emit("repo", "info", "no remote");
+  } else {
+    emit("repo", "info", "the current directory is not inside a git work tree");
+  }
+  const model = env["ANTHROPIC_MODEL"] ?? "";
+  const host = env["ANTHROPIC_BASE_URL"] ? urlHost(env["ANTHROPIC_BASE_URL"]) : "";
+  let detail = model || "default";
+  if (host !== "")
+    detail = `${detail} via ${host}`;
+  emit("session-model", "info", detail);
+  if (askedM) {
+    if (`${markets} `.includes(" getty "))
+      emit("marketplace:getty", "ok", "marketplace getty is configured", true);
+    else
+      emit("marketplace:getty", "missing", "marketplace getty is not configured; run: claude plugin marketplace add Getty/marketplace", true);
+  } else {
+    emit("marketplace:getty", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
+  }
+  const pluginLine = (n, required) => {
+    if (!askedP) {
+      if (required)
+        emit(`plugin:${n}`, "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
+      else
+        emit(`plugin:${n}`, "warn", `${NOASK}${AGAIN}`);
+      return;
+    }
+    const s = pluginState(entries, n);
+    if (s.state === "enabled") {
+      if (s.scope === "project")
+        emit(`plugin:${n}`, "ok", `${n} is installed and enabled, but only in a project scope (this project's or another's)`);
+      else
+        emit(`plugin:${n}`, "ok", `${n} is installed and enabled`);
+    } else if (s.state === "disabled") {
+      emit(`plugin:${n}`, "warn", `${n} is installed but disabled; run: claude plugin enable ${n}`);
+    } else if (required) {
+      emit(`plugin:${n}`, "missing", `${n} is not installed; run: claude plugin install ${n}@getty`, true);
+    } else {
+      emit(`plugin:${n}`, "missing", `${n} is not installed (optional)`);
+    }
+  };
+  pluginLine("skilletor", true);
+  pluginLine("superpowers", false);
+  pluginLine("mattpocock-skills", false);
+  const toolLine = (n, missingDetail, missingStatus) => {
+    const p = onPath(n, env);
+    if (p !== "")
+      emit(`tool:${n}`, "ok", p);
+    else
+      emit(`tool:${n}`, missingStatus, missingDetail);
+  };
+  toolLine("karr", "not installed (optional)", "info");
+  const proxy = findProxy(env);
+  if (proxy !== null)
+    emit("tool:claude-code-proxy", "ok", proxy.onPath ? shown(proxy.path) : `${shown(proxy.path)} (not on PATH)`);
+  else
+    emit("tool:claude-code-proxy", "info", "not installed (optional)");
+  toolLine("uvx", "needed only for the MiniMax MCP server", "info");
+  toolLine("curl", "not installed; the proxy check and the local-model probe need it", "warn");
+  const data = paths.dataDir;
+  if (isReadable(`${data}/VERSION`)) {
+    let have = "";
+    if (isReadable(`${data}/.ack-sum`))
+      have = firstLine(readFileSync6(`${data}/.ack-sum`, "utf8"));
+    const same = (() => {
+      try {
+        return realpathSync2(data) === realpathSync2(share);
+      } catch {
+        return false;
+      }
+    })();
+    if (same)
+      emit("kit-data", "ok", `the plugin's own files in ${data}`);
+    else if (shareSum(share) === have && have !== "")
+      emit("kit-data", "ok", `up to date in ${data}`);
+    else
+      emit("kit-data", "warn", `the starters' copy in ${data} is older than the plugin; the setup can refresh it`);
+  } else {
+    emit("kit-data", "info", `not installed in ${data}; ack-wrappers install creates it`);
+  }
+  const wl = spawnSync5("bash", [wrappers, "list"], { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  if (wl.status === 0 && !wl.error) {
+    for (const line of (wl.stdout ?? "").replace(/\n+$/, "").split(`
+`)) {
+      const [n, st, perm, path] = readTabs(line, 5);
+      const p = (path ?? "").replaceAll("\r", "");
+      if (st === "installed")
+        emit(`wrapper:${n}`, "ok", `${p} (permissions ${perm})`);
+      else if (st === "foreign")
+        emit(`wrapper:${n}`, "info", `${p} (not made by this kit)`);
+    }
+  } else {
+    emit("wrapper:list", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");
+  }
+  return rc;
+}
+function runDoctor(root) {
+  return doctor(process.env, stdio2, { root });
+}
+
+// src/cmd/survey.ts
+import { spawnSync as spawnSync6 } from "child_process";
+import { existsSync as existsSync3, lstatSync as lstatSync3, readdirSync as readdirSync4, readFileSync as readFileSync7, statSync as statSync8 } from "fs";
+import { join as join3 } from "path";
+var TAB2 = "\t";
+
+class Fail extends Error {
+  code;
+  what;
+  todo;
+  constructor(code, what, todo) {
+    super(what);
+    this.code = code;
+    this.what = what;
+    this.todo = todo;
+  }
+}
+var byteCmp = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+function isDir3(p) {
+  try {
+    return statSync8(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function isRealDir(p) {
+  try {
+    return lstatSync3(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function existsOrLink(p) {
+  try {
+    lstatSync3(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function entries(dir) {
+  try {
+    return readdirSync4(dir).filter((n) => !n.startsWith(".")).sort(byteCmp);
+  } catch {
+    return [];
+  }
+}
+function help(file) {
+  const lines = readFileSync7(file, "utf8").split(`
+`);
+  const out = [];
+  for (const line of lines.slice(1)) {
+    if (!line.startsWith("#"))
+      break;
+    const t = line.slice(1);
+    out.push(t.startsWith(" ") ? t.slice(1) : t);
+  }
+  return out.map((l) => `${l}
+`).join("");
+}
+function lastCommit(project, ceiling, env) {
+  const r = spawnSync6("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
+    env: { ...env, GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"]
+  });
+  if (r.error || r.status !== 0)
+    return "none";
+  let d = r.stdout.replace(/\n+$/, "");
+  if (d.endsWith("\r"))
+    d = d.slice(0, -1);
+  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d) ? d : "none";
+}
+function survey(argv, env, io, opts) {
+  const now = opts.now ?? Date.now;
+  const started = now();
+  try {
+    return run(argv, env, io, opts, now, started);
+  } catch (e) {
+    if (!(e instanceof Fail))
+      throw e;
+    io.err(`ack-survey: ${e.what}
+ack-survey: ${e.todo}
+`);
+    return e.code;
+  }
+}
+function run(argv, env, io, opts, now, started) {
+  const usage = (what) => {
+    throw new Fail(2, what, `usage: ack-survey [DIR] (see the header of ${opts.arg0}).`);
+  };
+  const slashes = (s) => process.platform === "win32" ? s.replaceAll("\\", "/") : s;
+  if (argv[0] === "-h" || argv[0] === "--help") {
+    io.out(help(opts.helpFile));
+    return 0;
+  }
+  if (argv.length > 1)
+    usage("ack-survey takes at most one folder.");
+  let dir;
+  if (argv.length === 1) {
+    dir = slashes(argv[0]);
+    if (dir.startsWith("-") && !isDir3(dir))
+      usage(`unknown option '${argv[0]}'.`);
+  } else {
+    const home = env["HOME"];
+    if (!home)
+      throw new Fail(2, "HOME is not set, so there is no home folder to survey.", "name the folder: ack-survey DIR.");
+    dir = home;
+  }
+  const wait = env["ACK_SURVEY_WAIT"] || "30";
+  if (!/^[1-9][0-9]{0,4}$/.test(wait)) {
+    throw new Fail(2, "ACK_SURVEY_WAIT is no number of seconds from 1 to 99999.", "set it to such a number, or unset it for the default of 30 seconds.");
+  }
+  if (!onPath("git", env))
+    throw new Fail(2, "git is not installed.", "install git and run ack-survey again.");
+  if (!isDir3(dir))
+    throw new Fail(2, `'${dir}' is not a directory.`, "pass an existing directory, or none for the home folder.");
+  const abs = absDir(dir, env);
+  if (abs === null)
+    throw new Fail(2, `cannot enter '${dir}'.`, "check its permissions.");
+  const B = abs.endsWith("/") ? abs.slice(0, -1) : abs;
+  const ostype = env["OSTYPE"] ?? "";
+  const platform = /^(msys|cygwin)/.test(ostype) ? "windows" : ostype.startsWith("darwin") ? "macos" : process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
+  let shownDir = shown(abs);
+  if (/^(msys|cygwin)/.test(ostype) && process.platform !== "win32") {
+    const c = spawnSync6("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const w = c.status === 0 ? c.stdout.replace(/\n+$/, "") : "";
+    if (w !== "")
+      shownDir = w;
+  }
+  const S = shownDir.endsWith("/") ? shownDir.slice(0, -1) : shownDir;
+  const paths = ackPaths(env);
+  const kit = (name, path) => {
+    for (let k of [paths.dataDir, paths.configDir, paths.stateDir]) {
+      k = k.replace(/\/$/, "");
+      if (name === k.slice(k.lastIndexOf("/") + 1) && sameDir(path, k, env))
+        return true;
+    }
+    return false;
+  };
+  const enter = (name, path) => {
+    if (name.startsWith(".") || ["node_modules", "__pycache__", "Library", "AppData"].includes(name))
+      return false;
+    if (name.includes("\t") || name.includes(`
+`))
+      return false;
+    return isRealDir(path) && !kit(name, path);
+  };
+  const content = [];
+  const pipeline = [];
+  const mark = (rel, name, path) => {
+    if (/^(posts|drafts)$/i.test(name)) {
+      if (isDir3(path))
+        content.push(rel);
+    } else if (/^(inbox|drop|incoming)$/i.test(name)) {
+      if (isDir3(path))
+        pipeline.push(rel);
+    }
+  };
+  const hubs = [];
+  const proj = [];
+  const p5 = [];
+  const py = [];
+  const js = [];
+  const tree = (rel, name, path) => {
+    if (!existsOrLink(`${path}/.git`))
+      return false;
+    if (existsSync3(`${path}/AREAS`) && !isDir3(`${path}/AREAS`)) {
+      hubs.push(rel);
+      return true;
+    }
+    proj.push(rel);
+    if (/^[Pp]5-/.test(name))
+      p5.push(rel);
+    if (existsSync3(`${path}/pyproject.toml`))
+      py.push(`${rel}/pyproject.toml`);
+    if (existsSync3(`${path}/package.json`))
+      js.push(`${rel}/package.json`);
+    return true;
+  };
+  for (const n of entries(B)) {
+    const p = `${B}/${n}`;
+    mark(n, n, p);
+    if (!enter(n, p))
+      continue;
+    if (tree(n, n, p)) {
+      for (const m of entries(p))
+        mark(`${n}/${m}`, m, `${p}/${m}`);
+      continue;
+    }
+    for (const m of entries(p)) {
+      const q = `${p}/${m}`;
+      mark(`${n}/${m}`, m, q);
+      if (enter(m, q))
+        tree(`${n}/${m}`, m, q);
+    }
+  }
+  let partial = false;
+  const rows = [];
+  const fam = [];
+  for (const r of proj) {
+    let date = "none";
+    if (!partial && Math.floor((now() - started) / 1000) >= Number(wait))
+      partial = true;
+    if (!partial) {
+      const ceil = r.includes("/") ? `${S}/${r.slice(0, r.lastIndexOf("/"))}` : S || "/";
+      date = lastCommit(`${B}/${r}`, ceil, env);
+    }
+    let team = "none";
+    for (const f of entries(`${B}/${r}/.claude/agents`)) {
+      if (f.endsWith(".md") && existsSync3(`${B}/${r}/.claude/agents/${f}`)) {
+        team = "team";
+        break;
+      }
+    }
+    rows.push({ key: date === "none" ? "0000-00-00" : date, path: `${S}/${r}`, team });
+    const w = kebab(r.slice(r.lastIndexOf("/") + 1)).split("-")[0];
+    if (w !== "")
+      fam.push(w);
+  }
+  const out = [];
+  out.push(`platform${TAB2}${platform}`);
+  for (const r of hubs)
+    out.push(`hub${TAB2}${S}/${r}`);
+  rows.sort((a, b) => byteCmp(b.key, a.key) || byteCmp(a.path, b.path));
+  for (const row of rows)
+    out.push(`project${TAB2}${row.path}${TAB2}${row.key === "0000-00-00" ? "none" : row.key}${TAB2}${row.team}`);
+  fam.sort(byteCmp);
+  for (let i = 0;i < fam.length; ) {
+    let j = i;
+    while (j < fam.length && fam[j] === fam[i])
+      j++;
+    if (j - i >= 2)
+      out.push(`family${TAB2}${fam[i]}${TAB2}${j - i}`);
+    i = j;
+  }
+  const evid = (names) => names.filter((n) => existsSync3(`${B}/${n}`));
+  const ops = evid([".kube", ".docker", ".ssh/config", ".ansible"]);
+  if (ops.length)
+    out.push(`signal${TAB2}operations${TAB2}${ops.join(", ")}`);
+  const perl = evid([".pause", ".dzil", "perl5"]);
+  if (p5.length >= 3)
+    perl.push(p5.join(", "));
+  if (perl.length)
+    out.push(`signal${TAB2}fleet${TAB2}perl: ${perl.join(", ")}`);
+  if (existsSync3(`${B}/.pypirc`) && py.length >= 3)
+    out.push(`signal${TAB2}fleet${TAB2}python: .pypirc${py.map((x) => `, ${x}`).join("")}`);
+  if (existsSync3(`${B}/.npmrc`) && js.length >= 3)
+    out.push(`signal${TAB2}fleet${TAB2}node: .npmrc${js.map((x) => `, ${x}`).join("")}`);
+  if (content.length)
+    out.push(`signal${TAB2}content${TAB2}${content.join(", ")}`);
+  if (pipeline.length)
+    out.push(`signal${TAB2}pipeline${TAB2}${pipeline.join(", ")}`);
+  if (platform === "windows")
+    out.push(`signal${TAB2}machine${TAB2}windows`);
+  if (partial)
+    out.push(`partial${TAB2}${Math.floor((now() - started) / 1000)}`);
+  io.out(out.map((l) => `${l}
+`).join(""));
+  return 0;
+}
+function runSurvey(args, root) {
+  const arg0 = process.env["ACK_ARG0"] || join3(root, "bin", "ack-survey");
+  return survey(args, process.env, stdio2, { helpFile: join3(root, "bin", "ack-survey"), arg0 });
+}
+
+// src/cmd/repo.ts
+import { spawnSync as spawnSync7 } from "child_process";
+import { accessSync as accessSync4, constants as constants4, existsSync as existsSync4, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
+
+// src/cmd/repo-help.ts
+var REPO_HELP = [
+  "ack-repo: read a directory's git state, create a repository, create a disk remote.",
+  "  ack-repo inspect [DIR]",
+  "  ack-repo init [--own] [DIR]",
+  "  ack-repo disk-remote <TARGET-DIR> [--name NAME] [--dir DIR]",
+  "DIR defaults to the current directory (one that starts with - only when it exists, else",
+  "it is an unknown option). Output is tab separated, one fact per line:",
+  "  git<TAB>ok|missing<TAB>TOPLEVEL-or-DIR       missing = not a repository",
+  "  git<TAB>inside|home<TAB>TOPLEVEL             DIR lies below the top folder of a repository,",
+  "                                               or that top folder is the home folder; then",
+  "                                               no commits/branch/dirty/remote lines, and",
+  "                                               the rest is read from DIR itself",
+  "  git<TAB>refused<TAB>FOLDER<TAB>REASON        FOLDER holds a .git git refuses to read;",
+  "                                               REASON is git's (dubious ownership, ...)",
+  "  home<TAB>DIR                                 DIR is the home folder itself (kept in git",
+  "                                               or not): inspect prints its git line, then",
+  "                                               this one, and stops; no other line, and",
+  "                                               nothing else is read",
+  "  commits<TAB>N   branch<TAB>NAME   dirty<TAB>N      (only for a repository; NAME is",
+  '                                               "detached" on a detached HEAD; dirty counts',
+  "                                               changed and untracked files, each one)",
+  "  remote<TAB>NAME<TAB>KIND<TAB>URL             one per remote, URL without credentials;",
+  "                                               KIND = github|codeberg|gitlab|forge|disk|other",
+  "  signal<TAB>KIND<TAB>FILE                     KIND = perl|node|python|go|rust|make|ci",
+  "  tests<TAB>DIR<TAB>N<TAB>nested|flat          N files; nested = tests in subdirectories;",
+  "                                               caches and helper folders (fake, fakes,",
+  "                                               fixture, fixtures, testdata, data,",
+  "                                               __snapshots__, __mocks__) do not count",
+  "  team<TAB>agents|rules|skills<TAB>N   team<TAB>skilletor<TAB>yes|no",
+  "  team<TAB>board<TAB>karr|file|none            karr = refs/karr/* exist, file = BOARD.md at the top",
+  "  account<TAB>SERVICE<TAB>SOURCE<TAB>NAME      per hosting service found on this machine (not per",
+  "                                               repo); SERVICE = github|gitlab|codeberg;",
+  "                                               SOURCE = gh|glab (tool on PATH with a login, NAME is",
+  "                                               the user), else ssh (host in ~/.ssh/config or",
+  "                                               known_hosts), else gitconfig (global url.*/credential.*",
+  "                                               names the host); NAME is empty for ssh and gitconfig.",
+  "                                               Read only, offline, never a token or key.",
+  "  sibling<TAB>DIR                              a neighbour with git and the same name prefix",
+  "  prefix<TAB>NAME                              the name in kebab-case, without p5-/node-/py-",
+  'A bare repository has no work tree, so inspect reports it as "git<TAB>missing".',
+  'inspect only reads. init runs "git init" on branch main and writes a .gitignore when',
+  'there is none; it prints "git<TAB>created<TAB>DIR", or "git<TAB>ok<TAB>DIR" when DIR is',
+  "already the top folder of a repository, a bare repository or a .git directory, or",
+  '"git<TAB>inside|home<TAB>TOPLEVEL" (as inspect) when DIR lies in another repository;',
+  "then nothing changes, no commit either. With --own, init creates DIR's own repository",
+  "inside that other one (which then sees DIR as an untracked folder), unless that one",
+  "tracks files in DIR. init refuses the home folder and a .git git refuses to read.",
+  "disk-remote needs DIR to be the top folder of a repository of its own (not inside",
+  "another one, not the home folder); it creates TARGET-DIR/<repo>.git as a bare",
+  "repository, adds it as remote NAME (default origin; backup when origin is taken) and",
+  "pushes all branches, the tags and karr's cards (refs/karr/*). It writes the remote's",
+  'push lines (remote.NAME.push), so a later plain "git push NAME" carries all branches',
+  "and the tags, never forced, and, when NAME is not origin, karr's cards, forced (karr",
+  "writes each card as a commit without parent; origin it keeps in sync itself). Run",
+  "again with the same TARGET-DIR (and --name) when that remote exists and names the same",
+  "repository, it adds the push lines that are missing and pushes. It prints",
+  '"remote<TAB>created|updated<TAB>NAME<TAB>PATH" and "push<TAB>ok|skipped<TAB>REASON"',
+  '(skipped while there is no commit); after ok, REASON is "all branches", followed by',
+  '", tags" and ", refs/karr" when those were pushed. --dir DIR selects the repository',
+  "(default: current directory).",
+  "Exit codes: 0 ok, 1 the push failed or the push lines could not be written, 2 usage",
+  "error or unusable target (missing, not writable, inside the repository, DIR is no",
+  "repository of its own, the home folder), 3 something is in the way: that name already",
+  "exists for another repository, the copy exists without that remote, git refuses the",
+  ".git there, or the other repository tracks files in DIR (nothing changed).",
+  "On Git for Windows a folder is printed as git prints it (C:/Users/...), in every line.",
+  'Errors are two lines on stderr: "ack-repo: <what>" and "ack-repo: <what to do>".'
+];
+
+// src/cmd/repo.ts
+var TAB3 = "\t";
+
+class Exit2 extends Error {
+  code;
+  constructor(code) {
+    super(`exit ${code}`);
+    this.code = code;
+  }
+}
+function isDir4(p) {
+  try {
+    return statSync9(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function isFileAt(p) {
+  try {
+    return statSync9(p).isFile();
+  } catch {
+    return false;
+  }
+}
+function lexists(p) {
+  try {
+    lstatSync4(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+var byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+function glob(dir) {
+  try {
+    return readdirSync5(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
+  } catch {
+    return [];
+  }
+}
+var chomp = (s) => s.replace(/\n+$/, "");
+
+class Run {
+  env;
+  io;
+  self;
+  home;
+  where = "";
+  constructor(ctx, io) {
+    this.env = ctx.env;
+    this.io = io;
+    this.self = ctx.self ?? "ack-repo";
+    this.home = ctx.env["HOME"] ?? (process.platform === "win32" ? ctx.env["USERPROFILE"] ?? "" : "");
+  }
+  line(...fields) {
+    this.io.out(fields.join(TAB3) + `
+`);
+  }
+  fail(code, what, todo) {
+    this.io.err(`ack-repo: ${what}
+`);
+    this.io.err(`ack-repo: ${todo}
+`);
+    throw new Exit2(code);
+  }
+  usageErr(what) {
+    return this.fail(2, what, `usage: ack-repo inspect|init|disk-remote (see the header of ${this.self}).`);
+  }
+  git(args, cd) {
+    const env = cd === undefined ? this.env : { ...this.env, PWD: cd };
+    const r = spawnSync7("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { ok: r.status === 0, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
+  }
+  toplevel(dir) {
+    if (!isDir4(dir))
+      return null;
+    const r = this.git(["rev-parse", "--show-toplevel"], dir);
+    return r.ok && r.out !== "" ? r.out : null;
+  }
+  whereIs(dir) {
+    const top = this.toplevel(dir);
+    if (top === null)
+      return null;
+    this.where = "ok";
+    if (sameDir(top, this.home, this.env)) {
+      this.where = "home";
+    } else {
+      const pre = isDir4(dir) ? this.git(["rev-parse", "--show-prefix"], dir) : { ok: false, out: "" };
+      if ((pre.ok ? pre.out : "") !== "")
+        this.where = "inside";
+    }
+    return top;
+  }
+  remoteIs(top, name, dir) {
+    const g = this.git(["-C", top, "config", "--get", `remote.${name}.url`]);
+    if (!g.ok || g.out === "")
+      return false;
+    let u = process.platform === "win32" ? g.out.replaceAll("\\", "/") : g.out;
+    if (!(u.startsWith("/") || /^[A-Za-z]:\//.test(u)))
+      u = `${top}/${u}`;
+    return sameDir(u, dir, this.env);
+  }
+}
+function hostOf(url) {
+  let u = url;
+  if (u.includes("://")) {
+    u = u.slice(u.indexOf("://") + 3);
+    u = u.slice(u.lastIndexOf("@") + 1);
+    return u.replace(/[/:][\s\S]*$/, "");
+  }
+  if (u.startsWith("/") || u.startsWith("./") || u.startsWith("../") || /^[A-Za-z]:[\\/]/.test(u) || u === "")
+    return "";
+  if (u.includes(":")) {
+    u = u.slice(0, u.indexOf(":"));
+    return u.slice(u.lastIndexOf("@") + 1);
+  }
+  return "";
+}
+function kindOf(url) {
+  if (url.startsWith("file://") || url.startsWith("/") || url.startsWith("./") || url.startsWith("../") || /^[A-Za-z]:[\\/]/.test(url))
+    return "disk";
+  const h = hostOf(url).replace(/[A-Z]/g, (c) => c.toLowerCase());
+  if (h === "")
+    return "disk";
+  if (h.includes("github.com"))
+    return "github";
+  if (h.includes("codeberg.org"))
+    return "codeberg";
+  if (h.includes("gitlab"))
+    return "gitlab";
+  if (h.includes("gitea") || h.includes("forgejo") || h.startsWith("git.") || h.includes(".git."))
+    return "forge";
+  return "other";
+}
+var HELPER_DIRS = new Set(["fake", "fakes", "fixture", "fixtures", "testdata", "data", "__snapshots__", "__mocks__"]);
+var PRUNED = new Set(["__pycache__", "node_modules", ".git"]);
+function countTests(dir) {
+  let n = 0;
+  let nested = false;
+  try {
+    if (lstatSync4(dir).isSymbolicLink())
+      return { n, nested };
+  } catch {
+    return { n, nested };
+  }
+  const walk = (d, depth) => {
+    let entries;
+    try {
+      entries = readdirSync5(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (PRUNED.has(e.name))
+        continue;
+      if (e.isDirectory()) {
+        if (HELPER_DIRS.has(e.name))
+          continue;
+        walk(`${d}/${e.name}`, depth + 1);
+      } else if (e.isFile() && !e.name.endsWith(".pyc")) {
+        n++;
+        if (depth > 0)
+          nested = true;
+      }
+    }
+  };
+  walk(dir, 0);
+  return { n, nested };
+}
+function ciWorkflows(base, ext) {
+  const dir = `${base}/.github/workflows`;
+  return glob(dir).filter((n) => n.endsWith(ext) && isFileAt(`${dir}/${n}`));
+}
+function cmdInspect(r, args) {
+  const dir = args[0] === undefined || args[0] === "" ? "." : args[0];
+  if (args.length > 1)
+    r.usageErr("inspect takes at most one directory.");
+  if (dir.startsWith("-") && !isDir4(dir))
+    r.usageErr(`unknown option '${dir}'.`);
+  if (!isDir4(dir))
+    r.fail(2, `'${dir}' is not a directory.`, "pass an existing directory.");
+  let base = absDir(dir, r.env);
+  if (base === null)
+    r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
+  let top = "";
+  const found = r.whereIs(base);
+  if (found === null)
+    r.where = "";
+  if (r.where === "home") {
+    r.line("git", "home", found);
+  } else if (r.where === "inside") {
+    r.line("git", "inside", found);
+  } else if (r.where === "ok") {
+    top = found;
+    base = top;
+    r.line("git", "ok", top);
+    const head = r.git(["-C", top, "rev-parse", "--verify", "-q", "HEAD"]);
+    let commits = "0";
+    if (head.ok)
+      commits = r.git(["-C", top, "rev-list", "--count", "HEAD"]).out.replace(/\s/g, "") || "0";
+    r.line("commits", commits);
+    const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
+    r.line("branch", (br.ok ? br.out : "") || "detached");
+    const st = spawnSync7("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    r.line("dirty", String((st.stdout ?? "").split(`
+`).length - 1));
+    for (const name of r.git(["-C", top, "remote"]).out.split(`
+`)) {
+      if (name === "")
+        continue;
+      const g = r.git(["-C", top, "remote", "get-url", name]);
+      const url = stripUrl(g.ok ? g.out : "");
+      r.line("remote", name, kindOf(url), url);
+    }
+  } else {
+    const refused = gitRefused(base, r.env);
+    if (refused !== null)
+      r.line("git", "refused", shown(refused.at), refused.reason);
+    else
+      r.line("git", "missing", shown(base));
+  }
+  if (sameDir(base, r.home, r.env)) {
+    r.line("home", shown(base));
+    return;
+  }
+  const has = (f) => existsSync4(`${base}/${f}`);
+  for (const f of ["Makefile.PL", "Build.PL", "dist.ini", "cpanfile"])
+    if (has(f))
+      r.line("signal", "perl", f);
+  if (has("package.json"))
+    r.line("signal", "node", "package.json");
+  for (const f of ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"])
+    if (has(f))
+      r.line("signal", "python", f);
+  if (has("go.mod"))
+    r.line("signal", "go", "go.mod");
+  if (has("Cargo.toml"))
+    r.line("signal", "rust", "Cargo.toml");
+  for (const f of ["Makefile", "GNUmakefile"]) {
+    if (has(f)) {
+      r.line("signal", "make", f);
+      break;
+    }
+  }
+  for (const f of [".gitlab-ci.yml", ".woodpecker.yml"])
+    if (has(f))
+      r.line("signal", "ci", f);
+  for (const ext of [".yml", ".yaml"])
+    for (const n of ciWorkflows(base, ext))
+      r.line("signal", "ci", `.github/workflows/${n}`);
+  for (const d of ["t", "tests", "test", "spec", "__tests__"]) {
+    if (!isDir4(`${base}/${d}`))
+      continue;
+    const { n, nested } = countTests(`${base}/${d}`);
+    r.line("tests", d, String(n), nested ? "nested" : "flat");
+  }
+  for (const d of ["agents", "rules"]) {
+    const dd = `${base}/.claude/${d}`;
+    r.line("team", d, String(glob(dd).filter((n) => n.endsWith(".md") && isFileAt(`${dd}/${n}`)).length));
+  }
+  r.line("team", "skills", String(glob(`${base}/.claude/skills`).length));
+  const sk = has(".claude/skilletor.json") || has(".claude/skilletor.local.json") || has("skilletor.json");
+  r.line("team", "skilletor", sk ? "yes" : "no");
+  if (top !== "" && r.git(["-C", top, "for-each-ref", "--count=1", "refs/karr"]).out !== "")
+    r.line("team", "board", "karr");
+  else if (isFileAt(`${base}/BOARD.md`))
+    r.line("team", "board", "file");
+  else
+    r.line("team", "board", "none");
+  const name = base.slice(base.lastIndexOf("/") + 1);
+  const n = kebab(name);
+  const mine = n.split("-")[0];
+  let parent = base.includes("/") ? base.slice(0, base.lastIndexOf("/")) : base;
+  if (parent === "")
+    parent = "/";
+  if (mine !== "") {
+    const pat = [...mine].map((c) => /[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c.replace(/[^a-z0-9]/g, "\\$&")).join("");
+    const re = new RegExp(`^(?:|[Pp]5[-_.]|[Nn][Oo][Dd][Ee][-_.]|[Pp][Yy][-_.])${pat}`);
+    for (const e of glob(parent)) {
+      const s = `${parent}/${e}`;
+      if (s === base)
+        continue;
+      if (!re.test(e))
+        continue;
+      if (!isDir4(s) || !existsSync4(`${s}/.git`))
+        continue;
+      if (kebab(e).split("-")[0] !== mine)
+        continue;
+      r.line("sibling", shown(s));
+    }
+  }
+  r.line("prefix", n);
+  accounts(r);
+}
+function yamlUser(file, host) {
+  if (!isFileAt(file))
+    return null;
+  let text;
+  try {
+    text = readFileSync8(file, "utf8");
+  } catch {
+    return null;
+  }
+  let inb = false;
+  let hind = 0;
+  let cind = -1;
+  let v = "";
+  for (const raw of text.split(`
+`)) {
+    const l = raw.replace(/\r$/, "");
+    const ind = /^[ \t]*/.exec(l)[0].length;
+    const t = l.slice(ind);
+    if (t === "" || t.startsWith("#"))
+      continue;
+    if (inb && ind <= hind)
+      inb = false;
+    if (!inb && t === `${host}:`) {
+      inb = true;
+      hind = ind;
+      cind = -1;
+      continue;
+    }
+    if (inb) {
+      if (cind < 0)
+        cind = ind;
+      if (ind === cind && t.startsWith("user:")) {
+        v = t.slice(5).replace(/[ \t]+#[\s\S]*$/, "").replace(/^[ \t"']+|[ \t"']+$/g, "");
+        break;
+      }
+    }
+  }
+  if (v === "")
+    return null;
+  if (/^(?:gh[pousr]_|github_pat_|glpat-)/.test(v) || /[^A-Za-z0-9._-]/.test(v))
+    return "";
+  if (v.length > 39)
+    return "";
+  return v;
+}
+var lower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+var fields = (l) => l.replace(/\r$/, "").split(/[ \t]+/).filter((f) => f !== "");
+function sshKnows(r, host) {
+  const read = (p) => {
+    if (!isFileAt(p))
+      return null;
+    try {
+      return readFileSync8(p, "utf8");
+    } catch {
+      return null;
+    }
+  };
+  const cfg = read(`${r.home}/.ssh/config`);
+  if (cfg !== null) {
+    for (const l of cfg.split(`
+`)) {
+      const f = fields(l);
+      const k = lower(f[0] ?? "");
+      if ((k === "host" || k === "hostname") && f.slice(1).some((x) => lower(x) === host))
+        return true;
+    }
+  }
+  const kh = read(`${r.home}/.ssh/known_hosts`);
+  if (kh === null)
+    return false;
+  for (const l of kh.split(`
+`)) {
+    const first = fields(l)[0] ?? "";
+    if (first.startsWith("|"))
+      continue;
+    for (const a of lower(first).split(","))
+      if (first !== "" && (a === host || a.startsWith(`[${host}]:`)))
+        return true;
+  }
+  return false;
+}
+function accounts(r) {
+  const g = r.git(["config", "--global", "--get-regexp", "^url\\.|^credential\\."]);
+  const gitcfg = g.ok ? g.out : "";
+  const env = r.env;
+  for (const svc of ["github", "gitlab", "codeberg"]) {
+    let src = "";
+    let name = "";
+    let host = "";
+    if (svc === "github") {
+      host = "github.com";
+      if (onPath("gh", env) !== "") {
+        const xdg = env["XDG_CONFIG_HOME"] || `${r.home}/.config`;
+        const dir = env["GH_CONFIG_DIR"] || `${xdg}/gh`;
+        const appdata = env["APPDATA"];
+        for (const cfg of [`${dir}/hosts.yml`, appdata ? `${appdata}/GitHub CLI/hosts.yml` : ""]) {
+          if (cfg === "")
+            continue;
+          const u = yamlUser(cfg, "github.com");
+          if (u !== null) {
+            src = "gh";
+            name = u;
+            break;
+          }
+        }
+      }
+    } else if (svc === "gitlab") {
+      host = "gitlab.com";
+      if (onPath("glab", env) !== "") {
+        const u = yamlUser(`${env["XDG_CONFIG_HOME"] || `${r.home}/.config`}/glab-cli/config.yml`, "gitlab.com");
+        if (u !== null) {
+          src = "glab";
+          name = u;
+        }
+      }
+    } else {
+      host = "codeberg.org";
+    }
+    if (src === "") {
+      if (sshKnows(r, host)) {
+        src = "ssh";
+      } else if ([`//${host}/`, `//${host}:`, `@${host}:`, `@${host}/`, `//${host}.helper`, `//${host}.username`, `//${host}.usehttppath`].some((p) => gitcfg.includes(p))) {
+        src = "gitconfig";
+      }
+    }
+    if (src !== "")
+      r.line("account", svc, src, name);
+  }
+}
+function cmdInit(r, args) {
+  let dir = "";
+  let own = false;
+  for (const a of args) {
+    if (a === "--own") {
+      own = true;
+      continue;
+    }
+    if (a.startsWith("-") && !isDir4(a))
+      r.usageErr(`unknown option '${a}'.`);
+    if (dir !== "")
+      r.usageErr("init takes at most one directory.");
+    dir = a;
+  }
+  dir = dir === "" ? "." : dir;
+  if (!isDir4(dir))
+    r.fail(2, `'${dir}' is not a directory.`, "create it or pass an existing directory.");
+  const abs = absDir(dir, r.env);
+  if (abs === null)
+    r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
+  dir = abs;
+  const sh = shown(dir);
+  const refused = gitRefused(dir, r.env);
+  if (refused !== null) {
+    r.fail(3, `git refuses to read the repository at '${shown(refused.at)}': ${refused.reason}.`, "tell the user; the fix is theirs. Nothing was changed.");
+  }
+  if (sameDir(dir, r.home, r.env)) {
+    r.fail(2, `'${sh}' is your home folder, which is no project.`, "create a folder for the project and run ack-repo init there.");
+  }
+  const top = r.whereIs(dir);
+  if (top !== null) {
+    if (r.where === "ok") {
+      r.line("git", "ok", top);
+      return;
+    }
+    if (!own) {
+      r.line("git", r.where, top);
+      return;
+    }
+    if (r.git(["ls-files"], dir).out.split(`
+`)[0] !== "") {
+      r.fail(3, `the repository at '${top}' already tracks files in '${sh}'.`, "a repository of its own would split them off: ask the user where they belong; nothing was changed.");
+    }
+  } else if (r.git(["-C", dir, "rev-parse", "--git-dir"]).ok) {
+    r.line("git", "ok", sh);
+    return;
+  }
+  if (!(r.git(["init", "-q", dir]).ok && r.git(["-C", dir, "symbolic-ref", "HEAD", "refs/heads/main"]).ok)) {
+    r.fail(1, `git init failed in '${sh}'.`, "check that the directory is writable.");
+  }
+  if (!lexists(`${dir}/.gitignore`)) {
+    try {
+      writeFileSync(`${dir}/.gitignore`, `.claude/settings.local.json
+.env
+*.key
+`);
+    } catch {
+      r.fail(1, `cannot write '${sh}/.gitignore'.`, "check that the directory is writable.");
+    }
+  }
+  r.line("git", "created", sh);
+}
+function writable(p) {
+  try {
+    accessSync4(p, constants4.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function cmdDiskRemote(r, args) {
+  let target = "";
+  let name = "";
+  let dir = ".";
+  let explicit = false;
+  for (let i = 0;i < args.length; ) {
+    const a = args[i];
+    if (a === "--name") {
+      if (args.length - i < 2)
+        r.usageErr("--name needs a value.");
+      name = args[i + 1];
+      explicit = true;
+      i += 2;
+    } else if (a === "--dir") {
+      if (args.length - i < 2)
+        r.usageErr("--dir needs a value.");
+      dir = args[i + 1];
+      i += 2;
+    } else if (a.startsWith("-")) {
+      r.usageErr(`unknown option '${a}'.`);
+    } else {
+      if (target !== "")
+        r.usageErr("disk-remote takes one target directory.");
+      target = a;
+      i++;
+    }
+  }
+  if (target === "")
+    r.usageErr("disk-remote needs a target directory.");
+  if (!isDir4(dir))
+    r.fail(2, `'${dir}' is not a directory.`, "pass the repository with --dir.");
+  const abs = absDir(dir, r.env);
+  if (abs === null)
+    r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
+  dir = abs;
+  const sh = shown(dir);
+  if (sameDir(dir, r.home, r.env)) {
+    r.fail(2, `'${sh}' is your home folder, which is no project.`, "create a folder for the project, run ack-repo init there, then disk-remote.");
+  }
+  const top = r.whereIs(dir);
+  if (top === null)
+    r.fail(2, `'${sh}' is not a git repository.`, "run ack-repo init first.");
+  if (r.where !== "ok") {
+    r.fail(2, `'${sh}' has no repository of its own; it lies in the one at '${top}'.`, `run ack-repo init --own '${sh}' first (after the user's yes), then disk-remote.`);
+  }
+  if (!isDir4(target))
+    r.fail(2, `the target '${target}' does not exist.`, "mount or create it, then run ack-repo again.");
+  if (!writable(target))
+    r.fail(2, `the target '${target}' is not writable.`, "check the permissions or the mount.");
+  const ptop = physDir(top, r.env) ?? top;
+  const ptarget = physDir(target, r.env);
+  if (ptarget === null)
+    r.fail(2, `cannot enter '${target}'.`, "check its permissions.");
+  if (`${ptarget}/`.startsWith(`${ptop}/`))
+    r.fail(2, `the target '${target}' lies inside the repository.`, `pick a directory outside '${top}'.`);
+  target = absDir(target, r.env) ?? target;
+  const repo = top.slice(top.lastIndexOf("/") + 1);
+  const bare = `${target}/${repo}.git`;
+  const sbare = `${shown(target)}/${repo}.git`;
+  const remotes = () => r.git(["-C", top, "remote"]).out.split(`
+`);
+  if (!explicit) {
+    name = "origin";
+    if (remotes().includes("origin")) {
+      name = "backup";
+      if (r.remoteIs(top, "origin", bare))
+        name = "origin";
+    }
+  }
+  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync7("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
+  if (!nameOk)
+    r.fail(2, `'${name}' cannot be the name of a remote.`, "pass a name of letters, digits and dashes with --name, such as --name usb.");
+  let state;
+  if (remotes().includes(name)) {
+    if (!r.remoteIs(top, name, bare)) {
+      r.fail(3, `the remote '${name}' already exists and is not the copy at '${sbare}'.`, "pick another name with --name; nothing was changed.");
+    }
+    state = "updated";
+  } else if (lexists(bare)) {
+    r.fail(3, `'${sbare}' already exists.`, "pick another target or remove it yourself; nothing was changed.");
+  } else {
+    if (!r.git(["init", "-q", "--bare", bare]).ok)
+      r.fail(1, `cannot create '${sbare}'.`, "check that the target is writable.");
+    const branch = r.git(["-C", top, "symbolic-ref", "-q", "HEAD"]);
+    if (branch.ok && branch.out !== "")
+      r.git([`--git-dir=${bare}`, "symbolic-ref", "HEAD", branch.out]);
+    if (!r.git(["-C", top, "remote", "add", name, bare]).ok) {
+      rmSync(bare, { recursive: true, force: true });
+      r.fail(1, `cannot add the remote '${name}'.`, "check the repository's config.");
+    }
+    state = "created";
+  }
+  const push = ["refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"];
+  if (name !== "origin")
+    push.push("+refs/karr/*:refs/karr/*");
+  const have = r.git(["-C", top, "config", "--get-all", `remote.${name}.push`]).out.split(`
+`);
+  for (const spec of push) {
+    if (have.includes(spec))
+      continue;
+    if (!r.git(["-C", top, "config", "--add", `remote.${name}.push`, spec]).ok) {
+      r.fail(1, `cannot write the push lines of the remote '${name}'.`, "check the repository's config, then run ack-repo disk-remote again.");
+    }
+  }
+  r.line("remote", state, name, sbare);
+  if (!r.git(["-C", top, "rev-parse", "--verify", "-q", "HEAD"]).ok) {
+    r.line("push", "skipped", "no commit yet");
+    return;
+  }
+  let what = "all branches";
+  const specs = [];
+  if (state === "created")
+    specs.push("refs/heads/*:refs/heads/*");
+  if (r.git(["-C", top, "for-each-ref", "--count=1", "refs/tags"]).out !== "") {
+    if (state === "created")
+      specs.push("refs/tags/*:refs/tags/*");
+    what += ", tags";
+  }
+  if (r.git(["-C", top, "for-each-ref", "--count=1", "refs/karr"]).out !== "" && (state === "created" || name !== "origin")) {
+    if (state === "created")
+      specs.push("refs/karr/*:refs/karr/*");
+    what += ", refs/karr";
+  }
+  if (r.git(["-C", top, "push", "-q", name, ...specs]).ok) {
+    r.line("push", "ok", what);
+  } else {
+    r.fail(1, `the push to '${sbare}' failed.`, `run: git -C '${top}' push ${name}${specs.map((s) => ` '${s}'`).join("")}`);
+  }
+}
+function runRepo(args, ctx, io) {
+  const r = new Run(ctx, io);
+  try {
+    if (onPath("git", ctx.env) === "")
+      r.fail(2, "git is not installed.", "install git and run ack-repo again.");
+    const [sub, ...rest] = args;
+    if (sub === undefined)
+      r.usageErr("missing subcommand.");
+    switch (sub) {
+      case "inspect":
+        cmdInspect(r, rest);
+        break;
+      case "init":
+        cmdInit(r, rest);
+        break;
+      case "disk-remote":
+        cmdDiskRemote(r, rest);
+        break;
+      case "-h":
+      case "--help":
+      case "help":
+        io.out(REPO_HELP.join(`
+`) + `
+`);
+        break;
+      default:
+        r.usageErr(`unknown subcommand '${sub}'.`);
+    }
+    return 0;
+  } catch (e) {
+    if (e instanceof Exit2)
+      return e.code;
+    throw e;
+  }
+}
+function repoMain(args) {
+  const out = [];
+  const err = [];
+  const self = process.env["ACK_SELF"];
+  const code = runRepo(args, { env: process.env, ...self ? { self } : {} }, { out: (s) => out.push(s), err: (s) => err.push(s) });
+  writeAll(1, out.join(""));
+  writeAll(2, err.join(""));
+  return code;
+}
+function writeAll(fd, text) {
+  const buf = Buffer.from(text);
+  let off = 0;
+  while (off < buf.length) {
+    try {
+      off += writeSync3(fd, buf, off);
+    } catch (e) {
+      if (e.code !== "EAGAIN")
+        return;
+    }
+  }
+}
+
+// src/cmd/claude-with.ts
+import { statSync as statSync10 } from "fs";
+
+// src/lib/replace-process.ts
+import { dlopen, FFIType } from "bun:ffi";
+import { isatty } from "tty";
+function cleanEnv(env) {
+  const out = {};
+  for (const [k, v] of Object.entries(env))
+    if (v !== undefined && k !== "ACK_FORCE_SPAWN")
+      out[k] = v;
+  return out;
+}
+async function replaceProcess(cmd, args, env = process.env) {
+  const childEnv = cleanEnv(env);
+  const bin = Bun.which(cmd, { PATH: childEnv["PATH"] ?? "" }) ?? cmd;
+  const forced = env["ACK_FORCE_SPAWN"] === "1";
+  if (process.platform !== "win32" && typeof process.execve === "function" && !forced) {
+    process.removeAllListeners("warning");
+    try {
+      const libc = dlopen(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
+        signal: { args: [FFIType.i32, FFIType.ptr], returns: FFIType.ptr }
+      });
+      for (const s of [13, 25])
+        libc.symbols.signal(s, null);
+    } catch {}
+    try {
+      process.execve(bin, [cmd, ...args], childEnv);
+    } catch (e) {
+      const err = e;
+      return { code: err.code, message: err.message };
+    }
+    return { code: undefined, message: "execve returned" };
+  }
+  return spawnAndMirror(bin, args, childEnv);
+}
+async function spawnAndMirror(bin, args, env) {
+  let child;
+  try {
+    const l = launchable(bin, args, env);
+    child = Bun.spawn([l.cmd, ...l.args], { stdio: ["inherit", "inherit", "inherit"], env });
+  } catch (e) {
+    const err = e;
+    return { code: err.code, message: err.message };
+  }
+  const tty = isatty(0);
+  const forward = (s) => () => {
+    try {
+      child.kill(s);
+    } catch {}
+  };
+  if (tty)
+    process.on("SIGINT", () => {});
+  else
+    process.on("SIGINT", forward("SIGINT"));
+  for (const s of ["SIGTERM", "SIGHUP"])
+    process.on(s, forward(s));
+  const code = await child.exited;
+  if (child.signalCode) {
+    process.removeAllListeners();
+    process.kill(process.pid, child.signalCode);
+    await Bun.sleep(200);
+  }
+  process.exit(code);
+}
+
+// src/cmd/console-io.ts
+import { existsSync as existsSync5, writeSync as writeSync4 } from "fs";
+import { join as join4 } from "path";
+function shareOf(root) {
+  return existsSync5(join4(root, "share", "providers")) ? join4(root, "share") : root;
+}
+function writeAll2(fd, text) {
+  const buf = Buffer.from(text, "utf8");
+  let off = 0;
+  while (off < buf.length) {
+    try {
+      off += writeSync4(fd, buf, off, buf.length - off);
+    } catch (e) {
+      const code = e.code;
+      if (code === "EAGAIN") {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+        continue;
+      }
+      if (code === "EPIPE")
+        return;
+      throw e;
+    }
+  }
+}
+var consoleIo = {
+  out: (t) => writeAll2(1, t),
+  err: (t) => writeAll2(2, t)
+};
+
+class Quit extends Error {
+  code;
+  constructor(code) {
+    super(`exit ${code}`);
+    this.name = "Quit";
+    this.code = code;
+  }
+}
+async function guarded(io, body) {
+  try {
+    return await body();
+  } catch (e) {
+    if (e instanceof Quit)
+      return e.code;
+    if (e instanceof AckError) {
+      for (const l of e.lines)
+        io.err(`${l}
+`);
+      return e.code;
+    }
+    throw e;
+  }
+}
+
+// src/cmd/claude-with.ts
+var USAGE = "claude-with: usage: claude-with [--provider NAME] [--permissions ask|allow|skip] [--print-env] [--] [claude args...]";
+async function runClaudeWith(argv, ctx) {
+  return guarded(ctx.io, () => main(argv, ctx));
+}
+function bashQuote(s, env = process.env) {
+  if (s === "")
+    return "''";
+  const utf8 = /utf-?8/i.test(env["LC_ALL"] || env["LC_CTYPE"] || env["LANG"] || "");
+  const bytes = Buffer.from(s, "utf8");
+  const control = (c) => c < 32 || c === 127;
+  let needsDollar = false;
+  for (const b of bytes)
+    if (control(b) || b > 127 && !utf8)
+      needsDollar = true;
+  if (needsDollar) {
+    const names = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r", 27: "\\E" };
+    let out = "$'";
+    let i = 0;
+    while (i < bytes.length) {
+      const b = bytes[i];
+      if (b === 39)
+        out += "\\'";
+      else if (b === 92)
+        out += "\\\\";
+      else if (names[b] !== undefined)
+        out += names[b];
+      else if (control(b) || b > 127 && !utf8)
+        out += `\\${b.toString(8).padStart(3, "0")}`;
+      else {
+        let len = 1;
+        if (b >= 240)
+          len = 4;
+        else if (b >= 224)
+          len = 3;
+        else if (b >= 192)
+          len = 2;
+        out += bytes.subarray(i, i + len).toString("utf8");
+        i += len;
+        continue;
+      }
+      i++;
+    }
+    return `${out}'`;
+  }
+  let out = "";
+  let first = true;
+  for (const c of s) {
+    if (/[A-Za-z0-9%+\-./:=@_]/.test(c) || c.codePointAt(0) > 127 && utf8 || !first && (c === "~" || c === "#"))
+      out += c;
+    else
+      out += `\\${c}`;
+    first = false;
+  }
+  return out;
+}
+async function main(argv, ctx) {
+  const { io } = ctx;
+  const env = ctx.env;
+  let provider = "";
+  let permissions = "ask";
+  let printEnv = false;
+  let i = 0;
+  const fail = (msg) => {
+    io.err(`${msg}
+`);
+    io.err(`${USAGE}
+`);
+    throw new Quit(2);
+  };
+  parse:
+    while (i < argv.length) {
+      const a = argv[i];
+      if (a === "--provider" || a === "--permissions") {
+        if (argv.length - i < 2)
+          fail(`claude-with: ${a} needs a value.`);
+        const v = argv[i + 1];
+        if (a === "--provider")
+          provider = v;
+        else
+          permissions = v;
+        if (v === "")
+          fail(`claude-with: ${a} needs a non-empty value.`);
+        i += 2;
+      } else if (a.startsWith("--provider=") || a.startsWith("--permissions=")) {
+        const eq = a.indexOf("=");
+        const v = a.slice(eq + 1);
+        if (v === "")
+          fail(`claude-with: ${a.slice(0, eq)} needs a non-empty value.`);
+        if (a.slice(0, eq) === "--provider")
+          provider = v;
+        else
+          permissions = v;
+        i += 1;
+      } else if (a.startsWith("--provider") || a.startsWith("--permissions")) {
+        fail(`claude-with: unknown option '${a}' (did you mean --provider NAME or --permissions MODE?).`);
+      } else if (a === "--print-env") {
+        printEnv = true;
+        i += 1;
+      } else if (a === "--") {
+        i += 1;
+        break parse;
+      } else
+        break parse;
+    }
+  const rest = argv.slice(i);
+  if (permissions !== "ask" && permissions !== "allow" && permissions !== "skip") {
+    io.err(`claude-with: '${permissions}' is not a permission mode.
+`);
+    io.err(`claude-with: use --permissions ask, allow or skip.
+`);
+    return 2;
+  }
+  let exportList = [];
+  let token = "";
+  let tokenFromAuth = false;
+  let bare = false;
+  let mcp = "";
+  let keyvar = "";
+  let keyvarOk = false;
+  let prov = null;
+  if (provider !== "") {
+    prov = loadProvider(provider, ctx.share, env);
+    exportList = prov.exports();
+    if (prov.get("BARE") === "1")
+      bare = true;
+    mcp = prov.mcpPath();
+    keyvar = prov.get("KEY_VAR");
+    keyvarOk = /^[A-Za-z_][A-Za-z0-9_]*$/.test(keyvar);
+    const required = prov.get("KEY_REQUIRED") !== "0";
+    if (required && !keyvarOk) {
+      io.err(`claude-with: provider '${provider}' needs a key but has no valid KEY_VAR.
+`);
+      io.err(`claude-with: set KEY_VAR=NAME in its definition, or KEY_REQUIRED=0.
+`);
+      return 2;
+    }
+    const keyfile = prov.get("KEY_FILE");
+    if (prov.get("AUTH_TOKEN") !== "" && !required) {
+      token = prov.get("AUTH_TOKEN");
+      tokenFromAuth = true;
+    } else if (keyvarOk) {
+      const fromEnv = env[keyvar] ?? "";
+      if (fromEnv !== "")
+        token = fromEnv;
+      else {
+        const filevar = prov.get("KEY_FILE_VAR") || keyvar;
+        const v = keyRead(keyfile, filevar);
+        if (v !== null && v !== "") {
+          token = v;
+          if (process.platform !== "win32")
+            warnReadable(ctx, keyfile);
+        }
+      }
+    }
+    if (token === "" && required) {
+      const fileVar = prov.get("KEY_FILE_VAR");
+      if (printEnv) {
+        io.err(`claude-with: warning: no key for provider '${provider}' (variable ${keyvar} is unset and ${keyfile} has no ${fileVar}); showing the dry run anyway.
+`);
+        token = "***missing***";
+      } else {
+        io.err(`claude-with: no key for provider '${provider}': variable ${keyvar} is unset and ${keyfile} has no ${fileVar}.
+`);
+        io.err(`claude-with: set ${keyvar} in your environment or put ${keyvar}=... into ${keyfile}.
+`);
+        return 3;
+      }
+    }
+  }
+  const claudeArgs = [];
+  if (bare)
+    claudeArgs.push("--bare");
+  else if (permissions === "allow")
+    claudeArgs.push("--allow-dangerously-skip-permissions");
+  else if (permissions === "skip")
+    claudeArgs.push("--dangerously-skip-permissions");
+  if (mcp !== "")
+    claudeArgs.push("--mcp-config", mcp);
+  claudeArgs.push(...rest);
+  const mcpKey = mcp !== "" && !tokenFromAuth && token !== "" && keyvarOk;
+  let claudeBin = findClaude(env);
+  if (claudeBin === null) {
+    if (printEnv) {
+      io.err(`claude-with: warning: no claude executable found; showing the dry run with the bare name.
+`);
+      claudeBin = "claude";
+    } else {
+      io.err(`claude-with: no claude executable found (ACK_CLAUDE_BIN, PATH, ~/.local/bin, ~/bin).
+`);
+      io.err(`claude-with: install Claude Code, or set ACK_CLAUDE_BIN to its path.
+`);
+      return 4;
+    }
+  }
+  if (printEnv) {
+    const lines = [];
+    for (const l of exportList) {
+      const eq = l.indexOf("=");
+      const name = l.slice(0, eq);
+      const val = l.slice(eq + 1);
+      lines.push(`export ${name === "ANTHROPIC_BASE_URL" ? `${name}=${stripUrl(val)}` : l}`);
+    }
+    if (provider !== "" && token !== "") {
+      if (tokenFromAuth && isWord(token))
+        lines.push(`export ANTHROPIC_AUTH_TOKEN=${token}`);
+      else
+        lines.push("export ANTHROPIC_AUTH_TOKEN=***");
+      if (mcpKey)
+        lines.push(`export ${keyvar}=***`);
+    }
+    if (provider !== "" && prov.get("API_KEY_EMPTY") === "1")
+      lines.push("export ANTHROPIC_API_KEY=");
+    lines.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+    for (const l of lines)
+      io.out(`${l}
+`);
+    io.out(`exec ${bashQuote(claudeBin, env)}${claudeArgs.map((a) => ` ${bashQuote(a, env)}`).join("")}
+`);
+    return 0;
+  }
+  if (prov !== null) {
+    if (prov.get("PREFLIGHT") === "proxy") {
+      const rc = await proxyEnsure(prov.get("PROXY_PORT"), { err: (l) => io.err(`${l}
+`) }, env, provider);
+      if (rc !== 0)
+        return 5;
+    }
+    clearEnv(env);
+    for (const l of exportList) {
+      const eq = l.indexOf("=");
+      env[l.slice(0, eq)] = l.slice(eq + 1);
+    }
+    if (token !== "")
+      env["ANTHROPIC_AUTH_TOKEN"] = token;
+    if (mcpKey)
+      env[keyvar] = token;
+    if (prov.get("API_KEY_EMPTY") === "1")
+      env["ANTHROPIC_API_KEY"] = "";
+  }
+  delete env["BUN_RUNTIME_TRANSPILER_CACHE_PATH"];
+  const failure = await replaceProcess(claudeBin, claudeArgs, env);
+  io.err(`claude-with: cannot start ${claudeBin}: ${failure.message}.
+`);
+  io.err(`claude-with: check that it is an executable file, or set ACK_CLAUDE_BIN to another one.
+`);
+  return failure.code === "ENOENT" ? 127 : 126;
+}
+function warnReadable(ctx, keyfile) {
+  try {
+    const mode = statSync10(keyfile).mode;
+    if ((mode & 32) !== 0 || (mode & 4) !== 0) {
+      ctx.io.err(`claude-with: warning: key file '${keyfile}' is readable by other users.
+`);
+      ctx.io.err(`claude-with: restrict it with: chmod 600 '${keyfile}'
+`);
+    }
+  } catch {}
+}
+
+// src/cmd/proxy.ts
+import { spawnSync as spawnSync8 } from "child_process";
+import { lstatSync as lstatSync5, mkdirSync as mkdirSync2, readFileSync as readFileSync9, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
+import { dirname as dirname2 } from "path";
+var MARK = "# agent-construction-kit unit v1";
+async function runProxy(argv, ctx) {
+  return guarded(ctx.io, () => main2(argv, ctx));
+}
+function usageErr(ctx, msg) {
+  ctx.io.err(`ack-proxy: ${msg}
+`);
+  ctx.io.err(`ack-proxy: usage: ack-proxy status|ensure|models [provider]|check-slots|service install|remove
+`);
+  throw new Quit(2);
+}
+function loadOpenai(ctx) {
+  return loadProvider("openai", ctx.share, ctx.env);
+}
+function needBinary(ctx) {
+  const found = findProxy(ctx.env);
+  if (found === null) {
+    ctx.io.err(`ack-proxy: claude-code-proxy is not installed.
+`);
+    ctx.io.err(`ack-proxy: install it (see the OpenAI proxy reference of /agent-machine), then try again.
+`);
+    throw new Quit(5);
+  }
+  return found;
+}
+async function fetchModels(ctx, bin) {
+  const r = await runBounded(20, bin, ["models"], ctx.env);
+  if (r.code === 124) {
+    ctx.io.err(`ack-proxy: 'claude-code-proxy models' timed out after 20 s.
+`);
+    ctx.io.err(`ack-proxy: run it by hand to see the problem.
+`);
+    throw new Quit(5);
+  }
+  if (r.code !== 0) {
+    ctx.io.err(`ack-proxy: 'claude-code-proxy models' failed${r.err !== "" ? `: ${r.err}` : ""}.
+`);
+    ctx.io.err(`ack-proxy: run it by hand to see the problem.
+`);
+    throw new Quit(5);
+  }
+  return r.out;
+}
+function modelList(raw, want) {
+  let found = false;
+  const out = [];
+  for (const rawLine of `${raw}
+`.split(`
+`).slice(0, -1)) {
+    const line = trim(rawLine);
+    const colon = line.indexOf(":");
+    if (colon < 0)
+      continue;
+    if (trim(line.slice(0, colon)) !== want)
+      continue;
+    found = true;
+    for (const m of line.slice(colon + 1).split(",")) {
+      const t = trim(m);
+      if (t !== "")
+        out.push(t);
+    }
+  }
+  return found ? out : null;
+}
+function unitPort(file) {
+  let text;
+  try {
+    text = readFileSync9(file, "utf8");
+  } catch {
+    return "";
+  }
+  for (const line of text.split(`
+`)) {
+    if (/^ExecStart=.*--port/.test(line)) {
+      const rest = trim(line.slice(line.indexOf("--port") + "--port".length));
+      return rest.split(/[ \t\n\v\f\r]/)[0] ?? "";
+    }
+  }
+  return "";
+}
+function unitWord(s) {
+  let out = "";
+  for (const c of s) {
+    if (c === "\\" || c === "$" || c === "%")
+      out += c + c;
+    else if (c === '"')
+      out += `\\"`;
+    else
+      out += c;
+  }
+  if (/[ \t\n\v\f\r"'\\]/.test(s))
+    out = `"${out}"`;
+  return out;
+}
+function unitIsOurs(file) {
+  let text;
+  try {
+    text = readFileSync9(file, "utf8");
+  } catch {
+    return false;
+  }
+  const lines = text.split(`
+`);
+  if (lines.at(-1) === "")
+    lines.pop();
+  return lines.length >= 2 && trim(lines[1]) === MARK;
+}
+function present(p) {
+  try {
+    lstatSync5(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function cmdStatus(ctx) {
+  const { io, env } = ctx;
+  const prov = loadOpenai(ctx);
+  const port = prov.get("PROXY_PORT");
+  const found = findProxy(env);
+  if (found !== null) {
+    io.out(`binary	ok	${found.path}${found.onPath ? "" : " (not on PATH)"}
+`);
+    const auth = await runBounded(20, found.path, ["codex", "auth", "status"], env);
+    if (auth.code === 0)
+      io.out(`auth	ok	codex login present
+`);
+    else
+      io.out(`auth	missing	run: ${proxyName(found)} codex auth login
+`);
+  } else if ((env["ACK_PROXY_BIN"] ?? "") !== "") {
+    io.out(`binary	missing	ACK_PROXY_BIN is ${env["ACK_PROXY_BIN"]}, which is not an executable file
+`);
+    io.out(`auth	missing	needs claude-code-proxy
+`);
+  } else {
+    io.out(`binary	missing	not on PATH, in ~/.local/bin or in ~/bin
+`);
+    io.out(`auth	missing	needs claude-code-proxy
+`);
+  }
+  const unit = proxyUnitFile(env);
+  if (!hasUserService(env)) {
+    io.out(`service	info	no user service manager here
+`);
+  } else if (present(unit)) {
+    const uport = unitPort(unit);
+    if (uport !== "" && uport !== port) {
+      io.out(`service	info	${unit} (port ${uport}, but the provider uses ${port}; run: ack-proxy service install)
+`);
+    } else {
+      io.out(`service	ok	${unit}${uport !== "" ? ` (port ${uport})` : ""}
+`);
+    }
+  } else {
+    io.out(`service	missing	no unit; run: ack-proxy service install
+`);
+  }
+  const reach = validPort(port) ? await proxyReachable(port) : "down";
+  if (reach === "up")
+    io.out(`reachable	ok	http://127.0.0.1:${port}/
+`);
+  else if (reach === "taken") {
+    io.out(`reachable	missing	another program answers on port ${port}, not the proxy; pick a free port: ack-wrappers set openai PROXY_PORT=<port>
+`);
+  } else
+    io.out(`reachable	missing	nothing answers on port ${port}
+`);
+  return 0;
+}
+async function cmdEnsure(ctx) {
+  const prov = loadOpenai(ctx);
+  const rc = await proxyEnsure(prov.get("PROXY_PORT"), { err: (l) => ctx.io.err(`${l}
+`) }, ctx.env, "openai");
+  return rc === 0 ? 0 : 5;
+}
+async function cmdModels(ctx, args) {
+  const prov = args[0] !== undefined && args[0] !== "" ? args[0] : "codex";
+  const found = needBinary(ctx);
+  const raw = await fetchModels(ctx, found.path);
+  const list = modelList(raw, prov);
+  if (list === null) {
+    ctx.io.err(`ack-proxy: claude-code-proxy lists no models for '${prov}'.
+`);
+    ctx.io.err(`ack-proxy: run 'claude-code-proxy models' to see the providers it knows.
+`);
+    return 1;
+  }
+  for (const m of list)
+    ctx.io.out(`${m}
+`);
+  return 0;
+}
+async function cmdCheckSlots(ctx) {
+  const prov = loadOpenai(ctx);
+  const found = needBinary(ctx);
+  const raw = await fetchModels(ctx, found.path);
+  const known = modelList(raw, "codex");
+  if (known === null) {
+    ctx.io.err(`ack-proxy: claude-code-proxy lists no codex models.
+`);
+    ctx.io.err(`ack-proxy: log in with: ${proxyName(found)} codex auth login
+`);
+    return 5;
+  }
+  let bad = 0;
+  for (const slot of ["OPUS", "SONNET", "HAIKU", "FABLE", "SMALL"]) {
+    const model = prov.get(`${slot}_MODEL`);
+    if (model === "")
+      continue;
+    if (known.includes(model))
+      ctx.io.out(`${slot}_MODEL	ok	${model}
+`);
+    else {
+      ctx.io.out(`${slot}_MODEL	unknown	${model}
+`);
+      bad = 1;
+    }
+  }
+  return bad;
+}
+function systemctl(ctx, args) {
+  const l = launchable("systemctl", ["--user", ...args], ctx.env);
+  const r = spawnSync8(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
+  return r.status === 0;
+}
+function cmdService(ctx, action) {
+  const { io, env } = ctx;
+  if (action !== "install" && action !== "remove")
+    usageErr(ctx, "service needs install or remove.");
+  if (!hasUserService(env)) {
+    io.err(`ack-proxy: no user service manager here; the wrapper starts the proxy on demand
+`);
+    return 6;
+  }
+  const unit = proxyUnitFile(env);
+  let existed = false;
+  if (present(unit)) {
+    existed = true;
+    if (!unitIsOurs(unit)) {
+      io.err(`ack-proxy: '${unit}' exists and was not written by agent-construction-kit.
+`);
+      io.err(`ack-proxy: leave it as it is, or move it away and run this again.
+`);
+      return 3;
+    }
+  }
+  if (action === "remove") {
+    if (!existed) {
+      io.out(`ack-proxy: no proxy service unit to remove.
+`);
+      return 0;
+    }
+    if (!systemctl(ctx, ["disable", "--now", ACK_PROXY_UNIT])) {
+      io.err(`ack-proxy: systemctl --user could not disable ${ACK_PROXY_UNIT}, so the unit stays at ${unit}.
+`);
+      io.err(`ack-proxy: stop it with 'systemctl --user disable --now ${ACK_PROXY_UNIT}', then run this again.
+`);
+      return 7;
+    }
+    rmSync2(unit, { force: true });
+    systemctl(ctx, ["daemon-reload"]);
+    io.out(`ack-proxy: removed ${unit}
+`);
+    return 0;
+  }
+  const prov = loadOpenai(ctx);
+  const port = prov.get("PROXY_PORT");
+  if (!validPort(port)) {
+    io.err(`ack-proxy: PROXY_PORT '${port}' of the openai provider is not a port number from 1 to 65535.
+`);
+    io.err(`ack-proxy: fix it with 'ack-wrappers set openai PROXY_PORT=18765' (or unset ACK_OPENAI_PROXY_PORT), then run this again.
+`);
+    return 2;
+  }
+  const bin = needBinary(ctx).path;
+  if (!bin.startsWith("/") && !(process.platform === "win32" && /^[A-Za-z]:[\\/]/.test(bin))) {
+    io.err(`ack-proxy: the claude-code-proxy path '${bin}' is not absolute, which a unit needs.
+`);
+    io.err(`ack-proxy: put claude-code-proxy on PATH by its full path and run this again.
+`);
+    return 5;
+  }
+  try {
+    mkdirSync2(dirname2(unit), { recursive: true });
+  } catch {
+    return 2;
+  }
+  writeFileSync2(unit, `[Unit]
+${MARK}
+Description=claude-code-proxy for Claude Code
+
+` + `[Service]
+ExecStart=${unitWord(bin)} serve --no-monitor --port ${port}
+Restart=on-failure
+
+` + `[Install]
+WantedBy=default.target
+`);
+  let step = "";
+  if (!systemctl(ctx, ["daemon-reload"]))
+    step = "daemon-reload";
+  else if (!systemctl(ctx, ["enable", "--now", ACK_PROXY_UNIT]))
+    step = "enable --now";
+  if (step !== "") {
+    if (!existed) {
+      systemctl(ctx, ["disable", ACK_PROXY_UNIT]);
+      rmSync2(unit, { force: true });
+      systemctl(ctx, ["daemon-reload"]);
+    }
+    io.err(`ack-proxy: systemctl --user ${step} failed, so the service is not set up.
+`);
+    io.err(`ack-proxy: nothing more is needed; the wrapper starts the proxy on demand anyway.
+`);
+    return 7;
+  }
+  io.out(`ack-proxy: installed and started ${unit}
+`);
+  return 0;
+}
+async function main2(argv, ctx) {
+  if (argv.length < 1)
+    usageErr(ctx, "no command given.");
+  const [cmd, ...rest] = argv;
+  switch (cmd) {
+    case "status":
+      return cmdStatus(ctx);
+    case "ensure":
+      return cmdEnsure(ctx);
+    case "models":
+      return cmdModels(ctx, rest);
+    case "check-slots":
+      return cmdCheckSlots(ctx);
+    case "service":
+      return cmdService(ctx, rest[0] ?? "");
+    default:
+      return usageErr(ctx, `unknown command '${cmd}'.`);
+  }
+}
+
+// src/cmd/wrappers.ts
+import { spawn as spawn3, spawnSync as spawnSync9 } from "child_process";
+import {
+  accessSync as accessSync5,
+  chmodSync as chmodSync2,
+  closeSync as closeSync3,
+  constants as constants5,
+  cpSync,
+  existsSync as existsSync6,
+  fstatSync,
+  lstatSync as lstatSync6,
+  mkdirSync as mkdirSync3,
+  mkdtempSync,
+  openSync as openSync3,
+  readdirSync as readdirSync6,
+  readFileSync as readFileSync10,
+  readSync as readSync2,
+  readlinkSync,
+  realpathSync as realpathSync3,
+  renameSync,
+  rmSync as rmSync3,
+  rmdirSync,
+  statSync as statSync11,
+  writeFileSync as writeFileSync3
+} from "fs";
+import { tmpdir } from "os";
+import { delimiter as delimiter2, dirname as dirname3, join as join5 } from "path";
+import { isatty as isatty2 } from "tty";
+var MARK2 = "agent-construction-kit wrapper v1";
+var PROMPT = "Reply with the single word OK";
+var WIN = process.platform === "win32";
+var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
+var isDir5 = (p) => {
+  try {
+    return statSync11(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+var isFile4 = (p) => {
+  try {
+    return statSync11(p).isFile();
+  } catch {
+    return false;
+  }
+};
+var present2 = (p) => {
+  try {
+    lstatSync6(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+var isLink2 = (p) => {
+  try {
+    return lstatSync6(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+var writable2 = (p) => {
+  try {
+    accessSync5(p, constants5.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+var slashes2 = (p) => WIN ? p.replaceAll("\\", "/") : p;
+var lines2 = (text) => {
+  const l = text.split(`
+`);
+  if (l.at(-1) === "")
+    l.pop();
+  return l;
+};
+function head(p, max = 65536) {
+  const fd = openSync3(p, "r");
+  try {
+    const buf = Buffer.alloc(Math.min(max, Math.max(fstatSync(fd).size, 0)));
+    const n = readSync2(fd, buf, 0, buf.length, 0);
+    return buf.subarray(0, n).toString("utf8");
+  } finally {
+    closeSync3(fd);
+  }
+}
+async function runWrappers(argv, ctx) {
+  const w = new Wrappers(ctx);
+  return guarded(ctx.io, () => w.run(argv)).finally(() => w.dispose());
+}
+
+class Wrappers {
+  ctx;
+  io;
+  env;
+  share;
+  root;
+  home;
+  tmp = "";
+  lock = "";
+  child = null;
+  opts;
+  allowed = "";
+  removeHandlers = () => {};
+  cfg;
+  state;
+  dataDir;
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.io = ctx.io;
+    this.env = ctx.env;
+    this.share = ctx.share;
+    this.root = ctx.root;
+    this.home = homeOf(ctx.env);
+    const p = ackPaths(ctx.env);
+    this.cfg = p.configDir;
+    this.state = p.stateDir;
+    this.dataDir = p.dataDir;
+  }
+  cleanup() {
+    if (this.tmp !== "") {
+      rmSync3(this.tmp, { recursive: true, force: true });
+      this.tmp = "";
+    }
+    if (this.lock !== "") {
+      rmSync3(`${this.lock}/pid`, { force: true });
+      try {
+        rmdirSync(this.lock);
+      } catch {}
+      this.lock = "";
+    }
+  }
+  installSignalHandlers() {
+    const onSignal = (code) => () => {
+      try {
+        this.child?.kill("SIGTERM");
+      } catch {}
+      this.cleanup();
+      process.exit(code);
+    };
+    const hs = [
+      ["SIGINT", onSignal(130)],
+      ["SIGTERM", onSignal(143)],
+      ["SIGHUP", onSignal(129)]
+    ];
+    for (const [s, h] of hs)
+      process.on(s, h);
+    const onExit = () => this.cleanup();
+    process.on("exit", onExit);
+    this.removeHandlers = () => {
+      for (const [s, h] of hs)
+        process.off(s, h);
+      process.off("exit", onExit);
+    };
+  }
+  dispose() {
+    this.removeHandlers();
+    this.cleanup();
+  }
+  out(s) {
+    this.io.out(`${s}
+`);
+  }
+  err(s) {
+    this.io.err(`${s}
+`);
+  }
+  usageErr(msg) {
+    this.err(`ack-wrappers: ${msg}`);
+    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join5(this.root, "bin", "ack-wrappers")}).`);
+    throw new Quit(2);
+  }
+  ostype() {
+    const o = this.env["OSTYPE"];
+    if (o !== undefined && o !== "")
+      return o;
+    return { linux: "linux-gnu", darwin: "darwin", win32: "msys" }[process.platform] ?? "linux-gnu";
+  }
+  get isWindows() {
+    return WIN || /^(msys|cygwin)/.test(this.ostype());
+  }
+  pwd() {
+    const p = this.env["PWD"];
+    if (p && isDir5(p))
+      return slashes2(p);
+    return slashes2(process.cwd());
+  }
+  absdir(d) {
+    const a = absDir(d, this.env);
+    if (a === null)
+      return "";
+    try {
+      if (!WIN)
+        accessSync5(a, constants5.X_OK);
+    } catch {
+      return "";
+    }
+    return slashes2(a);
+  }
+  abspath(path) {
+    let p = path;
+    while (p.endsWith("/") && p.slice(0, -1) !== "")
+      p = p.slice(0, -1);
+    if (isDir5(p)) {
+      const a = this.absdir(p);
+      if (a !== "")
+        return a;
+    }
+    return p.startsWith("/") || /^[A-Za-z]:/.test(p) ? p : `${this.pwd()}/${p}`;
+  }
+  physical(d) {
+    try {
+      return slashes2(realpathSync3(d));
+    } catch {
+      return null;
+    }
+  }
+  norm(dir) {
+    let d = slashes2(dir);
+    while (d.endsWith("/") && d.slice(0, -1) !== "")
+      d = d.slice(0, -1);
+    if (isDir5(d))
+      d = this.physical(d) ?? d;
+    return this.isWindows ? d.toLowerCase() : d;
+  }
+  pathEntries() {
+    return (this.env["PATH"] ?? "").split(delimiter2);
+  }
+  dirOnPath(dir) {
+    const want = this.norm(dir);
+    for (const e of this.pathEntries()) {
+      if (e === "")
+        continue;
+      if (this.norm(e) === want)
+        return true;
+    }
+    return false;
+  }
+  static dq(s) {
+    return s.replace(/[\\"$`]/g, "\\$&");
+  }
+  checkHash(key, value) {
+    if (/[ \t\n\v\f\r]#/.test(value))
+      this.usageErr(`the value of ${key} contains whitespace followed by '#', where the loader cuts the line.`);
+  }
+  parse(args, allowed) {
+    this.allowed = allowed;
+    const o = { perm: "", dir: "", replace: false, url: "", model: "", context: "", thinking: "", keyVar: "", small: "", maxOut: "", desc: "", args: [] };
+    let i = 0;
+    while (i < args.length) {
+      const a = args[i];
+      if (a === "--") {
+        o.args.push(...args.slice(i + 1));
+        break;
+      }
+      if (a.startsWith("--")) {
+        const eq = a.indexOf("=");
+        const opt = eq < 0 ? a : a.slice(0, eq);
+        if (!` ${allowed} `.includes(` ${opt} `))
+          this.usageErr(`unknown option '${opt}' for this subcommand.`);
+        if (opt === "--replace") {
+          o.replace = true;
+          i++;
+          continue;
+        }
+        let val;
+        if (eq >= 0) {
+          val = a.slice(eq + 1);
+          i++;
+        } else {
+          if (args.length - i < 2)
+            this.usageErr(`${opt} needs a value.`);
+          val = args[i + 1];
+          i += 2;
+        }
+        if (val === "")
+          this.usageErr(`${opt} needs a non-empty value.`);
+        switch (opt) {
+          case "--dir":
+            o.dir = val;
+            break;
+          case "--url":
+            o.url = val;
+            break;
+          case "--model":
+            o.model = val;
+            break;
+          case "--context":
+            o.context = val;
+            break;
+          case "--thinking":
+            o.thinking = val;
+            break;
+          case "--key-var":
+            o.keyVar = val;
+            break;
+          case "--small-model":
+            o.small = val;
+            break;
+          case "--max-output":
+            o.maxOut = val;
+            break;
+          case "--description":
+            o.desc = val;
+            break;
+          default:
+            o.perm = val;
+        }
+        continue;
+      }
+      o.args.push(a);
+      i++;
+    }
+    this.opts = o;
+  }
+  needNames(min) {
+    if (this.opts.args.length < min)
+      this.usageErr("missing argument (a provider name).");
+  }
+  validName(n) {
+    if (n === "" || /[^a-z0-9_-]/.test(n) || n.startsWith("-"))
+      this.usageErr(`'${n}' is not a valid provider name (a-z, 0-9, - and _).`);
+  }
+  perm = "";
+  prov = null;
+  desc = "";
+  select(name) {
+    if (name === "danger") {
+      if (this.opts.perm !== "" && this.opts.perm !== "skip")
+        this.usageErr("danger only takes --permissions skip.");
+      this.perm = "skip";
+      this.prov = null;
+      this.desc = "Claude Code with every permission prompt skipped, no other provider";
+      return;
+    }
+    this.prov = loadProvider(name, this.share, this.env);
+    this.perm = this.opts.perm || "ask";
+    this.desc = this.prov.get("DESCRIPTION");
+    if (!["ask", "allow", "skip"].includes(this.perm))
+      this.usageErr(`'${this.perm}' is not a permission mode (ask, allow or skip).`);
+  }
+  static vmDir(d) {
+    return /\/\.(nvm|volta|asdf|fnm)\/|\/node_modules\/|\/versions\//.test(`${slashes2(d)}/`);
+  }
+  firstWrapperDir() {
+    for (const d of this.pathEntries()) {
+      if (d === "" || !isDir5(d) || !writable2(d))
+        continue;
+      if (Wrappers.vmDir(d))
+        continue;
+      let names;
+      try {
+        names = readdirSync6(d);
+      } catch {
+        continue;
+      }
+      for (const n of names) {
+        if (!n.startsWith("claude_with_") || n.includes("."))
+          continue;
+        const a = this.absdir(d);
+        if (a !== "")
+          return a;
+        return null;
+      }
+    }
+    return null;
+  }
+  scanPathFor(file) {
+    for (const d of this.pathEntries()) {
+      if (d === "" || !isDir5(d))
+        continue;
+      if (present2(join5(d, file))) {
+        const a = this.absdir(d);
+        return a === "" ? null : a;
+      }
+    }
+    return null;
+  }
+  targetDir() {
+    if (this.opts.dir !== "")
+      return this.abspath(this.opts.dir);
+    const first = this.firstWrapperDir();
+    if (first !== null)
+      return first;
+    const claude = findClaude(this.env);
+    if (claude !== null && claude.includes("/")) {
+      let cdir = claude.slice(0, claude.lastIndexOf("/"));
+      if (cdir !== "" && isDir5(cdir) && writable2(cdir)) {
+        cdir = this.absdir(cdir);
+        const cphys = this.physical(cdir);
+        for (const h of [`${this.home}/.local/bin`, `${this.home}/bin`]) {
+          if (!isDir5(h))
+            continue;
+          const a = this.absdir(h);
+          if (cdir === a || cphys !== null && cphys === this.physical(h))
+            return cdir;
+        }
+      }
+    }
+    return `${this.home}/.local/bin`;
+  }
+  findWrapperDir(name) {
+    if (this.opts.dir === "") {
+      const d = this.scanPathFor(`claude_with_${name}`);
+      if (d !== null)
+        return d;
+    }
+    return this.targetDir();
+  }
+  static squeeze(p) {
+    return p.replace(/\/{2,}/g, "/");
+  }
+  dataAbs() {
+    const d = slashes2(this.dataDir);
+    if (`/${d}/`.includes("/../")) {
+      this.err(`ack-wrappers: ACK_DATA_DIR (${this.dataDir}) contains a '..' component.`);
+      this.err("ack-wrappers: give an absolute path without '..', or unset ACK_DATA_DIR.");
+      throw new Quit(2);
+    }
+    return Wrappers.squeeze(this.abspath(d));
+  }
+  fileState(f) {
+    if (isLink2(f))
+      return { state: "foreign", perm: "-" };
+    if (!present2(f))
+      return { state: "absent", perm: "-" };
+    if (!isFile4(f))
+      return { state: "foreign", perm: "-" };
+    let text = "";
+    try {
+      text = head(f);
+    } catch {}
+    const l2 = (text.split(`
+`)[1] ?? "").replaceAll("\r", "");
+    if (l2.startsWith(`# ${MARK2}`) || l2.startsWith(`rem ${MARK2}`)) {
+      const k = l2.indexOf("permissions=");
+      let perm = k >= 0 ? l2.slice(k + "permissions=".length) : l2;
+      const sp = perm.indexOf(" ");
+      if (sp >= 0)
+        perm = perm.slice(0, sp);
+      return { state: "installed", perm };
+    }
+    return { state: "foreign", perm: "-" };
+  }
+  wrapperText(name, perm, data) {
+    const prov = name === "danger" ? "" : `--provider ${name} `;
+    const mprov = name === "danger" ? "none" : name;
+    return `#!/usr/bin/env bash
+# ${MARK2} provider=${mprov} permissions=${perm}
+exec "${Wrappers.dq(this.bashPath(data))}/claude-with" ${prov}--permissions ${perm} -- "$@"
+`;
+  }
+  bashPath(p) {
+    if (!WIN)
+      return p;
+    const m = /^([A-Za-z]):\/?(.*)$/.exec(slashes2(p));
+    return m ? `/${m[1].toLowerCase()}/${m[2]}` : slashes2(p);
+  }
+  bashWindows() {
+    const b = onPath("bash", this.env);
+    if (b === "")
+      return null;
+    let w = b.replaceAll("/", "\\");
+    const m = /^(.*)\\usr\\bin\\bash\.exe$/i.exec(w);
+    if (m && isFile4(`${m[1]}\\bin\\bash.exe`))
+      w = `${m[1]}\\bin\\bash.exe`;
+    return w;
+  }
+  cmdText(name, perm, bashW) {
+    const mprov = name === "danger" ? "none" : name;
+    return `@"${bashW}" "%~dp0claude_with_${name}" %*\r
+rem ${MARK2} provider=${mprov} permissions=${perm}\r
+`;
+  }
+  foreignNote(p) {
+    if (isLink2(p))
+      return `${p} (a symbolic link)`;
+    if (!isFile4(p))
+      return `${p} (not a regular file)`;
+    let st;
+    try {
+      st = statSync11(p);
+    } catch {
+      return p;
+    }
+    const d = new Date(st.mtimeMs);
+    const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
+    const now = Date.now();
+    const recent = st.mtimeMs >= now - 15778476000 && st.mtimeMs <= now;
+    const tm = recent ? `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : String(d.getFullYear());
+    return `${p} (${st.size} bytes, last changed ${mon} ${d.getDate()} ${tm})`;
+  }
+  showForeign(p) {
+    this.out(`foreign	${p}`);
+    if (isLink2(p))
+      this.out(`symlink	${p}	${readlinkSync(p)}`);
+    this.err(`ack-wrappers: ${this.foreignNote(p)} was not created by agent-construction-kit, so it was left alone.`);
+  }
+  foreignMsg(what, hint) {
+    this.err(`ack-wrappers: ${what} was not created by agent-construction-kit, so it was left alone.`);
+    this.err(`ack-wrappers: ${hint}`);
+  }
+  backup(p) {
+    const t = new Date;
+    const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    let b = `${p}.bak-${day}`;
+    let n = 1;
+    while (present2(b)) {
+      n++;
+      b = `${p}.bak-${day}-${n}`;
+    }
+    try {
+      renameSync(p, b);
+    } catch {
+      return null;
+    }
+    return `backup	${p}	${b}`;
+  }
+  resolve(path) {
+    let p = Wrappers.squeeze(this.abspath(slashes2(path)));
+    while (p.endsWith("/") && p.slice(0, -1) !== "")
+      p = p.slice(0, -1);
+    let d = p;
+    while (!isDir5(d) && d !== "/") {
+      d = d.slice(0, d.lastIndexOf("/"));
+      if (d === "")
+        d = "/";
+    }
+    let out = this.physical(d) ?? d;
+    let rest = p.slice(d.length);
+    if (rest.startsWith("/"))
+      rest = rest.slice(1);
+    for (const c of rest.split("/")) {
+      if (c === "" || c === ".")
+        continue;
+      if (c === "..") {
+        out = out.slice(0, out.lastIndexOf("/"));
+        if (out === "")
+          out = "/";
+      } else
+        out = `${out.replace(/\/$/, "")}/${c}`;
+    }
+    return Wrappers.squeeze(out);
+  }
+  static within(a, b) {
+    return `${a.replace(/\/$/, "")}/`.startsWith(`${b.replace(/\/$/, "")}/`);
+  }
+  checkData(data, unlocked) {
+    const r = this.resolve(data);
+    const h = this.resolve(this.home);
+    if (Wrappers.within(h, r)) {
+      this.err(`ack-wrappers: ${data} is your home directory or contains it, so it cannot be the data directory.`);
+      this.err("ack-wrappers: unset ACK_DATA_DIR or point it at an empty folder of its own.");
+      throw new Quit(2);
+    }
+    for (const which of ["config", "state"]) {
+      const dir = which === "config" ? this.cfg : this.state;
+      const o = this.resolve(dir);
+      if (Wrappers.within(r, o) || Wrappers.within(o, r)) {
+        this.err(`ack-wrappers: ${data} is, contains or lies inside the kit's ${which} directory ${dir}, so it cannot be the data directory.`);
+        this.err("ack-wrappers: set ACK_DATA_DIR to a folder apart from ACK_CONFIG_DIR and ACK_STATE_DIR (or XDG_DATA_HOME apart from XDG_CONFIG_HOME and XDG_STATE_HOME).");
+        throw new Quit(2);
+      }
+    }
+    if (existsSync6(data)) {
+      let ok = isDir5(data);
+      if (ok) {
+        try {
+          accessSync5(data, constants5.R_OK | (WIN ? 0 : constants5.X_OK));
+        } catch {
+          ok = false;
+        }
+      }
+      if (!ok) {
+        this.err(`ack-wrappers: ${data} is not a readable directory, so it cannot be the data directory.`);
+        this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or fix its permissions.");
+        throw new Quit(2);
+      }
+      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync6(data).length > 0) {
+        this.err(`ack-wrappers: ${data} exists, is not empty and was not made by agent-construction-kit.`);
+        this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or empty this one.");
+        throw new Quit(2);
+      }
+    }
+  }
+  static alive(pid) {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  readPid(l) {
+    try {
+      return (readFileSync10(`${l}/pid`, "utf8").split(`
+`)[0] ?? "").replace(/\r$/, "");
+    } catch {
+      return "";
+    }
+  }
+  lockTake(l, pid) {
+    const aside = `${l}/pid.${process.pid}`;
+    try {
+      renameSync(`${l}/pid`, aside);
+    } catch {
+      return false;
+    }
+    let got = "";
+    try {
+      got = (readFileSync10(aside, "utf8").split(`
+`)[0] ?? "").replace(/\r$/, "");
+    } catch {}
+    if (got !== pid) {
+      try {
+        renameSync(aside, `${l}/pid`);
+      } catch {}
+      return false;
+    }
+    rmSync3(aside, { force: true });
+    try {
+      rmdirSync(l);
+    } catch {}
+    return true;
+  }
+  async lockData(data) {
+    const l = `${data.replace(/\/$/, "")}.lock`;
+    let wait = Number(this.env["ACK_LOCK_WAIT"] ?? "60");
+    if (!/^[0-9]+$/.test(this.env["ACK_LOCK_WAIT"] ?? "60"))
+      wait = 60;
+    let n = 0;
+    try {
+      mkdirSync3(dirname3(l), { recursive: true });
+    } catch {}
+    for (;; ) {
+      try {
+        mkdirSync3(l);
+        this.lock = l;
+        try {
+          writeFileSync3(`${l}/pid`, `${process.pid}
+`);
+        } catch {
+          if (!isDir5(l)) {
+            this.lock = "";
+            continue;
+          }
+        }
+        return;
+      } catch {}
+      const pid = /^[0-9]*$/.test(this.readPid(l)) ? this.readPid(l) : "";
+      if (pid !== "" && (pid === String(process.pid) || !Wrappers.alive(Number(pid))) && this.lockTake(l, pid))
+        continue;
+      n++;
+      if (n >= wait) {
+        if (pid === "") {
+          try {
+            rmdirSync(l);
+            n = 0;
+            continue;
+          } catch {}
+        }
+        this.err(`ack-wrappers: another install holds the lock ${l}${pid !== "" ? ` (process ${pid})` : ""} and did not finish within ${wait} seconds.`);
+        this.err(`ack-wrappers: run install again once it is done; if no install is running, remove ${l}.`);
+        throw new Quit(1);
+      }
+      await sleep3(1000);
+    }
+  }
+  extraCopies() {
+    return [
+      [join5(this.root, "bootstrap"), "bootstrap"],
+      [join5(this.root, "dist", "ack.js"), "dist/ack.js"]
+    ];
+  }
+  syncShare(data) {
+    try {
+      mkdirSync3(data, { recursive: true });
+    } catch {
+      this.err(`ack-wrappers: cannot create ${data}.`);
+      this.err("ack-wrappers: check its permissions or set ACK_DATA_DIR.");
+      throw new Quit(1);
+    }
+    if (this.physical(this.share) === this.physical(data))
+      return;
+    writeFileSync3(`${data}/.ack-data`, `agent-construction-kit data directory; the kit overwrites its files here
+`);
+    if (isDir5(`${data}/providers`)) {
+      for (const n of readdirSync6(`${data}/providers`)) {
+        if (!(n.endsWith(".conf") || n.endsWith(".mcp.json")))
+          continue;
+        const f = `${data}/providers/${n}`;
+        if (isFile4(f) && !existsSync6(`${this.share}/providers/${n}`))
+          rmSync3(f, { force: true });
+      }
+    }
+    try {
+      cpSync(this.share, data, { recursive: true, force: true });
+      for (const [src, rel] of this.extraCopies()) {
+        if (!present2(src))
+          continue;
+        mkdirSync3(dirname3(`${data}/${rel}`), { recursive: true });
+        if (!WIN)
+          chmodSync2(dirname3(`${data}/${rel}`), 493);
+        cpSync(src, `${data}/${rel}`, { recursive: true, force: true });
+      }
+    } catch {
+      this.err(`ack-wrappers: copying the shared files to ${data} failed.`);
+      this.err("ack-wrappers: check free space and permissions there.");
+      throw new Quit(1);
+    }
+    const fix = (srcBase, dstBase) => {
+      const walk = (rel) => {
+        const dir = rel === "" ? srcBase : `${srcBase}/${rel}`;
+        chmodSync2(rel === "" ? dstBase : `${dstBase}/${rel}`, 493);
+        for (const e of readdirSync6(dir, { withFileTypes: true })) {
+          const r = rel === "" ? e.name : `${rel}/${e.name}`;
+          if (e.isDirectory())
+            walk(r);
+          else if (e.isFile())
+            chmodSync2(`${dstBase}/${r}`, head(`${dstBase}/${r}`, 2).startsWith("#!") ? 493 : 420);
+        }
+      };
+      walk("");
+    };
+    if (!WIN) {
+      fix(this.share, data);
+      for (const [src, rel] of this.extraCopies()) {
+        if (!present2(src))
+          continue;
+        if (isDir5(src))
+          fix(src, `${data}/${rel}`);
+        else
+          chmodSync2(`${data}/${rel}`, head(`${data}/${rel}`, 2).startsWith("#!") ? 493 : 420);
+      }
+    }
+    rmSync3(`${data}/.ack-sum`, { force: true });
+    const sum = shareSum(this.share);
+    if (sum !== null)
+      writeFileSync3(`${data}/.ack-sum`, `${sum}
+`);
+  }
+  async run(argv) {
+    this.installSignalHandlers();
+    if (argv.length < 1)
+      this.usageErr("missing subcommand.");
+    const [sub, ...rest] = argv;
+    switch (sub) {
+      case "list":
+        return this.cmdList(rest);
+      case "install":
+        return this.cmdInstall(rest);
+      case "uninstall":
+        return this.cmdUninstall(rest);
+      case "path-fix":
+        return this.cmdPathFix(rest);
+      case "dir":
+        return this.cmdDir(rest);
+      case "key-template":
+        return this.cmdKeyTemplate(rest);
+      case "key-edit":
+        return this.cmdKeyEdit(rest);
+      case "set":
+        return this.cmdSet(rest);
+      case "test":
+        return this.cmdTest(rest);
+      case "probe-local":
+        return this.cmdProbeLocal(rest);
+      case "new-provider":
+        return this.cmdNewProvider(rest);
+      case "-h":
+      case "--help":
+      case "help":
+        return this.help();
+      default:
+        return this.usageErr(`unknown subcommand '${sub}'.`);
+    }
+  }
+  help() {
+    let text;
+    try {
+      text = readFileSync10(join5(this.root, "bin", "ack-wrappers"), "utf8");
+    } catch {
+      return 0;
+    }
+    const ls = text.split(`
+`);
+    for (let n = 1;n < ls.length; n++) {
+      const l = ls[n];
+      if (!l.startsWith("#"))
+        break;
+      const t = l.slice(1);
+      this.out(t.startsWith(" ") ? t.slice(1) : t);
+    }
+    return 0;
+  }
+  cmdList(args) {
+    this.parse(args, "--dir");
+    for (const n of [...providerNames(this.share, this.env), "danger"]) {
+      let desc = "(definition error)";
+      if (n === "danger") {
+        this.opts.perm = "";
+        this.select("danger");
+        desc = this.desc;
+      } else {
+        try {
+          desc = loadProvider(n, this.share, this.env).get("DESCRIPTION");
+        } catch {}
+      }
+      const file = `${this.findWrapperDir(n)}/claude_with_${n}`;
+      const st = this.fileState(file);
+      this.out(`${n}	${st.state}	${st.perm}	${file}	${desc}`);
+    }
+    return 0;
+  }
+  async cmdInstall(args) {
+    this.parse(args, "--permissions --dir --replace");
+    this.needNames(1);
+    const name = this.opts.args[0];
+    this.validName(name);
+    this.select(name);
+    let dir = this.targetDir();
+    let file = `${dir}/claude_with_${name}`;
+    let cmdf = `${file}.cmd`;
+    const data = this.dataAbs();
+    this.checkData(data, true);
+    await this.lockData(data);
+    this.checkData(data, false);
+    let bashW = "";
+    if (this.isWindows) {
+      const b = this.bashWindows();
+      if (b === null) {
+        this.err("ack-wrappers: cannot determine the path of this bash (cygpath failed).");
+        this.err("ack-wrappers: run it from Git Bash.");
+        return 1;
+      }
+      bashW = b;
+    }
+    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    const newWrapper = this.wrapperText(name, this.perm, data);
+    const newCmd = this.isWindows ? this.cmdText(name, this.perm, bashW) : "";
+    if (!this.opts.replace) {
+      let rc = 0;
+      if (this.fileState(file).state === "foreign") {
+        this.showForeign(file);
+        rc = 3;
+      }
+      if (this.isWindows && this.fileState(cmdf).state === "foreign") {
+        this.showForeign(cmdf);
+        rc = 3;
+      }
+      if (rc === 3) {
+        this.err("ack-wrappers: re-run with --replace to keep a .bak-YYYY-MM-DD copy and install over it, or pick another --dir.");
+        return 3;
+      }
+    }
+    try {
+      mkdirSync3(dir, { recursive: true });
+    } catch {
+      this.err(`ack-wrappers: cannot create ${dir}.`);
+      this.err("ack-wrappers: pass --dir with a writable directory.");
+      return 1;
+    }
+    const abs = this.absdir(dir);
+    if (abs !== "")
+      dir = abs;
+    file = `${dir}/claude_with_${name}`;
+    cmdf = `${file}.cmd`;
+    if (!writable2(dir)) {
+      this.err(`ack-wrappers: ${dir} is not writable.`);
+      this.err("ack-wrappers: pass --dir with a folder you can write to.");
+      return 1;
+    }
+    this.syncShare(data);
+    for (const kind of ["wrapper", "cmd"]) {
+      let p = file;
+      let text = newWrapper;
+      if (kind === "cmd") {
+        if (!this.isWindows)
+          continue;
+        p = cmdf;
+        text = newCmd;
+      }
+      const s = this.fileState(p);
+      let st = "installed";
+      if (s.state === "foreign") {
+        if (this.opts.replace) {
+          const b = this.backup(p);
+          if (b === null)
+            return 1;
+          this.out(b);
+        } else
+          return 3;
+      } else if (s.state === "installed")
+        st = "updated";
+      try {
+        writeFileSync3(p, text);
+      } catch {
+        this.err(`ack-wrappers: cannot write ${p}.`);
+        this.err(`ack-wrappers: check the permissions of ${dir}.`);
+        return 1;
+      }
+      if (kind === "wrapper" && !WIN)
+        chmodSync2(p, 493);
+      this.out(`${kind}	${st}	${name}	${p}`);
+    }
+    if (!this.dirOnPath(dir)) {
+      if (this.pathPending(dir))
+        this.out(`path	pending	${dir}`);
+      else
+        this.out(`path	missing	${dir}`);
+    }
+    if (name !== "danger" && this.prov.get("UNTESTED") === "1") {
+      this.out(`note	untested	${name}`);
+      this.err(`ack-wrappers: ${name} is set up the way its provider documents it, but nobody has tried it with this kit yet; it may still need a change.`);
+    }
+    return 0;
+  }
+  cmdUninstall(args) {
+    this.parse(args, "--dir");
+    this.needNames(1);
+    const name = this.opts.args[0];
+    this.validName(name);
+    const dir = this.findWrapperDir(name);
+    const file = `${dir}/claude_with_${name}`;
+    const cmdf = `${file}.cmd`;
+    const files = [file];
+    if (this.isWindows)
+      files.push(cmdf);
+    let rc = 0;
+    let bad = "";
+    for (const p of files) {
+      if (this.fileState(p).state === "foreign") {
+        this.out(`foreign	${p}`);
+        rc = 3;
+        bad = `${bad !== "" ? `${bad} and ` : ""}${p}`;
+      }
+    }
+    if (rc === 3) {
+      this.foreignMsg(bad, "If your wrapper lives elsewhere, pass its folder with --dir; otherwise remove the file by hand.");
+      return 3;
+    }
+    for (const p of files) {
+      const kind = p === cmdf ? "cmd" : "wrapper";
+      const s = this.fileState(p).state;
+      if (s === "installed") {
+        rmSync3(p, { force: true });
+        this.out(`${kind}	removed	${name}	${p}`);
+      } else if (s === "absent" && kind === "wrapper")
+        this.out(`wrapper	absent	${name}	${p}`);
+    }
+    return 0;
+  }
+  cmdDir(args) {
+    this.parse(args, "--dir");
+    if (this.opts.args.length !== 0)
+      this.usageErr("dir takes no argument.");
+    const t = this.targetDir();
+    if (this.dirOnPath(t))
+      this.out(`dir	ok	${t}`);
+    else
+      this.out(`dir	missing	${t}`);
+    return 0;
+  }
+  pathProfile(dir) {
+    let shell = (this.env["SHELL"] ?? "").replace(/^.*\//, "");
+    let files = "";
+    if (shell === "zsh")
+      files = `${this.home}/.zshrc`;
+    else if (shell === "bash" || shell === "") {
+      shell = "bash";
+      files = `${this.home}/.bashrc`;
+      if (this.ostype().startsWith("darwin")) {
+        files = `${this.home}/.bash_profile`;
+        for (const f of [".bash_profile", ".bash_login", ".profile"]) {
+          if (isFile4(`${this.home}/${f}`)) {
+            files = `${this.home}/${f}`;
+            break;
+          }
+        }
+      }
+    }
+    const h = this.home.replace(/\/+$/, "");
+    const line = dir.startsWith(`${h}/`) ? `export PATH="$HOME/${Wrappers.dq(dir.slice(h.length + 1))}:$PATH" # agent-construction-kit` : `export PATH="${Wrappers.dq(dir)}:$PATH" # agent-construction-kit`;
+    return { files, line, shell };
+  }
+  pathPending(dir) {
+    if (this.isWindows)
+      return false;
+    if (!this.home.startsWith("/"))
+      return false;
+    const p = this.pathProfile(dir);
+    if (p.files === "" || !isFile4(p.files))
+      return false;
+    return lines2(readFileSync10(p.files, "utf8")).includes(p.line);
+  }
+  cmdPathFix(args) {
+    this.parse(args, "--dir");
+    const dir = this.targetDir();
+    if (this.dirOnPath(dir)) {
+      this.out(`path	ok	${dir}`);
+      return 0;
+    }
+    if (this.isWindows) {
+      const shown = dir.replaceAll("/", "\\");
+      this.out(`path	manual	${shown}`);
+      this.out("ack-wrappers: Windows keeps PATH in the user environment, which this script does not change.");
+      this.out(`ack-wrappers: in PowerShell run: [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path','User') + ';${shown.replaceAll("'", "''")}', 'User') -- then open a new terminal.`);
+      return 0;
+    }
+    if (!this.home.startsWith("/"))
+      this.usageErr("HOME is not set to an absolute path.");
+    const { files: f, line, shell } = this.pathProfile(dir);
+    if (f === "") {
+      this.out(`path	manual	${line}`);
+      this.err(`ack-wrappers: path-fix writes the startup files of bash and zsh only, and the login shell here is ${shell}.`);
+      this.err(`ack-wrappers: add the line above to the startup file of ${shell} (in its own syntax if it has another), then open a new terminal.`);
+      return 0;
+    }
+    if (isFile4(f)) {
+      const have = lines2(readFileSync10(f, "utf8")).find((l) => /^export PATH=.*# agent-construction-kit$/.test(l));
+      if (have !== undefined) {
+        if (have === line)
+          this.out(`path	unchanged	${f}`);
+        else
+          this.out(`path	exists	${f}	${have}`);
+        return 0;
+      }
+    }
+    try {
+      let prefix = "";
+      if (isFile4(f)) {
+        const b = readFileSync10(f);
+        if (b.length > 0 && b[b.length - 1] !== 10)
+          prefix = `
+`;
+      }
+      const fd = openSync3(f, "a");
+      try {
+        writeFileSync3(fd, `${prefix}${line}
+`);
+      } finally {
+        closeSync3(fd);
+      }
+    } catch {
+      this.err(`ack-wrappers: cannot write ${f}.`);
+      this.err(`ack-wrappers: add the line yourself: ${line}`);
+      return 1;
+    }
+    this.out(`path	fixed	${f}`);
+    return 0;
+  }
+  keyTemplate(name) {
+    this.validName(name);
+    const prov = loadProvider(name, this.share, this.env);
+    const v = prov.get("KEY_FILE_VAR");
+    const f = prov.get("KEY_FILE");
+    if (prov.get("KEY_REQUIRED") === "0" || v === "") {
+      this.err(`ack-wrappers: provider '${name}' needs no key file.`);
+      this.err(`ack-wrappers: run 'ack-wrappers test ${name}' to check that it works.`);
+      throw new Quit(2);
+    }
+    if (isLink2(f) && !existsSync6(f)) {
+      this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
+      this.err("ack-wrappers: remove the link or create what it points to.");
+      throw new Quit(2);
+    }
+    if (!existsSync6(f)) {
+      const kd = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ".";
+      try {
+        mkdirSync3(kd, { recursive: true });
+      } catch {
+        this.err(`ack-wrappers: cannot create the folder of ${f}.`);
+        this.err("ack-wrappers: check its permissions.");
+        throw new Quit(1);
+      }
+      try {
+        writeFileSync3(f, `${v}=
+`, { mode: 384 });
+      } catch {
+        this.err(`ack-wrappers: cannot write ${f}.`);
+        this.err("ack-wrappers: check its permissions.");
+        throw new Quit(1);
+      }
+      try {
+        chmodSync2(f, 384);
+      } catch {}
+    }
+    return f;
+  }
+  cmdKeyTemplate(args) {
+    this.parse(args, "");
+    this.needNames(1);
+    this.out(this.keyTemplate(this.opts.args[0]));
+    return 0;
+  }
+  openEditor(f) {
+    const editor = this.env["EDITOR"] ?? "";
+    const run = (cmd, args, inherit) => {
+      const l = launchable(cmd, args, this.env);
+      const r = spawnSync9(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
+      return r.status === 0;
+    };
+    if (editor !== "" && isatty2(0)) {
+      const words = editor.split(/[ \t\n]+/).filter((w) => w !== "");
+      const bin = words[0] !== undefined ? onPath(words[0], this.env) : "";
+      if (bin !== "" && run(words[0], [...words.slice(1), f], true))
+        return true;
+    }
+    if (this.isWindows) {
+      const n = onPath("notepad", this.env);
+      return n !== "" && run(n, [f.replaceAll("/", "\\")], false);
+    }
+    if (this.ostype().startsWith("darwin")) {
+      return onPath("open", this.env) !== "" && run("open", ["-t", f], false);
+    }
+    if ((this.env["DISPLAY"] ?? "") === "" && (this.env["WAYLAND_DISPLAY"] ?? "") === "")
+      return false;
+    return onPath("xdg-open", this.env) !== "" && run("xdg-open", [f], false);
+  }
+  cmdKeyEdit(args) {
+    this.parse(args, "");
+    this.needNames(1);
+    const f = this.keyTemplate(this.opts.args[0]);
+    this.out(f);
+    if (!this.openEditor(f)) {
+      this.err("ack-wrappers: no editor could be started.");
+      this.err(`ack-wrappers: open ${f} yourself and put the key after the '='.`);
+    }
+    return 0;
+  }
+  static confPut(text, k, v) {
+    const out = [];
+    let done = false;
+    for (const line of lines2(text)) {
+      const t = trim(line);
+      let key = "";
+      if (t.includes("=") && !t.startsWith("#"))
+        key = trim(t.slice(0, t.indexOf("=")));
+      if (key === k) {
+        if (!done)
+          out.push(`${k}=${v}`);
+        done = true;
+      } else
+        out.push(line);
+    }
+    if (!done)
+      out.push(`${k}=${v}`);
+    return `${out.join(`
+`)}
+`;
+  }
+  static confWrite(dest, text) {
+    if (isLink2(dest))
+      writeFileSync3(dest, text);
+    else {
+      const tmp = `${dest}.new.${process.pid}`;
+      writeFileSync3(tmp, text, { mode: 384 });
+      renameSync(tmp, dest);
+    }
+  }
+  cmdSet(args) {
+    this.parse(args, "");
+    this.needNames(2);
+    const name = this.opts.args[0];
+    this.validName(name);
+    let prov = loadProvider(name, this.share, this.env);
+    const keyvar = prov.get("KEY_VAR");
+    const ks = [];
+    const vs = [];
+    for (const kv of this.opts.args.slice(1)) {
+      if (!kv.includes("="))
+        this.usageErr(`'${kv}' is not KEY=VALUE.`);
+      const k = kv.slice(0, kv.indexOf("="));
+      const v = trim(kv.slice(kv.indexOf("=") + 1));
+      if (kv.includes(`
+`) || kv.includes("\r"))
+        this.usageErr(`the value of ${k} must be a single line.`);
+      if (k === "" || /[^A-Z_]/.test(k))
+        this.usageErr(`'${k}' is not a definition key (only A-Z and _).`);
+      if (k.includes("API_KEY") || k.includes("SECRET") || k === keyvar) {
+        this.err(`ack-wrappers: ${k} looks like an API key, and keys never go into a definition.`);
+        this.err(`ack-wrappers: run 'ack-wrappers key-edit ${name}' and put the key into the key file.`);
+        throw new Quit(2);
+      }
+      if (k === "AUTH_TOKEN" && v !== "" && !isWord(v)) {
+        this.err("ack-wrappers: AUTH_TOKEN takes only a short word such as local or proxy (small letters only, at most 16), and keys never go into a definition.");
+        this.err(`ack-wrappers: put a key into the key file with 'ack-wrappers key-edit ${name}'; for a local model without one, run new-provider again with --key-var and --replace.`);
+        throw new Quit(2);
+      }
+      if (k !== "PREFIX" && !ACK_KNOWN_KEYS.includes(k) && !prov.keys.includes(k)) {
+        this.err(`ack-wrappers: ${k} is not a key that a definition knows, so nothing was changed.`);
+        this.err("ack-wrappers: check its spelling against the keys in the providers reference of /agent-machine.");
+        throw new Quit(2);
+      }
+      if (k === "PROXY_PORT" && !validPort(v)) {
+        this.err("ack-wrappers: PROXY_PORT takes a port number from 1 to 65535, so nothing was changed.");
+        this.err("ack-wrappers: give digits only, e.g. PROXY_PORT=18765.");
+        throw new Quit(2);
+      }
+      this.checkHash(k, v);
+      ks.push(k);
+      vs.push(v);
+    }
+    const f = `${this.cfg}/providers/${name}.conf`;
+    if (isLink2(f) && !existsSync6(f)) {
+      this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
+      this.err("ack-wrappers: remove the link or create what it points to.");
+      return 2;
+    }
+    try {
+      mkdirSync3(dirname3(f), { recursive: true });
+    } catch {
+      this.err(`ack-wrappers: cannot create ${dirname3(f)}.`);
+      this.err("ack-wrappers: check its permissions.");
+      return 1;
+    }
+    let prev = null;
+    let text = "";
+    if (isFile4(f)) {
+      try {
+        prev = readFileSync10(f, "utf8");
+      } catch {
+        return 1;
+      }
+      text = prev;
+    }
+    ks.forEach((k, i) => {
+      text = Wrappers.confPut(text, k, vs[i]);
+    });
+    try {
+      Wrappers.confWrite(f, text);
+    } catch {
+      this.err(`ack-wrappers: cannot write ${f}.`);
+      this.err("ack-wrappers: check its permissions.");
+      return 1;
+    }
+    try {
+      chmodSync2(f, 384);
+    } catch {}
+    try {
+      prov = loadProvider(name, this.share, this.env);
+      prov.mcpPath();
+    } catch (e) {
+      if (e instanceof Error && "lines" in e)
+        for (const l of e.lines)
+          this.err(l);
+      if (prev !== null)
+        Wrappers.confWrite(f, prev);
+      else
+        rmSync3(f, { force: true });
+      this.err(`ack-wrappers: those values break the definition of '${name}', so nothing was changed.`);
+      this.err("ack-wrappers: fix the value the message above names (a ${KEY} reference, a file name) and run set again.");
+      return 2;
+    }
+    ks.forEach((k, i) => {
+      const v = k === "BASE_URL" ? stripUrl(vs[i]) : vs[i];
+      this.out(`set	${k}	${v}`);
+    });
+    return 0;
+  }
+  hostOf() {
+    let u = this.prov?.get("BASE_URL") ?? "";
+    const i = u.indexOf("://");
+    if (i >= 0)
+      u = u.slice(i + 3);
+    u = u.split("/")[0];
+    u = u.slice(u.lastIndexOf("@") + 1);
+    return u || "the provider";
+  }
+  static maskKey(line, key) {
+    if (key === "")
+      return line;
+    let r = line.replaceAll(key, "***");
+    const n = key.length;
+    let i = 0;
+    while (i + 8 <= n) {
+      let sub = key.slice(i, i + 8);
+      if (r.includes(sub)) {
+        let l = n - i;
+        while (l > 8) {
+          if (r.includes(key.slice(i, i + l)))
+            break;
+          l--;
+        }
+        sub = key.slice(i, i + l);
+        r = r.replaceAll(sub, "***");
+        i += l;
+      } else
+        i++;
+    }
+    return r;
+  }
+  async cmdTest(args) {
+    this.parse(args, "--dir");
+    this.needNames(1);
+    const name = this.opts.args[0];
+    this.validName(name);
+    const timeoutText = this.env["ACK_TEST_TIMEOUT"] ?? "120";
+    if (!/^[1-9][0-9]*$/.test(timeoutText))
+      this.usageErr("ACK_TEST_TIMEOUT must be a positive whole number of seconds.");
+    this.opts.perm = "";
+    this.select(name);
+    const file = `${this.findWrapperDir(name)}/claude_with_${name}`;
+    if (this.fileState(file).state !== "installed") {
+      this.out(`test	missing	no wrapper installed at ${file} \u2014 run: ack-wrappers install ${name}`);
+      return 1;
+    }
+    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    const outFile = `${this.tmp}/out`;
+    const fd = openSync3(outFile, "w");
+    const bash = onPath("bash", this.env);
+    const [cmd, cargs] = bash !== "" ? [bash, [file, "-p", PROMPT]] : [file, ["-p", PROMPT]];
+    const child = spawn3(cmd, cargs, { stdio: ["ignore", fd, fd], env: this.env });
+    closeSync3(fd);
+    this.child = child;
+    let exited = false;
+    let wst = 0;
+    const done = new Promise((resolve) => {
+      child.on("exit", (code, sig) => {
+        exited = true;
+        wst = code ?? 128 + { SIGHUP: 1, SIGINT: 2, SIGTERM: 15, SIGKILL: 9 }[sig ?? ""];
+        resolve();
+      });
+      child.on("error", () => {
+        exited = true;
+        wst = 127;
+        resolve();
+      });
+    });
+    const limitMs = Number(timeoutText) * 1000;
+    let rc = 0;
+    let timerHandle;
+    const timer = new Promise((r) => {
+      timerHandle = setTimeout(() => r("timeout"), limitMs);
+    });
+    const first = await Promise.race([done.then(() => "done"), timer]);
+    clearTimeout(timerHandle);
+    if (first === "timeout") {
+      child.kill("SIGTERM");
+      rc = 124;
+      for (let t = 0;t < 10 && !exited; t++)
+        await sleep3(200);
+      if (!exited)
+        child.kill("SIGKILL");
+      await done;
+    }
+    this.child = null;
+    if (rc !== 124)
+      rc = wst;
+    const ans = this.hostOf();
+    const body = readFileSync10(outFile, "utf8");
+    const ls = lines2(body);
+    let line = "";
+    for (const l of ls) {
+      const t = trim(l);
+      if (t !== "") {
+        line = t;
+        break;
+      }
+    }
+    if (rc === 0) {
+      for (const l of ls) {
+        if (/(^|[^A-Za-z])ok([^A-Za-z]|$)/i.test(l)) {
+          line = trim(l);
+          break;
+        }
+      }
+    }
+    if (name !== "danger") {
+      const prov = this.prov;
+      const kv = prov.get("KEY_VAR");
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(kv))
+        line = Wrappers.maskKey(line, this.env[kv] ?? "");
+      line = Wrappers.maskKey(line, keyRead(prov.get("KEY_FILE"), prov.get("KEY_FILE_VAR")) ?? "");
+      const at = prov.get("AUTH_TOKEN");
+      if (!isWord(at))
+        line = Wrappers.maskKey(line, at);
+      let s = prov.get("BASE_URL");
+      const i = s.indexOf("://");
+      if (i >= 0)
+        s = s.slice(i + 3);
+      s = s.split("/")[0];
+      if (s.includes("@")) {
+        s = s.slice(0, s.lastIndexOf("@"));
+        if (s !== "")
+          line = line.replaceAll(s, "***");
+      }
+    }
+    line = line.replaceAll("\t", " ");
+    if (line.length > 80)
+      line = `${line.slice(0, 77)}...`;
+    const kit = ls.some((l) => /^(claude-with|ack):/.test(l));
+    const grep = (re) => ls.some((l) => re.test(l));
+    let reason = "";
+    if (rc === 124)
+      reason = `could not reach ${ans} (no answer after ${timeoutText}s)`;
+    else if (rc === 3 && kit)
+      reason = `no key yet \u2014 add it to ${this.prov.get("KEY_FILE")}`;
+    else if (rc === 4 && kit)
+      reason = "claude is not installed \u2014 install Claude Code, or set ACK_CLAUDE_BIN";
+    else if (rc === 5 && kit) {
+      if (grep(/claude-code-proxy is not installed/i))
+        reason = "claude-code-proxy is not installed";
+      else if (grep(/sign(ed)? ?in|log(ged)? ?in/i))
+        reason = "the proxy is not signed in";
+      else
+        reason = "the proxy did not start";
+    } else if (rc !== 0 || ls.some((l) => l.includes("API Error"))) {
+      if (grep(/(^|[^0-9])40[13]([^0-9]|$)|invalid.*(api.?key|x-api-key)|authentication|unauthori/i))
+        reason = "the provider rejected the key";
+      else if (grep(/(^|[^0-9])402([^0-9]|$)|insufficient.?(balance|credit|fund|quota)|payment.?required|billing/i))
+        reason = "the account has no credit";
+      else if (grep(/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|connect|resolve|time.?out|network/i))
+        reason = `could not reach ${ans}`;
+      else
+        reason = line !== "" ? line : `claude exited with status ${rc} and no output`;
+    }
+    if (reason === "") {
+      const ok = ls.some((l) => /^[Oo][Kk]$/.test(l.replace(/[ \t\n\v\f\r!-/:-@[-`{-~]/g, "")));
+      if (!ok)
+        reason = `unexpected answer: ${line !== "" ? line : "(empty)"}`;
+    }
+    if (reason !== "") {
+      this.out(`test	missing	${reason}`);
+      return 1;
+    }
+    this.out(`test	ok	${line}`);
+    return 0;
+  }
+  static modelIds(body) {
+    let flat = body.replace(/[\n\r\t]/g, " ");
+    if (!/"data" *: *\[/.test(flat))
+      return null;
+    if (/"error" *:/.test(flat))
+      return null;
+    flat = flat.replace(/"permission" *: *\[[^\]]*\]/g, "");
+    let ids = [...flat.matchAll(/\{ *"id" *: *"([^"]*)"/g)].map((m) => m[1]);
+    if (ids.length === 0)
+      ids = [...flat.matchAll(/"id" *: *"([^"]*)"/g)].map((m) => m[1]);
+    return ids.length > 0 ? ids : null;
+  }
+  cmdProbeLocal(args) {
+    this.parse(args, "");
+    if (this.opts.args.length !== 0)
+      this.usageErr("probe-local takes no arguments.");
+    if (onPath("curl", this.env) === "") {
+      this.err("ack-wrappers: curl is not installed, so local servers cannot be probed; install curl and try again.");
+      return 0;
+    }
+    for (const port of [11434, 1234, 8000, 8080]) {
+      const url = `http://127.0.0.1:${port}`;
+      const cl = launchable("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], this.env);
+      const r = spawnSync9(cl.cmd, cl.args, { env: this.env, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+      if (r.status !== 0)
+        continue;
+      const ids = Wrappers.modelIds(r.stdout.replace(/\n+$/, ""));
+      if (ids === null)
+        continue;
+      const seen = new Set;
+      for (const id of ids) {
+        if (id === "" || id.includes("\\") || seen.has(id))
+          continue;
+        seen.add(id);
+        this.out(`local	${url}	${id}`);
+      }
+    }
+    return 0;
+  }
+  prefixOf(name) {
+    let prefix = "";
+    for (const f of [`${this.share}/providers/${name}.conf`, `${this.cfg}/providers/${name}.conf`]) {
+      if (!isFile4(f))
+        continue;
+      for (const raw of lines2(readFileSync10(f, "utf8"))) {
+        const line = trim(raw);
+        if (line === "" || line.startsWith("#"))
+          continue;
+        const eq = line.indexOf("=");
+        if (eq < 0)
+          break;
+        const key = trim(line.slice(0, eq));
+        if (key === "" || /[^A-Z_]/.test(key))
+          break;
+        if (key === "PREFIX") {
+          const val = line.slice(eq + 1);
+          const m = /[ \t\n\v\f\r]#/.exec(val);
+          prefix = trim(m ? val.slice(0, m.index) : val);
+        }
+      }
+    }
+    return prefix;
+  }
+  cmdNewProvider(args) {
+    this.parse(args, "--url --model --context --thinking --key-var --small-model --max-output --description --replace");
+    this.needNames(1);
+    const o = this.opts;
+    if (o.args.length !== 1)
+      this.usageErr("new-provider takes exactly one name.");
+    const raw = o.args[0];
+    const name = /^[a-z][a-z0-9_-]*$/.test(raw) ? raw : "";
+    if (name === "")
+      this.usageErr(`'${raw}' is not a valid provider name (start with a-z, then a-z, 0-9, - and _).`);
+    if (name === "danger")
+      this.usageErr("'danger' is a reserved name; pick another.");
+    if (o.url === "")
+      this.usageErr("new-provider needs --url (try 'ack-wrappers probe-local' to find one).");
+    if (o.model === "")
+      this.usageErr("new-provider needs --model (try 'ack-wrappers probe-local' to find one).");
+    if (!/^https?:\/\//.test(o.url))
+      this.usageErr("--url must start with http:// or https://.");
+    if (/[ \t\n\v\f\r]/.test(o.url))
+      this.usageErr("--url must not contain whitespace.");
+    if (o.model.includes(`
+`) || o.model.includes("\r"))
+      this.usageErr("--model must be a single line.");
+    o.model = trim(o.model);
+    if (o.model === "")
+      this.usageErr("--model must not be empty.");
+    this.checkHash("--model", o.model);
+    this.checkHash("DESCRIPTION", `Local model ${o.model} at ${o.url}`);
+    if (o.model.startsWith("#"))
+      this.usageErr("--model must not start with '#', where the loader cuts the line.");
+    if ((o.url + o.model).includes("${"))
+      this.usageErr("--url and --model must not contain a ${...} reference.");
+    for (const n of ["small-model", "description"]) {
+      let other = n === "small-model" ? o.small : o.desc;
+      if (other === "")
+        continue;
+      if (other.includes(`
+`) || other.includes("\r"))
+        this.usageErr(`--${n} must be a single line.`);
+      other = trim(other);
+      if (other === "")
+        this.usageErr(`--${n} must not be empty.`);
+      this.checkHash(`--${n}`, other);
+      if (other.startsWith("#"))
+        this.usageErr(`--${n} must not start with '#', where the loader cuts the line.`);
+      if (other.includes("${"))
+        this.usageErr(`--${n} must not contain a \${...} reference.`);
+      if (n === "small-model")
+        o.small = other;
+      else
+        o.desc = other;
+    }
+    for (const [n, v] of [["context", o.context], ["thinking", o.thinking], ["max-output", o.maxOut]]) {
+      if (v !== "" && !/^(0|[1-9][0-9]*)$/.test(v))
+        this.usageErr(`--${n} must be a whole number without a leading zero.`);
+    }
+    if (o.keyVar !== "") {
+      if (/^(PATH|HOME|SHELL|USER)$|^(ANTHROPIC_|CLAUDE_|ACK_)/.test(o.keyVar)) {
+        this.usageErr(`--key-var ${o.keyVar} is a variable the system or the kit uses; pick another name.`);
+      }
+      if (!/^[A-Z][A-Z0-9_]*$/.test(o.keyVar))
+        this.usageErr("--key-var must be upper case letters, digits and _, starting with a letter.");
+    }
+    if (existsSync6(`${this.share}/providers/${name}.conf`)) {
+      this.err(`ack-wrappers: '${name}' is the name of a shipped provider and would hide it.`);
+      this.err(`ack-wrappers: pick another name; 'ack-wrappers set ${name} KEY=VALUE' changes the shipped one.`);
+      return 2;
+    }
+    const pfx = name.replace(/[a-z]/g, (c) => c.toUpperCase()).replaceAll("-", "_");
+    for (const other of providerNames(this.share, this.env)) {
+      if (other === name)
+        continue;
+      if (this.prefixOf(other) === pfx) {
+        this.err(`ack-wrappers: '${name}' would get the PREFIX ${pfx}, which provider '${other}' already uses.`);
+        this.err("ack-wrappers: pick a name that differs in more than - and _.");
+        return 2;
+      }
+    }
+    if (/^(ANTHROPIC|CLAUDE|ACK)$|^(ANTHROPIC_|CLAUDE_|ACK_)/.test(pfx)) {
+      this.err(`ack-wrappers: '${name}' would get the PREFIX ${pfx}, and an outer ${pfx} variable would override the definition.`);
+      this.err("ack-wrappers: pick another name that does not start with anthropic, claude or ack.");
+      return 2;
+    }
+    const f = `${this.cfg}/providers/${name}.conf`;
+    if (present2(f) && !o.replace) {
+      this.out(`foreign	${f}`);
+      let ours = false;
+      try {
+        ours = isFile4(f) && readFileSync10(f, "utf8").includes('# Written by "ack-wrappers new-provider"');
+      } catch {}
+      if (ours) {
+        this.err(`ack-wrappers: a definition named ${name} exists already; pass --replace to overwrite it`);
+        return 3;
+      }
+      this.foreignMsg(f, "Re-run with --replace to keep a .bak copy and write the new definition, or pick another name.");
+      return 3;
+    }
+    try {
+      mkdirSync3(dirname3(f), { recursive: true });
+    } catch {
+      this.err(`ack-wrappers: cannot create ${dirname3(f)}.`);
+      this.err("ack-wrappers: check its permissions.");
+      return 1;
+    }
+    const shown = stripUrl(o.url);
+    let desc;
+    if (o.desc !== "")
+      desc = o.desc;
+    else if (o.keyVar !== "")
+      desc = `${o.model} at ${shown}`;
+    else
+      desc = `Local model ${o.model} at ${shown}`;
+    let t = "";
+    t += `# ${desc}, served at ${shown}.
+`;
+    t += `# Written by "ack-wrappers new-provider"; edit freely, or change single values with "ack-wrappers set ${name} KEY=VALUE".
+`;
+    t += `DESCRIPTION=${desc}
+PREFIX=${pfx}
+BASE_URL=${o.url}
+MODEL=${o.model}
+`;
+    t += "OPUS_MODEL=${MODEL}\nSONNET_MODEL=${MODEL}\n";
+    if (o.small !== "")
+      t += `HAIKU_MODEL=${o.small}
+SMALL_MODEL=\${HAIKU_MODEL}
+`;
+    else
+      t += "HAIKU_MODEL=${MODEL}\nSMALL_MODEL=${MODEL}\n";
+    t += "CO_AUTHORED_BY=${MODEL}\n";
+    t += `UNKNOWN_MODEL_WINDOW=1
+DISABLE_NONESSENTIAL_TRAFFIC=1
+DISABLE_EXPERIMENTAL_BETAS=1
+TOOL_SEARCH=false
+`;
+    t += `MAX_THINKING_TOKENS=${o.thinking !== "" ? o.thinking : "0"}
+`;
+    if (o.context !== "")
+      t += `CONTEXT_WINDOW=${o.context}
+MAX_CONTEXT_TOKENS=${o.context}
+AUTOCOMPACT_PCT=70
+`;
+    if (o.maxOut !== "")
+      t += `MAX_OUTPUT_TOKENS=${o.maxOut}
+`;
+    if (o.keyVar !== "")
+      t += `KEY_VAR=${o.keyVar}
+`;
+    else
+      t += `KEY_REQUIRED=0
+AUTH_TOKEN=local
+`;
+    let bak = "";
+    if (present2(f)) {
+      const b = this.backup(f);
+      if (b === null)
+        return 1;
+      this.out(b);
+      bak = b.slice(b.lastIndexOf("\t") + 1);
+    }
+    try {
+      writeFileSync3(f, t, { mode: 384 });
+    } catch {
+      rmSync3(f, { force: true });
+      if (bak !== "")
+        renameSync(bak, f);
+      this.err(`ack-wrappers: cannot write ${f}.`);
+      this.err(`ack-wrappers: check the permissions of ${dirname3(f)}.`);
+      return 1;
+    }
+    this.out(`conf	created	${name}	${f}`);
+    return 0;
+  }
+}
+var maskKey = Wrappers.maskKey;
+var modelIds = Wrappers.modelIds;
+
+// src/ack.ts
+var root = dirname4(import.meta.dir);
+async function main3(argv) {
+  const [command] = argv;
+  if (command === "doctor")
+    return runDoctor(root);
+  if (command === "survey")
+    return runSurvey(argv.slice(1), root);
+  const ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
+  if (command === "lib-check") {
+    const none = join6(mkdtempSync2(join6(tmpdir2(), "ack-lib-check-")), "none");
+    const lines = libCheck(join6(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
+    for (const l of lines)
+      console.log(`${l.name}	${l.status}	${l.detail}`);
+    return lines.some((l) => l.status !== "ok") ? 1 : 0;
+  }
+  if (command === "repo")
+    return repoMain(argv.slice(1));
+  if (command === "team")
+    return runTeam(argv.slice(1));
+  if (command === "proxy")
+    return runProxy(argv.slice(1), ctx);
+  if (command === "claude-with")
+    return runClaudeWith(argv.slice(1), ctx);
+  if (command === "wrappers")
+    return runWrappers(argv.slice(1), ctx);
+  console.error(`ack: unknown command '${command ?? ""}'.`);
+  console.error("ack: run one of: claude-with, doctor, lib-check, proxy, repo, survey, team, wrappers");
+  return 2;
+}
+process.exit(await main3(process.argv.slice(2)));
