@@ -6,6 +6,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { runTeam } from "./cmd/team.ts";
 import { libCheck } from "./lib-check.ts";
 import { runDoctor } from "./cmd/doctor.ts";
 import { runSurvey } from "./cmd/survey.ts";
@@ -24,8 +25,9 @@ async function main(argv: string[]): Promise<number> {
     return lines.some((l) => l.status !== "ok") ? 1 : 0;
   }
   if (command === "repo") return repoMain(argv.slice(1));
+  if (command === "team") return runTeam(argv.slice(1));
   console.error(`ack: unknown command '${command ?? ""}'.`);
-  console.error("ack: run one of: lib-check");
+  console.error("ack: run one of: doctor, lib-check, repo, survey, team");
   return 2;
 }
 
