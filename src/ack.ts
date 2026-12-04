@@ -6,6 +6,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { runTeam } from "./cmd/team.ts";
 import { libCheck } from "./lib-check.ts";
 
 const root = dirname(import.meta.dir);
@@ -18,6 +19,7 @@ function main(argv: string[]): number {
     for (const l of lines) console.log(`${l.name}\t${l.status}\t${l.detail}`);
     return lines.some((l) => l.status !== "ok") ? 1 : 0;
   }
+  if (command === "team") return runTeam(argv.slice(1));
   console.error(`ack: unknown command '${command ?? ""}'.`);
   console.error("ack: run one of: lib-check");
   return 2;
