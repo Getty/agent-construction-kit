@@ -7,12 +7,14 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { libCheck } from "./lib-check.ts";
+import { runDoctor } from "./cmd/doctor.ts";
 import { runSurvey } from "./cmd/survey.ts";
 
 const root = dirname(import.meta.dir);
 
 async function main(argv: string[]): Promise<number> {
   const [command] = argv;
+  if (command === "doctor") return runDoctor(root);
   if (command === "survey") return runSurvey(argv.slice(1), root);
   if (command === "lib-check") {
     const none = join(mkdtempSync(join(tmpdir(), "ack-lib-check-")), "none");

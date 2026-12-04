@@ -275,9 +275,9 @@ class DoctorTest(Sandbox):
         self.assertIn("repo\tinfo\tno remote\n", r.stdout)
 
     def plugin_copy(self):
-        """A copy of the plugin's bin/ and share/ whose files a test may change."""
+        """A copy of the plugin (bin/, share/, the starter and the bundle) whose files a test may change."""
         plugin = self.root / "plugin"
-        for d in ("bin", "share"):
+        for d in ("bin", "share", "bootstrap", "dist"):   # the shims run dist/ack.js through the starter
             shutil.copytree(str(ROOT / d), str(plugin / d))
         return plugin
 

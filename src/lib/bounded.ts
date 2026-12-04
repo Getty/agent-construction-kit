@@ -63,7 +63,9 @@ export async function runBounded(secs: number, cmd: string, args: string[], env:
   });
   // a signal stops the child and what it started, then ends the caller like the signal
   // would (the handlers are removed when the call is over)
+  let ending = false;
   const onSignal = (status: number) => async () => {
+    ending = true;
     if (child.pid !== undefined) await boundedStop(child.pid, () => done, group);
     process.exit(status);
   };
@@ -75,6 +77,8 @@ export async function runBounded(secs: number, cmd: string, args: string[], env:
   for (const [sig, h] of handlers) process.on(sig, h);
   const timer = sleep(secs * 1000).then(() => "timeout" as const);
   const winner = await Promise.race([closed.then(() => "closed" as const), timer]);
+  // the child went with the signal: the caller must not go on, the handler ends the process
+  if (ending) await new Promise<never>(() => {});
   for (const [sig, h] of handlers) process.off(sig, h);
   let code: number;
   if (winner === "timeout" && !done) {
