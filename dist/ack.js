@@ -6,7 +6,7 @@ import { dirname as dirname4, join as join6 } from "path";
 
 // src/cmd/team.ts
 import { accessSync as accessSync2, constants as constants2, existsSync as existsSync2, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, statSync as statSync6, writeSync } from "fs";
-import { spawnSync as spawnSync3 } from "child_process";
+import { spawnSync as spawnSync4 } from "child_process";
 
 // src/lib/errors.ts
 class AckError extends Error {
@@ -580,7 +580,7 @@ function isReachable(p) {
   }
 }
 // src/lib/bounded.ts
-import { spawn } from "child_process";
+import { spawn, spawnSync as spawnSync2 } from "child_process";
 
 // src/lib/winexec.ts
 import { closeSync, existsSync, openSync, readSync } from "fs";
@@ -607,6 +607,15 @@ function gitBash(env) {
   }
   return onPath("bash", env);
 }
+function logged(cmd, args, log, env = process.env) {
+  if (process.platform !== "win32")
+    return null;
+  const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
+  const bash = gitBash(env);
+  if (file === "" || bash === "")
+    return null;
+  return { cmd: bash, args: ["-c", 'l=$0; exec "$@" >>"$l" 2>&1', log, file, ...args] };
+}
 function launchable(cmd, args, env = process.env) {
   if (process.platform !== "win32")
     return { cmd, args };
@@ -622,6 +631,10 @@ var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function boundedStop(pid, exited, group) {
   const target = group ? -pid : pid;
   const send = (sig) => {
+    if (process.platform === "win32") {
+      spawnSync2("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+      return;
+    }
     try {
       process.kill(target, sig);
     } catch {
@@ -697,7 +710,7 @@ async function runBounded(secs, cmd, args, env = process.env) {
   return { code, out, err };
 }
 // src/lib/proxy.ts
-import { spawn as spawn2, spawnSync as spawnSync2 } from "child_process";
+import { spawn as spawn2, spawnSync as spawnSync3 } from "child_process";
 import { chmodSync, closeSync as closeSync2, mkdirSync, openSync as openSync2, statSync as statSync5, truncateSync } from "fs";
 import { request } from "http";
 var ACK_PROXY_UNIT = "claude-code-proxy.service";
@@ -764,7 +777,10 @@ async function proxyEnsure(port, io, env = process.env, provider = "openai") {
     return taken();
   const { stateDir } = ackPaths(env);
   if (hasUserService(env) && exists2(proxyUnitFile(env))) {
-    const r = spawnSync2("systemctl", ["--user", "start", ACK_PROXY_UNIT], { stdio: "ignore", env });
+    const r = (() => {
+      const sc = launchable("systemctl", ["--user", "start", ACK_PROXY_UNIT], env);
+      return spawnSync3(sc.cmd, sc.args, { stdio: "ignore", env });
+    })();
     if (r.status === 0) {
       if (await proxyWait(port) === "up")
         return 0;
@@ -796,10 +812,12 @@ async function proxyEnsure(port, io, env = process.env, provider = "openai") {
   delete childEnv["ANTHROPIC_AUTH_TOKEN"];
   const fd = openSync2(log, "a", 384);
   let gone = false;
-  const l = launchable(found.path, ["serve", "--no-monitor", "--port", port], env);
+  const serve = ["serve", "--no-monitor", "--port", port];
+  const viaBash = logged(found.path, serve, log, env);
+  const l = viaBash ?? launchable(found.path, serve, env);
   const child = spawn2(l.cmd, l.args, {
     detached: true,
-    stdio: ["ignore", fd, fd],
+    stdio: viaBash === null ? ["ignore", fd, fd] : "ignore",
     env: childEnv
   });
   closeSync2(fd);
@@ -1104,7 +1122,7 @@ ack-team: ${todo}
 `).join(""));
   }
   git(cwd, ...args) {
-    const r = spawnSync3("git", ["-C", cwd, ...args], { encoding: "utf8", env: this.env });
+    const r = spawnSync4("git", ["-C", cwd, ...args], { encoding: "utf8", env: this.env });
     if (r.error || r.status !== 0)
       return { ok: false, out: "" };
     return { ok: true, out: (r.stdout ?? "").replace(/\n+$/, "") };
@@ -1780,7 +1798,7 @@ function libCheck(share, env) {
 }
 
 // src/cmd/doctor.ts
-import { spawnSync as spawnSync4 } from "child_process";
+import { spawnSync as spawnSync5 } from "child_process";
 import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync7 } from "fs";
 import { join as join2 } from "path";
 
@@ -1922,7 +1940,7 @@ function isReadable(p) {
 }
 function runText(cmd, args, env) {
   const l = launchable(cmd, args, env);
-  const r = spawnSync4(l.cmd, l.args, { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  const r = spawnSync5(l.cmd, l.args, { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
   return { ok: r.status === 0 && !r.error, out: (r.stdout ?? "").replace(/\n+$/, "") };
 }
 async function doctor(env, io, opts) {
@@ -1960,7 +1978,7 @@ ack-doctor: reinstall agent-construction-kit.
     emit("platform", "ok", `windows ${w.ok && w.out !== "" ? w.out : bash}`);
   } else
     emit("platform", "warn", `unknown system ${os}; the kit supports linux, macos and windows`);
-  const wd = spawnSync4("bash", [wrappers, "dir"], { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  const wd = spawnSync5("bash", [wrappers, "dir"], { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
   const wdOut = (wd.stdout ?? "").replace(/\n+$/, "");
   if (wd.status === 0 && !wd.error && wdOut !== "") {
     const [, st, dd] = readTabs(firstLine(wdOut), 3);
@@ -2136,7 +2154,7 @@ ack-doctor: reinstall agent-construction-kit.
   toolLine("karr", "not installed (optional)", "info");
   const proxy = findProxy(env);
   if (proxy !== null)
-    emit("tool:claude-code-proxy", "ok", proxy.onPath ? proxy.path : `${proxy.path} (not on PATH)`);
+    emit("tool:claude-code-proxy", "ok", proxy.onPath ? shown(proxy.path) : `${shown(proxy.path)} (not on PATH)`);
   else
     emit("tool:claude-code-proxy", "info", "not installed (optional)");
   toolLine("uvx", "needed only for the MiniMax MCP server", "info");
@@ -2162,7 +2180,7 @@ ack-doctor: reinstall agent-construction-kit.
   } else {
     emit("kit-data", "info", `not installed in ${data}; ack-wrappers install creates it`);
   }
-  const wl = spawnSync4("bash", [wrappers, "list"], { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  const wl = spawnSync5("bash", [wrappers, "list"], { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
   if (wl.status === 0 && !wl.error) {
     for (const line of (wl.stdout ?? "").replace(/\n+$/, "").split(`
 `)) {
@@ -2183,7 +2201,7 @@ function runDoctor(root) {
 }
 
 // src/cmd/survey.ts
-import { spawnSync as spawnSync5 } from "child_process";
+import { spawnSync as spawnSync6 } from "child_process";
 import { existsSync as existsSync3, lstatSync as lstatSync3, readdirSync as readdirSync4, readFileSync as readFileSync7, statSync as statSync8 } from "fs";
 import { join as join3 } from "path";
 var TAB2 = "\t";
@@ -2243,7 +2261,7 @@ function help(file) {
 `).join("");
 }
 function lastCommit(project, ceiling, env) {
-  const r = spawnSync5("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
+  const r = spawnSync6("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
     env: { ...env, GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"]
@@ -2307,7 +2325,7 @@ function run(argv, env, io, opts, now, started) {
   const platform = /^(msys|cygwin)/.test(ostype) ? "windows" : ostype.startsWith("darwin") ? "macos" : process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
   let shownDir = shown(abs);
   if (/^(msys|cygwin)/.test(ostype) && process.platform !== "win32") {
-    const c = spawnSync5("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const c = spawnSync6("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const w = c.status === 0 ? c.stdout.replace(/\n+$/, "") : "";
     if (w !== "")
       shownDir = w;
@@ -2449,7 +2467,7 @@ function runSurvey(args, root) {
 }
 
 // src/cmd/repo.ts
-import { spawnSync as spawnSync6 } from "child_process";
+import { spawnSync as spawnSync7 } from "child_process";
 import { accessSync as accessSync4, constants as constants4, existsSync as existsSync4, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
 
 // src/cmd/repo-help.ts
@@ -2592,7 +2610,7 @@ class Run {
   }
   git(args, cd) {
     const env = cd === undefined ? this.env : { ...this.env, PWD: cd };
-    const r = spawnSync6("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const r = spawnSync7("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: r.status === 0, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
   toplevel(dir) {
@@ -2725,7 +2743,7 @@ function cmdInspect(r, args) {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    const st = spawnSync6("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const st = spawnSync7("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split(`
 `).length - 1));
     for (const name of r.git(["-C", top, "remote"]).out.split(`
@@ -3084,7 +3102,7 @@ function cmdDiskRemote(r, args) {
         name = "origin";
     }
   }
-  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync6("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
+  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync7("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
   if (!nameOk)
     r.fail(2, `'${name}' cannot be the name of a remote.`, "pass a name of letters, digits and dashes with --name, such as --name usb.");
   let state;
@@ -3581,7 +3599,7 @@ function warnReadable(ctx, keyfile) {
 }
 
 // src/cmd/proxy.ts
-import { spawnSync as spawnSync7 } from "child_process";
+import { spawnSync as spawnSync8 } from "child_process";
 import { lstatSync as lstatSync5, mkdirSync as mkdirSync2, readFileSync as readFileSync9, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
 import { dirname as dirname2 } from "path";
 var MARK = "# agent-construction-kit unit v1";
@@ -3806,7 +3824,8 @@ async function cmdCheckSlots(ctx) {
   return bad;
 }
 function systemctl(ctx, args) {
-  const r = spawnSync7("systemctl", ["--user", ...args], { stdio: "ignore", env: ctx.env });
+  const l = launchable("systemctl", ["--user", ...args], ctx.env);
+  const r = spawnSync8(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
   return r.status === 0;
 }
 function cmdService(ctx, action) {
@@ -3924,7 +3943,7 @@ async function main2(argv, ctx) {
 }
 
 // src/cmd/wrappers.ts
-import { spawn as spawn3, spawnSync as spawnSync8 } from "child_process";
+import { spawn as spawn3, spawnSync as spawnSync9 } from "child_process";
 import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
@@ -5023,7 +5042,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     const editor = this.env["EDITOR"] ?? "";
     const run = (cmd, args, inherit) => {
       const l = launchable(cmd, args, this.env);
-      const r = spawnSync8(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
+      const r = spawnSync9(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
       return r.status === 0;
     };
     if (editor !== "" && isatty2(0)) {
@@ -5375,7 +5394,8 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     }
     for (const port of [11434, 1234, 8000, 8080]) {
       const url = `http://127.0.0.1:${port}`;
-      const r = spawnSync8("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], { env: this.env, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+      const cl = launchable("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], this.env);
+      const r = spawnSync9(cl.cmd, cl.args, { env: this.env, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
       if (r.status !== 0)
         continue;
       const ids = Wrappers.modelIds(r.stdout.replace(/\n+$/, ""));

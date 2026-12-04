@@ -219,7 +219,10 @@ class RepoTest(Sandbox):
         d.mkdir(exist_ok=True)
         gitexe = shutil.which("git") or "git"
         gitroot = os.path.dirname(os.path.dirname(gitexe))
-        for tool in ("git", "bash", "sh", "uname", "awk", "grep", "tr", "find", "wc", "head", "sed", "cat"):
+        tools = ["git", "bash", "sh", "uname", "awk", "grep", "tr", "find", "wc", "head", "sed", "cat"]
+        if NT:
+            tools.append("cygpath")  # the getty-bun starter forwards to PowerShell through it
+        for tool in tools:
             real = shutil.which(tool)
             if not real and NT:
                 for sub in ("usr/bin", "bin"):

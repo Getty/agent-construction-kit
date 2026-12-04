@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ackPaths, findClaude, findProxy, onPath, runBounded, shareSum, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
+import { ackPaths, findClaude, findProxy, onPath, runBounded, shareSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
 import { launchable } from "../lib/winexec.ts";
 import { stdio } from "./sysio.ts";
 
@@ -361,7 +361,7 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
   };
   toolLine("karr", "not installed (optional)", "info");
   const proxy = findProxy(env);
-  if (proxy !== null) emit("tool:claude-code-proxy", "ok", proxy.onPath ? proxy.path : `${proxy.path} (not on PATH)`);
+  if (proxy !== null) emit("tool:claude-code-proxy", "ok", proxy.onPath ? shown(proxy.path) : `${shown(proxy.path)} (not on PATH)`);
   else emit("tool:claude-code-proxy", "info", "not installed (optional)");
   toolLine("uvx", "needed only for the MiniMax MCP server", "info");
   toolLine("curl", "not installed; the proxy check and the local-model probe need it", "warn");

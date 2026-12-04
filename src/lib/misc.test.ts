@@ -10,7 +10,7 @@ afterAll(() => sb.cleanup());
 
 describe("paths", () => {
   test("defaults below HOME, XDG and the ACK_ overrides", () => {
-    const home = sb.home;
+    const home = shown(sb.home);
     expect(ackPaths({ HOME: home })).toEqual({
       dataDir: `${home}/.local/share/agent-construction-kit`,
       configDir: `${home}/.config/agent-construction-kit`,
@@ -34,10 +34,10 @@ describe("folders", () => {
     mkdirSync(real);
     writeFileSync(join(real, "f"), "x");
     if (posix) symlinkSync(real, join(sb.root, "link"));
-    expect(absDir(real)).toBe(real);
+    expect(absDir(real)).toBe(shown(real));
     expect(absDir(join(real, "f"))).toBeNull();
     expect(absDir(join(sb.root, "nope"))).toBeNull();
-    expect(absDir("sub/..", { PWD: real })).toBe(real);
+    expect(absDir("sub/..", { PWD: real })).toBe(shown(real));
     if (posix) {
       expect(absDir(join(sb.root, "link"))).toBe(join(sb.root, "link"));
       expect(physDir(join(sb.root, "link"))).toBe(real);

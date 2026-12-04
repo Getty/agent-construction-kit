@@ -1439,7 +1439,8 @@ class Wrappers {
     }
     for (const port of [11434, 1234, 8000, 8080]) {
       const url = `http://127.0.0.1:${port}`;
-      const r = spawnSync("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], { env: this.env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+      const cl = launchable("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], this.env);
+      const r = spawnSync(cl.cmd, cl.args, { env: this.env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
       if (r.status !== 0) continue;
       const ids = Wrappers.modelIds(r.stdout.replace(/\n+$/, ""));
       if (ids === null) continue;

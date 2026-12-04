@@ -8,6 +8,7 @@
 // `check-slots` also exit 5 when `claude-code-proxy models` fails or times out;
 // `check-slots` exits 1 only for an unknown slot model.
 import { spawnSync } from "node:child_process";
+import { launchable } from "../lib/winexec.ts";
 import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
@@ -219,7 +220,8 @@ async function cmdCheckSlots(ctx: Ctx): Promise<number> {
 }
 
 function systemctl(ctx: Ctx, args: string[]): boolean {
-  const r = spawnSync("systemctl", ["--user", ...args], { stdio: "ignore", env: ctx.env as NodeJS.ProcessEnv });
+  const l = launchable("systemctl", ["--user", ...args], ctx.env);
+  const r = spawnSync(l.cmd, l.args, { stdio: "ignore", env: ctx.env as NodeJS.ProcessEnv });
   return r.status === 0;
 }
 

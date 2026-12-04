@@ -7,7 +7,7 @@ import { runBounded } from "./bounded.ts";
 import { ackPaths, homeOf, type Env } from "./env.ts";
 import { findProxy, onPath, proxyName } from "./find.ts";
 import { validPort } from "./text.ts";
-import { launchable } from "./winexec.ts";
+import { launchable, logged } from "./winexec.ts";
 
 export const ACK_PROXY_UNIT = "claude-code-proxy.service";
 
@@ -97,7 +97,10 @@ export async function proxyEnsure(port: string, io: EnsureIo, env: Env = process
   if (first === "taken") return taken();
   const { stateDir } = ackPaths(env);
   if (hasUserService(env) && exists(proxyUnitFile(env))) {
-    const r = spawnSync("systemctl", ["--user", "start", ACK_PROXY_UNIT], { stdio: "ignore", env: env as NodeJS.ProcessEnv });
+    const r = (() => {
+      const sc = launchable("systemctl", ["--user", "start", ACK_PROXY_UNIT], env);
+      return spawnSync(sc.cmd, sc.args, { stdio: "ignore", env: env as NodeJS.ProcessEnv });
+    })();
     if (r.status === 0) {
       if ((await proxyWait(port)) === "up") return 0;
       io.err(`ack: the proxy service was started but nothing answers on port ${port}.`);
@@ -129,10 +132,12 @@ export async function proxyEnsure(port: string, io: EnsureIo, env: Env = process
   delete childEnv["ANTHROPIC_AUTH_TOKEN"];
   const fd = openSync(log, "a", 0o600);
   let gone = false;
-  const l = launchable(found.path, ["serve", "--no-monitor", "--port", port], env);
+  const serve = ["serve", "--no-monitor", "--port", port];
+  const viaBash = logged(found.path, serve, log, env);
+  const l = viaBash ?? launchable(found.path, serve, env);
   const child = spawn(l.cmd, l.args, {
     detached: true,
-    stdio: ["ignore", fd, fd],
+    stdio: viaBash === null ? ["ignore", fd, fd] : "ignore",
     env: childEnv as NodeJS.ProcessEnv,
   });
   closeSync(fd);

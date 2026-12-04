@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, symlinkSync, writeFileSync, chmodSync } from "
 import { spawnSync } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { runTeam } from "./team.ts";
+import { shown } from "../lib/index.ts";
 import { Sandbox } from "../lib/testlib.ts";
 
 setDefaultTimeout(120_000);
@@ -431,7 +432,7 @@ describe("pinned answers", () => {
     const a = port(["build"], sb.root, env());
     expect(a.code).toBe(2);
     expect(a.out).toBe("");
-    expect(a.err).toBe(`ack-team: unknown subcommand 'build'.\nack-team: usage: ack-team check [DIR] | owner [--dir DIR] [--] FILE... (see the header of ${orig}).\n`);
+    expect(a.err).toBe(`ack-team: unknown subcommand 'build'.\nack-team: usage: ack-team check [DIR] | owner [--dir DIR] [--] FILE... (see the header of ${shown(orig)}).\n`);
   });
   test("a missing skill and a dangling link are named", () => {
     const d = team();

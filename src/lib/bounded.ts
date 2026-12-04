@@ -1,5 +1,5 @@
 // ack_run_bounded: run a command for at most SECS seconds, with no timeout binary needed.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { Env } from "./env.ts";
 import { launchable } from "./winexec.ts";
 
@@ -22,6 +22,12 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function boundedStop(pid: number, exited: () => boolean, group: boolean): Promise<void> {
   const target = group ? -pid : pid;
   const send = (sig: NodeJS.Signals): void => {
+    if (process.platform === "win32") {
+      // no groups: taskkill /T takes the child and what it started (a bash that ran `exec sleep`
+      // leaves the sleep holding the pipes otherwise)
+      spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+      return;
+    }
     try {
       process.kill(target, sig);
     } catch {

@@ -36,6 +36,20 @@ function gitBash(env: Env): string {
   return onPath("bash", env);
 }
 
+/**
+ * A detached start whose output goes to LOG. Bun on Windows does not hand a file descriptor to
+ * a detached child (the log stays empty), so there Git bash opens the log itself:
+ * `bash -c 'l=$0; exec "$@" >>"$l" 2>&1' LOG PROGRAM ARGS` (bash runs a #! script by itself).
+ * Elsewhere, or without a bash, the caller's descriptor way stays.
+ */
+export function logged(cmd: string, args: string[], log: string, env: Env = process.env): Launch | null {
+  if (process.platform !== "win32") return null;
+  const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
+  const bash = gitBash(env);
+  if (file === "" || bash === "") return null;
+  return { cmd: bash, args: ["-c", 'l=$0; exec "$@" >>"$l" 2>&1', log, file, ...args] };
+}
+
 export function launchable(cmd: string, args: string[], env: Env = process.env): Launch {
   if (process.platform !== "win32") return { cmd, args };
   const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
