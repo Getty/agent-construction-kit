@@ -26,6 +26,16 @@ function startsWithShebang(file: string): boolean {
   }
 }
 
+/** A word for bash -c: single-quoted, so neither bash nor the MSYS start-up globbing sees a `*` or a space. */
+function q(w: string): string {
+  return `'${w.replaceAll("'", `'\\''`)}'`;
+}
+
+/** The Windows spelling of a path, in the forward-slash form bash takes. */
+function fwd(p: string): string {
+  return p.replaceAll("\\", "/");
+}
+
 /** Git for Windows' bash (next to the git on PATH; System32's bash.exe is WSL), else bash on PATH. */
 function gitBash(env: Env): string {
   const git = onPath("git", env);
@@ -47,7 +57,8 @@ export function logged(cmd: string, args: string[], log: string, env: Env = proc
   const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
   const bash = gitBash(env);
   if (file === "" || bash === "") return null;
-  return { cmd: bash, args: ["-c", 'l=$0; exec "$@" >>"$l" 2>&1', log, file, ...args] };
+  // one -c word: the MSYS runtime globs bare arguments of bash.exe (`*` would become a file list)
+  return { cmd: bash, args: ["-c", `exec ${[fwd(file), ...args].map(q).join(" ")} >>${q(fwd(log))} 2>&1`] };
 }
 
 export function launchable(cmd: string, args: string[], env: Env = process.env): Launch {
@@ -55,5 +66,5 @@ export function launchable(cmd: string, args: string[], env: Env = process.env):
   const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
   if (file === "" || /\.(exe|com)$/i.test(file) || !startsWithShebang(file)) return { cmd, args };
   const bash = gitBash(env);
-  return bash === "" ? { cmd: file, args } : { cmd: bash, args: [file, ...args] };
+  return bash === "" ? { cmd: file, args } : { cmd: bash, args: ["-c", `exec ${[fwd(file), ...args].map(q).join(" ")}`] };
 }

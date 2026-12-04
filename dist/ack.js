@@ -598,6 +598,12 @@ function startsWithShebang(file) {
     return false;
   }
 }
+function q(w) {
+  return `'${w.replaceAll("'", `'\\''`)}'`;
+}
+function fwd2(p) {
+  return p.replaceAll("\\", "/");
+}
 function gitBash(env) {
   const git = onPath("git", env);
   if (git !== "") {
@@ -614,7 +620,7 @@ function logged(cmd, args, log, env = process.env) {
   const bash = gitBash(env);
   if (file === "" || bash === "")
     return null;
-  return { cmd: bash, args: ["-c", 'l=$0; exec "$@" >>"$l" 2>&1', log, file, ...args] };
+  return { cmd: bash, args: ["-c", `exec ${[fwd2(file), ...args].map(q).join(" ")} >>${q(fwd2(log))} 2>&1`] };
 }
 function launchable(cmd, args, env = process.env) {
   if (process.platform !== "win32")
@@ -623,7 +629,7 @@ function launchable(cmd, args, env = process.env) {
   if (file === "" || /\.(exe|com)$/i.test(file) || !startsWithShebang(file))
     return { cmd, args };
   const bash = gitBash(env);
-  return bash === "" ? { cmd: file, args } : { cmd: bash, args: [file, ...args] };
+  return bash === "" ? { cmd: file, args } : { cmd: bash, args: ["-c", `exec ${[fwd2(file), ...args].map(q).join(" ")}`] };
 }
 
 // src/lib/bounded.ts
