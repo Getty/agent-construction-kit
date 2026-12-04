@@ -1,6 +1,7 @@
 // ack_run_bounded: run a command for at most SECS seconds, with no timeout binary needed.
 import { spawn } from "node:child_process";
 import type { Env } from "./env.ts";
+import { launchable } from "./winexec.ts";
 
 export interface Bounded {
   /** Exit status; 124 on timeout (as the shell function), 128+N for a signal. */
@@ -40,7 +41,8 @@ export async function boundedStop(pid: number, exited: () => boolean, group: boo
 
 export async function runBounded(secs: number, cmd: string, args: string[], env: Env = process.env): Promise<Bounded> {
   const group = process.platform !== "win32";
-  const child = spawn(cmd, args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env: env as NodeJS.ProcessEnv });
+  const l = launchable(cmd, args, env);
+  const child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env: env as NodeJS.ProcessEnv });
   const chunks: Buffer[] = [];
   const errChunks: Buffer[] = [];
   child.stdout.on("data", (c: Buffer) => chunks.push(c));

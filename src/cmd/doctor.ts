@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ackPaths, findClaude, findProxy, onPath, runBounded, shareSum, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
+import { launchable } from "../lib/winexec.ts";
 import { stdio } from "./sysio.ts";
 
 const NOASK = "could not ask claude";
@@ -148,7 +149,8 @@ function isReadable(p: string): boolean {
 }
 
 function runText(cmd: string, args: string[], env: Env): { ok: boolean; out: string } {
-  const r = spawnSync(cmd, args, { env: env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  const l = launchable(cmd, args, env);
+  const r = spawnSync(l.cmd, l.args, { env: env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
   return { ok: r.status === 0 && !r.error, out: (r.stdout ?? "").replace(/\n+$/, "") };
 }
 

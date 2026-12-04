@@ -9,6 +9,7 @@
 import { dlopen, FFIType } from "bun:ffi";
 import { isatty } from "node:tty";
 import type { Env } from "./env.ts";
+import { launchable } from "./winexec.ts";
 
 /** What the caller does with a failure to start the program (execve itself throws). */
 export interface ExecFailure {
@@ -56,7 +57,8 @@ export async function replaceProcess(cmd: string, args: string[], env: Env = pro
 async function spawnAndMirror(bin: string, args: string[], env: Record<string, string>): Promise<ExecFailure> {
   let child: ReturnType<typeof Bun.spawn>;
   try {
-    child = Bun.spawn([bin, ...args], { stdio: ["inherit", "inherit", "inherit"], env });
+    const l = launchable(bin, args, env);
+    child = Bun.spawn([l.cmd, ...l.args], { stdio: ["inherit", "inherit", "inherit"], env });
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
     return { code: err.code, message: err.message };

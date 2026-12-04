@@ -48,7 +48,7 @@ describe("claude-with", () => {
     expect(exports).toContain("export ANTHROPIC_MODEL=demo-1[1m]");
     expect(r.out).not.toContain("secret");
     expect(r.out).not.toContain("k-secret");
-    expect(lines.at(-1)).toBe(`exec ${bashQuote(join(sb.bin, "claude"))} --dangerously-skip-permissions -p two\\ words`);
+    expect(lines.at(-1)).toBe(`exec ${bashQuote(`${sb.bin}/claude`)} --dangerously-skip-permissions -p two\\ words`);
   });
 
   test("a missing key is exit 3 (a dry run goes on), a missing claude is exit 4", async () => {
@@ -89,7 +89,14 @@ describe("bashQuote is printf %q of bash", () => {
     test.skipIf(!bash || !posix)(`${locale}`, () => {
       for (const s of samples) {
         const r = Bun.spawnSync([bash!, "-c", 'printf "%q" "$1"', "x", s], { env: { LC_ALL: locale } });
-        expect(bashQuote(s, { LC_ALL: locale })).toBe(r.stdout.toString());
+        const got = r.stdout.toString();
+        // bash 3.2 (macOS /bin/bash) leaves a leading ~ bare, so the shell would expand it;
+        // the port always escapes it, which every bash reads back as the same string.
+        if (s.startsWith("~") && got === s) {
+          expect(bashQuote(s, { LC_ALL: locale })).toBe(`\\${s}`);
+          continue;
+        }
+        expect(bashQuote(s, { LC_ALL: locale })).toBe(got);
       }
     });
   }

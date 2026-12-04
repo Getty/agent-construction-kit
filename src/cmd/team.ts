@@ -528,7 +528,7 @@ class Team {
 
   checkGit(): void {
     if (this.gitTop === "") {
-      const refused = this.hasGit() ? gitRefused(this.dir) : null;
+      const refused = this.hasGit() ? gitRefused(this.dir, this.env) : null;
       if (refused) this.emit("git", "missing", ".", `git cannot read the repository: ${refused.reason}`);
       else this.emit("git", "missing", ".", "not a git repository");
     } else if (this.git(this.dir, "remote").out === "") {

@@ -245,7 +245,7 @@ function cmdInspect(r: Run, args: string[]): void {
       r.line("remote", name, kindOf(url), url);
     }
   } else {
-    const refused = gitRefused(base);
+    const refused = gitRefused(base, r.env);
     if (refused !== null) r.line("git", "refused", shown(refused.at), refused.reason);
     else r.line("git", "missing", shown(base));
   }
@@ -455,7 +455,7 @@ function cmdInit(r: Run, args: string[]): void {
   if (abs === null) r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
   dir = abs;
   const sh = shown(dir);
-  const refused = gitRefused(dir);
+  const refused = gitRefused(dir, r.env);
   if (refused !== null) {
     r.fail(3, `git refuses to read the repository at '${shown(refused.at)}': ${refused.reason}.`, "tell the user; the fix is theirs. Nothing was changed.");
   }

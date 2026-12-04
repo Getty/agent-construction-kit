@@ -2,10 +2,10 @@
 // src/ack.ts
 import { mkdtempSync as mkdtempSync2 } from "fs";
 import { tmpdir as tmpdir2 } from "os";
-import { dirname as dirname3, join as join5 } from "path";
+import { dirname as dirname4, join as join6 } from "path";
 
 // src/cmd/team.ts
-import { accessSync as accessSync2, constants as constants2, existsSync, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, statSync as statSync6, writeSync } from "fs";
+import { accessSync as accessSync2, constants as constants2, existsSync as existsSync2, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, statSync as statSync6, writeSync } from "fs";
 import { spawnSync as spawnSync3 } from "child_process";
 
 // src/lib/errors.ts
@@ -23,7 +23,8 @@ class AckError extends Error {
 // src/lib/env.ts
 import { homedir } from "os";
 function homeOf(env) {
-  return env["HOME"] || env["USERPROFILE"] || homedir();
+  const h = env["HOME"] || env["USERPROFILE"] || homedir();
+  return process.platform === "win32" ? h.replaceAll("\\", "/") : h;
 }
 function ackPaths(env = process.env) {
   const home = homeOf(env);
@@ -466,10 +467,13 @@ function isDir(p) {
     return false;
   }
 }
+function fwd(p) {
+  return process.platform === "win32" ? p.replaceAll("\\", "/") : p;
+}
 function absDir(dir, env = process.env) {
   const pwd = env["PWD"];
   const cwd = pwd && isDir(pwd) ? pwd : process.cwd();
-  const abs = resolve(cwd, dir);
+  const abs = fwd(resolve(cwd, dir));
   return isDir(abs) ? abs : null;
 }
 function physDir(dir, env = process.env) {
@@ -477,7 +481,7 @@ function physDir(dir, env = process.env) {
   if (abs === null)
     return null;
   try {
-    return realpathSync(abs);
+    return fwd(realpathSync.native(abs).replace(/^\\\\\?\\/, ""));
   } catch {
     return null;
   }
@@ -533,10 +537,10 @@ function exists(p) {
     return false;
   }
 }
-function gitRefused(dir) {
+function gitRefused(dir, env) {
   let err = "";
   if (isDir(dir)) {
-    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8" });
+    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8", ...env === undefined ? {} : { env } });
     if (r.status === 0)
       return null;
     err = r.stderr ?? "";
@@ -577,6 +581,43 @@ function isReachable(p) {
 }
 // src/lib/bounded.ts
 import { spawn } from "child_process";
+
+// src/lib/winexec.ts
+import { closeSync, existsSync, openSync, readSync } from "fs";
+import { dirname, join } from "path";
+function startsWithShebang(file) {
+  try {
+    const fd = openSync(file, "r");
+    try {
+      const b = Buffer.alloc(2);
+      return readSync(fd, b, 0, 2, 0) === 2 && b[0] === 35 && b[1] === 33;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+function gitBash(env) {
+  const git = onPath("git", env);
+  if (git !== "") {
+    const b = join(dirname(git), "..", "bin", "bash.exe");
+    if (existsSync(b))
+      return b;
+  }
+  return onPath("bash", env);
+}
+function launchable(cmd, args, env = process.env) {
+  if (process.platform !== "win32")
+    return { cmd, args };
+  const file = /[\\/]/.test(cmd) ? cmd : onPath(cmd, env);
+  if (file === "" || /\.(exe|com)$/i.test(file) || !startsWithShebang(file))
+    return { cmd, args };
+  const bash = gitBash(env);
+  return bash === "" ? { cmd: file, args } : { cmd: bash, args: [file, ...args] };
+}
+
+// src/lib/bounded.ts
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function boundedStop(pid, exited, group) {
   const target = group ? -pid : pid;
@@ -599,7 +640,8 @@ async function boundedStop(pid, exited, group) {
 }
 async function runBounded(secs, cmd, args, env = process.env) {
   const group = process.platform !== "win32";
-  const child = spawn(cmd, args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env });
+  const l = launchable(cmd, args, env);
+  const child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env });
   const chunks = [];
   const errChunks = [];
   child.stdout.on("data", (c) => chunks.push(c));
@@ -656,7 +698,7 @@ async function runBounded(secs, cmd, args, env = process.env) {
 }
 // src/lib/proxy.ts
 import { spawn as spawn2, spawnSync as spawnSync2 } from "child_process";
-import { chmodSync, closeSync, mkdirSync, openSync, statSync as statSync5, truncateSync } from "fs";
+import { chmodSync, closeSync as closeSync2, mkdirSync, openSync as openSync2, statSync as statSync5, truncateSync } from "fs";
 import { request } from "http";
 var ACK_PROXY_UNIT = "claude-code-proxy.service";
 var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -752,14 +794,15 @@ async function proxyEnsure(port, io, env = process.env, provider = "openai") {
   const childEnv = { ...env };
   delete childEnv["ANTHROPIC_API_KEY"];
   delete childEnv["ANTHROPIC_AUTH_TOKEN"];
-  const fd = openSync(log, "a", 384);
+  const fd = openSync2(log, "a", 384);
   let gone = false;
-  const child = spawn2(found.path, ["serve", "--no-monitor", "--port", port], {
+  const l = launchable(found.path, ["serve", "--no-monitor", "--port", port], env);
+  const child = spawn2(l.cmd, l.args, {
     detached: true,
     stdio: ["ignore", fd, fd],
     env: childEnv
   });
-  closeSync(fd);
+  closeSync2(fd);
   child.on("exit", () => gone = true);
   child.on("error", () => gone = true);
   child.unref();
@@ -1298,7 +1341,7 @@ ack-team: ${todo}
   }
   checkGit() {
     if (this.gitTop === "") {
-      const refused = this.hasGit() ? gitRefused(this.dir) : null;
+      const refused = this.hasGit() ? gitRefused(this.dir, this.env) : null;
       if (refused)
         this.emit("git", "missing", ".", `git cannot read the repository: ${refused.reason}`);
       else
@@ -1425,7 +1468,7 @@ ack-team: ${todo}
   }
   checkOwners() {
     const p = `${this.dir}/OWNERS`;
-    if (!existsSync(p) && !isLink(p)) {
+    if (!existsSync2(p) && !isLink(p)) {
       this.emit("owners", "warn", "OWNERS", "no OWNERS map: no path has a recorded write owner");
     } else if (this.readMap()) {
       this.emit("owners", "ok", "OWNERS", "");
@@ -1532,7 +1575,7 @@ ack-team: ${todo}
     }
     let hit = false;
     try {
-      hit = readdirSync3(`${p}/.claude/agents`).some((n) => n.endsWith(".md") && n !== ".md" && !n.startsWith(".") && existsSync(`${p}/.claude/agents/${n}`));
+      hit = readdirSync3(`${p}/.claude/agents`).some((n) => n.endsWith(".md") && n !== ".md" && !n.startsWith(".") && existsSync2(`${p}/.claude/agents/${n}`));
     } catch {
       hit = false;
     }
@@ -1553,7 +1596,7 @@ ack-team: ${todo}
   }
   checkAreas() {
     const table = `${this.gitTop || this.dir}/AREAS`;
-    if (!existsSync(table) && !isLink(table)) {
+    if (!existsSync2(table) && !isLink(table)) {
       if (!this.areasHub())
         return;
       this.emit("areas", "missing", "AREAS", "The rules say shape=hub, but there is no AREAS file at the top of this folder. Write AREAS with one row per area (folder, kind and board, separated by tabs), or correct the shape in the rules.");
@@ -1739,7 +1782,7 @@ function libCheck(share, env) {
 // src/cmd/doctor.ts
 import { spawnSync as spawnSync4 } from "child_process";
 import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync7 } from "fs";
-import { join } from "path";
+import { join as join2 } from "path";
 
 // src/cmd/sysio.ts
 import { writeSync as writeSync2 } from "fs";
@@ -1878,11 +1921,12 @@ function isReadable(p) {
   }
 }
 function runText(cmd, args, env) {
-  const r = spawnSync4(cmd, args, { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
+  const l = launchable(cmd, args, env);
+  const r = spawnSync4(l.cmd, l.args, { env, encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
   return { ok: r.status === 0 && !r.error, out: (r.stdout ?? "").replace(/\n+$/, "") };
 }
 async function doctor(env, io, opts) {
-  const share = join(opts.root, "share");
+  const share = join2(opts.root, "share");
   const bounded = opts.bounded ?? runBounded;
   try {
     if (!statSync7(share).isDirectory())
@@ -1893,7 +1937,7 @@ ack-doctor: reinstall agent-construction-kit.
 `);
     return 2;
   }
-  const wrappers = join(opts.root, "bin", "ack-wrappers");
+  const wrappers = join2(opts.root, "bin", "ack-wrappers");
   const paths = ackPaths(env);
   let rc = 0;
   const emit = (name, status, detail, required = false) => {
@@ -2140,8 +2184,8 @@ function runDoctor(root) {
 
 // src/cmd/survey.ts
 import { spawnSync as spawnSync5 } from "child_process";
-import { existsSync as existsSync2, lstatSync as lstatSync3, readdirSync as readdirSync4, readFileSync as readFileSync7, statSync as statSync8 } from "fs";
-import { join as join2 } from "path";
+import { existsSync as existsSync3, lstatSync as lstatSync3, readdirSync as readdirSync4, readFileSync as readFileSync7, statSync as statSync8 } from "fs";
+import { join as join3 } from "path";
 var TAB2 = "\t";
 
 class Fail extends Error {
@@ -2305,16 +2349,16 @@ function run(argv, env, io, opts, now, started) {
   const tree = (rel, name, path) => {
     if (!existsOrLink(`${path}/.git`))
       return false;
-    if (existsSync2(`${path}/AREAS`) && !isDir3(`${path}/AREAS`)) {
+    if (existsSync3(`${path}/AREAS`) && !isDir3(`${path}/AREAS`)) {
       hubs.push(rel);
       return true;
     }
     proj.push(rel);
     if (/^[Pp]5-/.test(name))
       p5.push(rel);
-    if (existsSync2(`${path}/pyproject.toml`))
+    if (existsSync3(`${path}/pyproject.toml`))
       py.push(`${rel}/pyproject.toml`);
-    if (existsSync2(`${path}/package.json`))
+    if (existsSync3(`${path}/package.json`))
       js.push(`${rel}/package.json`);
     return true;
   };
@@ -2348,7 +2392,7 @@ function run(argv, env, io, opts, now, started) {
     }
     let team = "none";
     for (const f of entries(`${B}/${r}/.claude/agents`)) {
-      if (f.endsWith(".md") && existsSync2(`${B}/${r}/.claude/agents/${f}`)) {
+      if (f.endsWith(".md") && existsSync3(`${B}/${r}/.claude/agents/${f}`)) {
         team = "team";
         break;
       }
@@ -2374,7 +2418,7 @@ function run(argv, env, io, opts, now, started) {
       out.push(`family${TAB2}${fam[i]}${TAB2}${j - i}`);
     i = j;
   }
-  const evid = (names) => names.filter((n) => existsSync2(`${B}/${n}`));
+  const evid = (names) => names.filter((n) => existsSync3(`${B}/${n}`));
   const ops = evid([".kube", ".docker", ".ssh/config", ".ansible"]);
   if (ops.length)
     out.push(`signal${TAB2}operations${TAB2}${ops.join(", ")}`);
@@ -2383,9 +2427,9 @@ function run(argv, env, io, opts, now, started) {
     perl.push(p5.join(", "));
   if (perl.length)
     out.push(`signal${TAB2}fleet${TAB2}perl: ${perl.join(", ")}`);
-  if (existsSync2(`${B}/.pypirc`) && py.length >= 3)
+  if (existsSync3(`${B}/.pypirc`) && py.length >= 3)
     out.push(`signal${TAB2}fleet${TAB2}python: .pypirc${py.map((x) => `, ${x}`).join("")}`);
-  if (existsSync2(`${B}/.npmrc`) && js.length >= 3)
+  if (existsSync3(`${B}/.npmrc`) && js.length >= 3)
     out.push(`signal${TAB2}fleet${TAB2}node: .npmrc${js.map((x) => `, ${x}`).join("")}`);
   if (content.length)
     out.push(`signal${TAB2}content${TAB2}${content.join(", ")}`);
@@ -2400,13 +2444,13 @@ function run(argv, env, io, opts, now, started) {
   return 0;
 }
 function runSurvey(args, root) {
-  const arg0 = process.env["ACK_ARG0"] || join2(root, "bin", "ack-survey");
-  return survey(args, process.env, stdio2, { helpFile: join2(root, "bin", "ack-survey"), arg0 });
+  const arg0 = process.env["ACK_ARG0"] || join3(root, "bin", "ack-survey");
+  return survey(args, process.env, stdio2, { helpFile: join3(root, "bin", "ack-survey"), arg0 });
 }
 
 // src/cmd/repo.ts
 import { spawnSync as spawnSync6 } from "child_process";
-import { accessSync as accessSync4, constants as constants4, existsSync as existsSync3, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
+import { accessSync as accessSync4, constants as constants4, existsSync as existsSync4, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
 
 // src/cmd/repo-help.ts
 var REPO_HELP = [
@@ -2693,7 +2737,7 @@ function cmdInspect(r, args) {
       r.line("remote", name, kindOf(url), url);
     }
   } else {
-    const refused = gitRefused(base);
+    const refused = gitRefused(base, r.env);
     if (refused !== null)
       r.line("git", "refused", shown(refused.at), refused.reason);
     else
@@ -2703,7 +2747,7 @@ function cmdInspect(r, args) {
     r.line("home", shown(base));
     return;
   }
-  const has = (f) => existsSync3(`${base}/${f}`);
+  const has = (f) => existsSync4(`${base}/${f}`);
   for (const f of ["Makefile.PL", "Build.PL", "dist.ini", "cpanfile"])
     if (has(f))
       r.line("signal", "perl", f);
@@ -2762,7 +2806,7 @@ function cmdInspect(r, args) {
         continue;
       if (!re.test(e))
         continue;
-      if (!isDir4(s) || !existsSync3(`${s}/.git`))
+      if (!isDir4(s) || !existsSync4(`${s}/.git`))
         continue;
       if (kebab(e).split("-")[0] !== mine)
         continue;
@@ -2923,7 +2967,7 @@ function cmdInit(r, args) {
     r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
   dir = abs;
   const sh = shown(dir);
-  const refused = gitRefused(dir);
+  const refused = gitRefused(dir, r.env);
   if (refused !== null) {
     r.fail(3, `git refuses to read the repository at '${shown(refused.at)}': ${refused.reason}.`, "tell the user; the fix is theirs. Nothing was changed.");
   }
@@ -3196,7 +3240,8 @@ async function replaceProcess(cmd, args, env = process.env) {
 async function spawnAndMirror(bin, args, env) {
   let child;
   try {
-    child = Bun.spawn([bin, ...args], { stdio: ["inherit", "inherit", "inherit"], env });
+    const l = launchable(bin, args, env);
+    child = Bun.spawn([l.cmd, ...l.args], { stdio: ["inherit", "inherit", "inherit"], env });
   } catch (e) {
     const err = e;
     return { code: err.code, message: err.message };
@@ -3223,10 +3268,10 @@ async function spawnAndMirror(bin, args, env) {
 }
 
 // src/cmd/console-io.ts
-import { existsSync as existsSync4, writeSync as writeSync4 } from "fs";
-import { join as join3 } from "path";
+import { existsSync as existsSync5, writeSync as writeSync4 } from "fs";
+import { join as join4 } from "path";
 function shareOf(root) {
-  return existsSync4(join3(root, "share", "providers")) ? join3(root, "share") : root;
+  return existsSync5(join4(root, "share", "providers")) ? join4(root, "share") : root;
 }
 function writeAll2(fd, text) {
   const buf = Buffer.from(text, "utf8");
@@ -3538,7 +3583,7 @@ function warnReadable(ctx, keyfile) {
 // src/cmd/proxy.ts
 import { spawnSync as spawnSync7 } from "child_process";
 import { lstatSync as lstatSync5, mkdirSync as mkdirSync2, readFileSync as readFileSync9, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname } from "path";
+import { dirname as dirname2 } from "path";
 var MARK = "# agent-construction-kit unit v1";
 async function runProxy(argv, ctx) {
   return guarded(ctx.io, () => main2(argv, ctx));
@@ -3822,7 +3867,7 @@ function cmdService(ctx, action) {
     return 5;
   }
   try {
-    mkdirSync2(dirname(unit), { recursive: true });
+    mkdirSync2(dirname2(unit), { recursive: true });
   } catch {
     return 2;
   }
@@ -3883,18 +3928,18 @@ import { spawn as spawn3, spawnSync as spawnSync8 } from "child_process";
 import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
-  closeSync as closeSync2,
+  closeSync as closeSync3,
   constants as constants5,
   cpSync,
-  existsSync as existsSync5,
+  existsSync as existsSync6,
   fstatSync,
   lstatSync as lstatSync6,
   mkdirSync as mkdirSync3,
   mkdtempSync,
-  openSync as openSync2,
+  openSync as openSync3,
   readdirSync as readdirSync6,
   readFileSync as readFileSync10,
-  readSync,
+  readSync as readSync2,
   readlinkSync,
   realpathSync as realpathSync3,
   renameSync,
@@ -3904,7 +3949,7 @@ import {
   writeFileSync as writeFileSync3
 } from "fs";
 import { tmpdir } from "os";
-import { delimiter as delimiter2, dirname as dirname2, join as join4 } from "path";
+import { delimiter as delimiter2, dirname as dirname3, join as join5 } from "path";
 import { isatty as isatty2 } from "tty";
 var MARK2 = "agent-construction-kit wrapper v1";
 var PROMPT = "Reply with the single word OK";
@@ -3956,13 +4001,13 @@ var lines2 = (text) => {
   return l;
 };
 function head(p, max = 65536) {
-  const fd = openSync2(p, "r");
+  const fd = openSync3(p, "r");
   try {
     const buf = Buffer.alloc(Math.min(max, Math.max(fstatSync(fd).size, 0)));
-    const n = readSync(fd, buf, 0, buf.length, 0);
+    const n = readSync2(fd, buf, 0, buf.length, 0);
     return buf.subarray(0, n).toString("utf8");
   } finally {
-    closeSync2(fd);
+    closeSync3(fd);
   }
 }
 async function runWrappers(argv, ctx) {
@@ -4048,7 +4093,7 @@ class Wrappers {
   }
   usageErr(msg) {
     this.err(`ack-wrappers: ${msg}`);
-    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join4(this.root, "bin", "ack-wrappers")}).`);
+    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join5(this.root, "bin", "ack-wrappers")}).`);
     throw new Quit(2);
   }
   ostype() {
@@ -4250,7 +4295,7 @@ class Wrappers {
     for (const d of this.pathEntries()) {
       if (d === "" || !isDir5(d))
         continue;
-      if (present2(join4(d, file))) {
+      if (present2(join5(d, file))) {
         const a = this.absdir(d);
         return a === "" ? null : a;
       }
@@ -4443,7 +4488,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
         throw new Quit(2);
       }
     }
-    if (existsSync5(data)) {
+    if (existsSync6(data)) {
       let ok = isDir5(data);
       if (ok) {
         try {
@@ -4511,7 +4556,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       wait = 60;
     let n = 0;
     try {
-      mkdirSync3(dirname2(l), { recursive: true });
+      mkdirSync3(dirname3(l), { recursive: true });
     } catch {}
     for (;; ) {
       try {
@@ -4549,8 +4594,8 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   }
   extraCopies() {
     return [
-      [join4(this.root, "bootstrap"), "bootstrap"],
-      [join4(this.root, "dist", "ack.js"), "dist/ack.js"]
+      [join5(this.root, "bootstrap"), "bootstrap"],
+      [join5(this.root, "dist", "ack.js"), "dist/ack.js"]
     ];
   }
   syncShare(data) {
@@ -4570,7 +4615,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
         if (!(n.endsWith(".conf") || n.endsWith(".mcp.json")))
           continue;
         const f = `${data}/providers/${n}`;
-        if (isFile4(f) && !existsSync5(`${this.share}/providers/${n}`))
+        if (isFile4(f) && !existsSync6(`${this.share}/providers/${n}`))
           rmSync3(f, { force: true });
       }
     }
@@ -4579,9 +4624,9 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       for (const [src, rel] of this.extraCopies()) {
         if (!present2(src))
           continue;
-        mkdirSync3(dirname2(`${data}/${rel}`), { recursive: true });
+        mkdirSync3(dirname3(`${data}/${rel}`), { recursive: true });
         if (!WIN)
-          chmodSync2(dirname2(`${data}/${rel}`), 493);
+          chmodSync2(dirname3(`${data}/${rel}`), 493);
         cpSync(src, `${data}/${rel}`, { recursive: true, force: true });
       }
     } catch {
@@ -4659,7 +4704,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   help() {
     let text;
     try {
-      text = readFileSync10(join4(this.root, "bin", "ack-wrappers"), "utf8");
+      text = readFileSync10(join5(this.root, "bin", "ack-wrappers"), "utf8");
     } catch {
       return 0;
     }
@@ -4716,7 +4761,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       }
       bashW = b;
     }
-    this.tmp = mkdtempSync(join4(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const newWrapper = this.wrapperText(name, this.perm, data);
     const newCmd = this.isWindows ? this.cmdText(name, this.perm, bashW) : "";
     if (!this.opts.replace) {
@@ -4915,12 +4960,12 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
           prefix = `
 `;
       }
-      const fd = openSync2(f, "a");
+      const fd = openSync3(f, "a");
       try {
         writeFileSync3(fd, `${prefix}${line}
 `);
       } finally {
-        closeSync2(fd);
+        closeSync3(fd);
       }
     } catch {
       this.err(`ack-wrappers: cannot write ${f}.`);
@@ -4940,12 +4985,12 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       this.err(`ack-wrappers: run 'ack-wrappers test ${name}' to check that it works.`);
       throw new Quit(2);
     }
-    if (isLink2(f) && !existsSync5(f)) {
+    if (isLink2(f) && !existsSync6(f)) {
       this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
       this.err("ack-wrappers: remove the link or create what it points to.");
       throw new Quit(2);
     }
-    if (!existsSync5(f)) {
+    if (!existsSync6(f)) {
       const kd = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ".";
       try {
         mkdirSync3(kd, { recursive: true });
@@ -4977,7 +5022,8 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   openEditor(f) {
     const editor = this.env["EDITOR"] ?? "";
     const run = (cmd, args, inherit) => {
-      const r = spawnSync8(cmd, args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
+      const l = launchable(cmd, args, this.env);
+      const r = spawnSync8(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
       return r.status === 0;
     };
     if (editor !== "" && isatty2(0)) {
@@ -5082,15 +5128,15 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       vs.push(v);
     }
     const f = `${this.cfg}/providers/${name}.conf`;
-    if (isLink2(f) && !existsSync5(f)) {
+    if (isLink2(f) && !existsSync6(f)) {
       this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
       this.err("ack-wrappers: remove the link or create what it points to.");
       return 2;
     }
     try {
-      mkdirSync3(dirname2(f), { recursive: true });
+      mkdirSync3(dirname3(f), { recursive: true });
     } catch {
-      this.err(`ack-wrappers: cannot create ${dirname2(f)}.`);
+      this.err(`ack-wrappers: cannot create ${dirname3(f)}.`);
       this.err("ack-wrappers: check its permissions.");
       return 1;
     }
@@ -5185,13 +5231,13 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       this.out(`test	missing	no wrapper installed at ${file} \u2014 run: ack-wrappers install ${name}`);
       return 1;
     }
-    this.tmp = mkdtempSync(join4(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const outFile = `${this.tmp}/out`;
-    const fd = openSync2(outFile, "w");
+    const fd = openSync3(outFile, "w");
     const bash = onPath("bash", this.env);
     const [cmd, cargs] = bash !== "" ? [bash, [file, "-p", PROMPT]] : [file, ["-p", PROMPT]];
     const child = spawn3(cmd, cargs, { stdio: ["ignore", fd, fd], env: this.env });
-    closeSync2(fd);
+    closeSync3(fd);
     this.child = child;
     let exited = false;
     let wst = 0;
@@ -5432,7 +5478,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       if (!/^[A-Z][A-Z0-9_]*$/.test(o.keyVar))
         this.usageErr("--key-var must be upper case letters, digits and _, starting with a letter.");
     }
-    if (existsSync5(`${this.share}/providers/${name}.conf`)) {
+    if (existsSync6(`${this.share}/providers/${name}.conf`)) {
       this.err(`ack-wrappers: '${name}' is the name of a shipped provider and would hide it.`);
       this.err(`ack-wrappers: pick another name; 'ack-wrappers set ${name} KEY=VALUE' changes the shipped one.`);
       return 2;
@@ -5467,9 +5513,9 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return 3;
     }
     try {
-      mkdirSync3(dirname2(f), { recursive: true });
+      mkdirSync3(dirname3(f), { recursive: true });
     } catch {
-      this.err(`ack-wrappers: cannot create ${dirname2(f)}.`);
+      this.err(`ack-wrappers: cannot create ${dirname3(f)}.`);
       this.err("ack-wrappers: check its permissions.");
       return 1;
     }
@@ -5536,7 +5582,7 @@ AUTH_TOKEN=local
       if (bak !== "")
         renameSync(bak, f);
       this.err(`ack-wrappers: cannot write ${f}.`);
-      this.err(`ack-wrappers: check the permissions of ${dirname2(f)}.`);
+      this.err(`ack-wrappers: check the permissions of ${dirname3(f)}.`);
       return 1;
     }
     this.out(`conf	created	${name}	${f}`);
@@ -5547,7 +5593,7 @@ var maskKey = Wrappers.maskKey;
 var modelIds = Wrappers.modelIds;
 
 // src/ack.ts
-var root = dirname3(import.meta.dir);
+var root = dirname4(import.meta.dir);
 async function main3(argv) {
   const [command] = argv;
   if (command === "doctor")
@@ -5556,8 +5602,8 @@ async function main3(argv) {
     return runSurvey(argv.slice(1), root);
   const ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
-    const none = join5(mkdtempSync2(join5(tmpdir2(), "ack-lib-check-")), "none");
-    const lines = libCheck(join5(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
+    const none = join6(mkdtempSync2(join6(tmpdir2(), "ack-lib-check-")), "none");
+    const lines = libCheck(join6(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
     for (const l of lines)
       console.log(`${l.name}	${l.status}	${l.detail}`);
     return lines.some((l) => l.status !== "ok") ? 1 : 0;

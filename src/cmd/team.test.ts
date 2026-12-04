@@ -4,7 +4,7 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { copyFileSync, mkdirSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { runTeam } from "./team.ts";
 import { Sandbox } from "../lib/testlib.ts";
 
@@ -25,7 +25,7 @@ const gitconfig = sb.write("gitconfig", "");
 function env(extra: Record<string, string> = {}): Record<string, string> {
   return {
     HOME: sb.home,
-    PATH: `${sb.bin}:/usr/bin:/bin`,
+    PATH: posix ? `${sb.bin}:/usr/bin:/bin` : `${sb.bin}${delimiter}${process.env["PATH"] ?? ""}`,
     GIT_CONFIG_GLOBAL: gitconfig,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "Test",
@@ -63,6 +63,9 @@ function port(args: string[], cwd: string, e: Record<string, string>): Answer {
 /** Both answer alike; returns the port's answer for pinned checks. */
 function same(args: string[], cwd: string, extra: Record<string, string> = {}): Answer {
   const e = env(extra);
+  // Windows has no bash that names paths and answers the way the original did on Linux: there
+  // the port's answer is returned for the pinned checks, and the bash comparison is skipped.
+  if (!posix) return port(args, cwd, e);
   const b = bash(args, cwd, e);
   const p = port(args, cwd, e);
   expect(p).toEqual(b);
@@ -118,7 +121,7 @@ function team(o: { remote?: boolean; board?: "file" | "karr" | "none" } = {}): s
   return d;
 }
 
-describe("check against the bash original", () => {
+describe.skipIf(!posix)("check against the bash original", () => {
   test("a good team prints only ok lines", () => {
     const d = team();
     put(d, "OWNERS", "README\tmain\n.claude/\tmain\n");
@@ -371,7 +374,7 @@ describe("check against the bash original", () => {
   });
 });
 
-describe("owner against the bash original", () => {
+describe.skipIf(!posix)("owner against the bash original", () => {
   function owned(): string {
     const d = team();
     put(d, ".claude/agents/harbor-api.md", agentText("harbor-api"));

@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Env } from "../lib/index.ts";
+import { shown, type Env } from "../lib/index.ts";
 import { Sandbox } from "../lib/testlib.ts";
 import { runRepo } from "./repo.ts";
 import { REPO_HELP } from "./repo-help.ts";
@@ -75,7 +75,7 @@ describe("inspect", () => {
     put(d, "package.json");
     const o = ar(["inspect", d]);
     expect(o.code).toBe(0);
-    expect(fact(o, "git")).toEqual([["git", "missing", d]]);
+    expect(fact(o, "git")).toEqual([["git", "missing", shown(d)]]);
     for (const k of ["commits", "branch", "dirty", "remote"]) expect(fact(o, k)).toEqual([]);
     expect(fact(o, "signal")).toEqual([["signal", "node", "package.json"]]);
     expect(fact(o, "prefix")).toEqual([["prefix", "plain-dir"]]);
@@ -91,7 +91,7 @@ describe("inspect", () => {
     git(d, "remote", "add", "disk", "/srv/x.git");
     git(d, "remote", "add", "oth", "ssh://example.com/x");
     const o = ar(["inspect", d]);
-    expect(o.rows.slice(0, 3)).toEqual([["git", "ok", d], ["commits", "1"], ["branch", "main"]]);
+    expect(o.rows.slice(0, 3)).toEqual([["git", "ok", shown(d)], ["commits", "1"], ["branch", "main"]]);
     expect(fact(o, "dirty")).toEqual([["dirty", "2"]]);
     const order = ["origin", "lab", "forge", "disk", "oth"];
     expect(fact(o, "remote").sort((x, y) => order.indexOf(x[1]!) - order.indexOf(y[1]!))).toEqual([
@@ -106,7 +106,7 @@ describe("inspect", () => {
 
   test("a repository without a commit, and a detached HEAD", () => {
     const d = repo("p", false);
-    expect(ar(["inspect", d]).rows.slice(0, 3)).toEqual([["git", "ok", d], ["commits", "0"], ["branch", "main"]]);
+    expect(ar(["inspect", d]).rows.slice(0, 3)).toEqual([["git", "ok", shown(d)], ["commits", "0"], ["branch", "main"]]);
     put(d, "f");
     git(d, "add", "f");
     git(d, "commit", "-q", "-m", "m");
@@ -119,7 +119,7 @@ describe("inspect", () => {
     const d = join(top, "sub");
     put(d, "package.json");
     const o = ar(["inspect", d]);
-    expect(fact(o, "git")).toEqual([["git", "inside", top]]);
+    expect(fact(o, "git")).toEqual([["git", "inside", shown(top)]]);
     expect(fact(o, "commits")).toEqual([]);
     expect(fact(o, "signal")).toEqual([["signal", "node", "package.json"]]);
     expect(fact(o, "team").find((r) => r[1] === "board")).toEqual(["team", "board", "none"]);
@@ -129,8 +129,8 @@ describe("inspect", () => {
     git(sb.home, "init", "-q");
     const o = ar(["inspect", sb.home]);
     expect(o.rows.map((r) => r[0])).toEqual(["git", "home"]);
-    expect(o.rows[0]).toEqual(["git", "home", sb.home]);
-    expect(o.rows[1]).toEqual(["home", sb.home]);
+    expect(o.rows[0]).toEqual(["git", "home", shown(sb.home)]);
+    expect(o.rows[1]).toEqual(["home", shown(sb.home)]);
   });
 
   test("signals: build files, one make line, workflows in file order", () => {
@@ -223,10 +223,10 @@ describe("init", () => {
   test("creates a repository on main with a .gitignore, and is quiet the second time", () => {
     const d = join(work, "new");
     mkdirSync(d);
-    expect(ar(["init", d]).rows).toEqual([["git", "created", d]]);
+    expect(ar(["init", d]).rows).toEqual([["git", "created", shown(d)]]);
     expect(git(d, "symbolic-ref", "HEAD")).toBe("refs/heads/main");
     expect(readFileSync(join(d, ".gitignore"), "utf8")).toBe(".claude/settings.local.json\n.env\n*.key\n");
-    expect(ar(["init", d]).rows).toEqual([["git", "ok", d]]);
+    expect(ar(["init", d]).rows).toEqual([["git", "ok", shown(d)]]);
   });
 
   test("an existing .gitignore stays", () => {
@@ -240,9 +240,9 @@ describe("init", () => {
     const top = repo("parent");
     const d = join(top, "proj");
     mkdirSync(d);
-    expect(ar(["init", d]).rows).toEqual([["git", "inside", top]]);
+    expect(ar(["init", d]).rows).toEqual([["git", "inside", shown(top)]]);
     expect(existsSync(join(d, ".git"))).toBe(false);
-    expect(ar(["init", "--own", d]).rows).toEqual([["git", "created", d]]);
+    expect(ar(["init", "--own", d]).rows).toEqual([["git", "created", shown(d)]]);
     expect(existsSync(join(d, ".git"))).toBe(true);
   });
 
@@ -259,17 +259,17 @@ describe("init", () => {
   test("the home folder is no project; an empty HOME names no folder", () => {
     const o = ar(["init", sb.home]);
     expect(o.code).toBe(2);
-    expect(o.err[0]).toBe(`ack-repo: '${sb.home}' is your home folder, which is no project.`);
+    expect(o.err[0]).toBe(`ack-repo: '${shown(sb.home)}' is your home folder, which is no project.`);
     const d = join(work, "e");
     mkdirSync(d);
-    expect(ar(["init", d], { HOME: "" }).rows).toEqual([["git", "created", d]]);
+    expect(ar(["init", d], { HOME: "" }).rows).toEqual([["git", "created", shown(d)]]);
   });
 
   test("a .git git cannot read gets the kit's reason, and init leaves it alone", () => {
     const d = join(work, "empty");
     mkdirSync(join(d, ".git"), { recursive: true });
     const g = fact(ar(["inspect", d]), "git");
-    expect(g[0]!.slice(0, 3)).toEqual(["git", "refused", d]);
+    expect(g[0]!.slice(0, 3)).toEqual(["git", "refused", shown(d)]);
     expect(g[0]![3]).toContain("empty folder");
     const o = ar(["init", d]);
     expect(o.code).toBe(3);
@@ -291,12 +291,12 @@ describe("disk-remote", () => {
     const t = disk();
     const o = ar(["disk-remote", t, "--dir", d]);
     expect(o.code).toBe(0);
-    expect(o.rows).toEqual([["remote", "created", "origin", `${t}/proj.git`], ["push", "ok", "all branches, tags, refs/karr"]]);
+    expect(o.rows).toEqual([["remote", "created", "origin", `${shown(t)}/proj.git`], ["push", "ok", "all branches, tags, refs/karr"]]);
     expect(git(d, "config", "--get-all", "remote.origin.push").split("\n")).toEqual(["refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"]);
     expect(git(`${t}/proj.git`, "symbolic-ref", "HEAD")).toBe("refs/heads/main");
     expect(git(`${t}/proj.git`, "for-each-ref", "--format=%(refname)").split("\n")).toEqual(["refs/heads/main", "refs/karr/tasks/1", "refs/tags/v1"]);
     // again: the same copy, nothing missing, pushed
-    expect(ar(["disk-remote", t, "--dir", d]).rows[0]).toEqual(["remote", "updated", "origin", `${t}/proj.git`]);
+    expect(ar(["disk-remote", t, "--dir", d]).rows[0]).toEqual(["remote", "updated", "origin", `${shown(t)}/proj.git`]);
   });
 
   test("a second remote is called backup and also carries karr's cards, forced", () => {

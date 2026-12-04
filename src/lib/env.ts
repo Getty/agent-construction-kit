@@ -6,7 +6,9 @@ export type Env = Record<string, string | undefined>;
 
 /** The user's home as the scripts see it: HOME (USERPROFILE on a native Windows shell). */
 export function homeOf(env: Env): string {
-  return env["HOME"] || env["USERPROFILE"] || homedir();
+  const h = env["HOME"] || env["USERPROFILE"] || homedir();
+  // forward slashes on Windows, the way the output names folders (git, ack_shown)
+  return process.platform === "win32" ? h.replaceAll("\\", "/") : h;
 }
 
 export interface AckPaths {

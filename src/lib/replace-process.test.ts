@@ -1,8 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Sandbox } from "./testlib.ts";
 
 const posix = process.platform !== "win32";
+const hasProc = existsSync("/proc/self/status");
 const sb = new Sandbox();
 afterAll(() => sb.cleanup());
 
@@ -18,7 +20,8 @@ function run(cmd: string, args: string[], env: Record<string, string> = {}) {
      console.error("failed " + f.code);
      process.exit(99);`,
   );
-  const r = Bun.spawnSync([process.execPath, script], { env: { PATH: "/usr/bin:/bin", HOME: sb.home, ...env }, stdin: "ignore" });
+  const base: Record<string, string> = posix ? { PATH: "/usr/bin:/bin" } : { PATH: process.env["PATH"] ?? "", SystemRoot: process.env["SystemRoot"] ?? "" };
+  const r = Bun.spawnSync([process.execPath, script], { env: { ...base, HOME: sb.home, ...env }, stdin: "ignore" });
   return { code: r.exitCode, signal: r.signalCode, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 
@@ -31,9 +34,16 @@ describe("replaceProcess", () => {
     expect(t).toBe(w);
   });
 
-  test.skipIf(!posix)("execve: SIGPIPE and SIGXFSZ are not inherited as ignored, PATH is searched", () => {
+  test.skipIf(!hasProc)("execve: SIGPIPE and SIGXFSZ are not inherited as ignored, PATH is searched", () => {
     const r = run("sh", ["-c", "grep SigIgn /proc/self/status"]);
     expect(r.out).toContain("SigIgn:\t0000000000000000");
+  });
+
+  // no /proc (macOS): an ignored SIGPIPE shows as a write error of the writer, "Broken pipe"
+  test.skipIf(!posix || hasProc)("execve: SIGPIPE is not inherited as ignored, PATH is searched (no /proc)", () => {
+    const r = run("sh", ["-c", "yes | head -n 1 >/dev/null; echo done"]);
+    expect(r.out).toContain("done");
+    expect(r.err).not.toContain("Broken pipe");
   });
 
   test.skipIf(!posix)("the spawn way (ACK_FORCE_SPAWN=1): another pid, the exit code", () => {

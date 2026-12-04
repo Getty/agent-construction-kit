@@ -14,11 +14,17 @@ function isDir(p: string): boolean {
   }
 }
 
+function fwd(p: string): string {
+  return process.platform === "win32" ? p.replaceAll("\\", "/") : p;
+}
+
 /** ack_absdir: the logical absolute path of DIR (links not resolved), null when DIR is no directory. */
 export function absDir(dir: string, env: Env = process.env): string | null {
   const pwd = env["PWD"];
   const cwd = pwd && isDir(pwd) ? pwd : process.cwd();
-  const abs = resolve(cwd, dir);
+  // forward slashes on Windows: git and the output name folders that way, and every
+  // "/" split of a folder name below depends on it
+  const abs = fwd(resolve(cwd, dir));
   return isDir(abs) ? abs : null;
 }
 
@@ -27,7 +33,8 @@ export function physDir(dir: string, env: Env = process.env): string | null {
   const abs = absDir(dir, env);
   if (abs === null) return null;
   try {
-    return realpathSync(abs);
+    // .native expands Windows 8.3 short names (RUNNER~1), which git and the long spelling never use
+    return fwd(realpathSync.native(abs).replace(/^\\\\\?\\/, ""));
   } catch {
     return null;
   }
@@ -107,10 +114,10 @@ function exists(p: string): boolean {
  * skips such a folder and looks no further). null when git reads the repository or there is
  * none. DIR is absolute.
  */
-export function gitRefused(dir: string): GitRefused | null {
+export function gitRefused(dir: string, env?: Env): GitRefused | null {
   let err = "";
   if (isDir(dir)) {
-    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8" });
+    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8", ...(env === undefined ? {} : { env: env as NodeJS.ProcessEnv }) });
     if (r.status === 0) return null;
     err = r.stderr ?? "";
   }

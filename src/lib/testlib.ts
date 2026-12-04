@@ -11,7 +11,8 @@ export class Sandbox {
   readonly bin: string;
 
   constructor() {
-    this.root = realpathSync(mkdtempSync(join(tmpdir(), "ack-test-")));
+    // .native: on Windows the long name (RUNNER~1 -> runneradmin), the way git and the port name it
+    this.root = realpathSync.native(mkdtempSync(join(tmpdir(), "ack-test-")));
     this.home = join(this.root, "home dir");
     this.bin = join(this.root, "fakebin");
     mkdirSync(this.home, { recursive: true });

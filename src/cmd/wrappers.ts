@@ -54,6 +54,7 @@ import {
   type Env,
   type Provider,
 } from "../lib/index.ts";
+import { launchable } from "../lib/winexec.ts";
 import { guarded, Quit, type Ctx } from "./console-io.ts";
 
 const MARK = "agent-construction-kit wrapper v1";
@@ -1103,7 +1104,8 @@ class Wrappers {
   private openEditor(f: string): boolean {
     const editor = this.env["EDITOR"] ?? "";
     const run = (cmd: string, args: string[], inherit: boolean): boolean => {
-      const r = spawnSync(cmd, args, { stdio: inherit ? "inherit" : "ignore", env: this.env as NodeJS.ProcessEnv });
+      const l = launchable(cmd, args, this.env);
+      const r = spawnSync(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env as NodeJS.ProcessEnv });
       return r.status === 0;
     };
     // a terminal editor needs the real terminal

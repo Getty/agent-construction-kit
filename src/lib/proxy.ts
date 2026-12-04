@@ -7,6 +7,7 @@ import { runBounded } from "./bounded.ts";
 import { ackPaths, homeOf, type Env } from "./env.ts";
 import { findProxy, onPath, proxyName } from "./find.ts";
 import { validPort } from "./text.ts";
+import { launchable } from "./winexec.ts";
 
 export const ACK_PROXY_UNIT = "claude-code-proxy.service";
 
@@ -128,7 +129,8 @@ export async function proxyEnsure(port: string, io: EnsureIo, env: Env = process
   delete childEnv["ANTHROPIC_AUTH_TOKEN"];
   const fd = openSync(log, "a", 0o600);
   let gone = false;
-  const child = spawn(found.path, ["serve", "--no-monitor", "--port", port], {
+  const l = launchable(found.path, ["serve", "--no-monitor", "--port", port], env);
+  const child = spawn(l.cmd, l.args, {
     detached: true,
     stdio: ["ignore", fd, fd],
     env: childEnv as NodeJS.ProcessEnv,

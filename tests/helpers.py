@@ -30,7 +30,8 @@ class Sandbox(unittest.TestCase):
     """Fresh HOME (with a space in its name) and a fakebin dir in front of PATH."""
 
     def setUp(self):
-        self.root = pathlib.Path(tempfile.mkdtemp(prefix="ack-test-"))
+        # realpath: on Windows the long name (runneradmin, not RUNNER~1), the one git and the port print
+        self.root = pathlib.Path(os.path.realpath(tempfile.mkdtemp(prefix="ack-test-")))
         self.addCleanup(shutil.rmtree, str(self.root), True)
         self.home = self.root / "home dir"
         self.fakebin = self.root / "fakebin"
@@ -97,12 +98,12 @@ class Sandbox(unittest.TestCase):
         return argv
 
     def shown(self, p):
-        """The path as the scripts print it: Git for Windows shows the temp
-        directory as /tmp/..., everywhere else it is the path itself."""
+        """The path as the commands print it: Windows shows C:/Users/... (forward
+        slashes, the way git names a folder), everywhere else it is the path itself."""
         p = pathlib.Path(p)
         if os.name != "nt":
             return str(p)
-        return "/tmp/%s/%s" % (self.root.name, p.relative_to(self.root).as_posix())
+        return p.as_posix()
 
     def terminate_while_child_runs(self, argv, pidfile, env=None, sig=None):
         """Start argv, wait until a child wrote its pid to pidfile, send sig (default
