@@ -91,7 +91,7 @@ def links(path):
 
 def source():
     """Every script the docs describe, as one text."""
-    return "\n".join(read(p) for p in SCRIPTS)
+    return "\n".join(read(p) for p in SCRIPTS + sorted((ROOT / "src" / "cmd").glob("*.ts")))
 
 
 def header(name):
@@ -129,9 +129,9 @@ def spans(text):
 
 
 # How the scripts print a result line's name and its status.
-NAME_FORMS = (r"'{}(?:\\t|%s)", r"\bkind={}\b", r"\bfor kind in [\w ]*\b{}\b",
+NAME_FORMS = (r'\bline\("{}"', r"'{}(?:\\t|%s)", r"\bkind={}\b", r"\bfor kind in [\w ]*\b{}\b",
               r"\bemit {} \w+")
-STATUS_FORMS = (r"(?:\\t|%s){}(?:\\t|%s)", r'\bst="{}"', r'"\$kind" {}\b',
+STATUS_FORMS = (r'\bline\("[a-z]+", "{}"', r'\bfor \(const \w+ of \[[^\]]*"{}"', r"(?:\\t|%s){}(?:\\t|%s)", r'\bst="{}"', r'"\$kind" {}\b',
                 r"\bemit [\w-]+ {}\b", r"\bfor \w+ in [\w ]*\b{}\b")
 DOCTOR_STATUS = r'\bemit "?[\w:$-]+"? {}\b|\btool_line [\w-]+ "[^"]*" {}\b'
 
