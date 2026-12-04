@@ -130,10 +130,10 @@ def spans(text):
 
 # How the scripts print a result line's name and its status.
 NAME_FORMS = (r'\bline\("{}"', r"'{}(?:\\t|%s)", r"\bkind={}\b", r"\bfor kind in [\w ]*\b{}\b",
-              r"\bemit {} \w+")
-STATUS_FORMS = (r'\bline\("[a-z]+", "{}"', r'\bfor \(const \w+ of \[[^\]]*"{}"', r"(?:\\t|%s){}(?:\\t|%s)", r'\bst="{}"', r'"\$kind" {}\b',
-                r"\bemit [\w-]+ {}\b", r"\bfor \w+ in [\w ]*\b{}\b")
-DOCTOR_STATUS = r'\bemit "?[\w:$-]+"? {}\b|\btool_line [\w-]+ "[^"]*" {}\b'
+              r"\bemit {} \w+", r'\bemit\("{}", "\w+"', r"`{}\$\{{TAB\}}")
+STATUS_FORMS = (r'\bline\("[a-z]+", "{}"', r'\bfor \(const \w+ of \[[^\]]*"{}"', r"(?:\\t|%s|\$\{{TAB\}}){}(?:\\t|%s|\$\{{TAB\}})", r'\bst="{}"', r'"\$kind" {}\b',
+                r"\bemit [\w-]+ {}\b", r'\bemit\("[\w-]+", "{}"', r'[?:] "{}"(?: :|;|,|\))', r"\bfor \w+ in [\w ]*\b{}\b")
+DOCTOR_STATUS = r'\bemit\(["`][\w:${{}}-]+["`], "{}"|\btoolLine\("[\w-]+", "[^"]*", "{}"'
 
 
 def shipped_providers():
@@ -306,9 +306,9 @@ class SkillTest(Sandbox):
             "fixed start sentence and this folder's full path", "Remote Control",
             "the admin", "looked after by the admin on every platform",
             "`ack-wrappers list` shows `absent`", "`/agent-tune`")
-        doctor = read(ROOT / "bin" / "ack-doctor")      # Step 1 fixes these lines
-        required = set(re.findall(r"\bemit ([a-z:]+) missing [^\n]* required\b", doctor))
-        required |= {"plugin:" + n for n in re.findall(r"^plugin_line (\S+) required$",
+        doctor = read(ROOT / "src" / "cmd" / "doctor.ts")      # Step 1 fixes these lines
+        required = set(re.findall(r'\bemit\("([a-z:]+)", "missing", [^\n]*, true\);', doctor))
+        required |= {"plugin:" + n for n in re.findall(r'^\s*pluginLine\("(\S+)", true\);',
                                                        doctor, re.M)}
         self.assertEqual(len(required), 4, sorted(required))
         for name in sorted(required):
@@ -393,12 +393,12 @@ class SkillTest(Sandbox):
                 self.assertNotIn("\\|", span, "%s: `%s`" % (doc.name, span))
 
     def doctor_name_ok(self, name, doctor):
-        if re.search(r'\bemit "?%s[" ]' % placeholder_re(name), doctor):
+        if re.search(r'\bemit\(["`]%s["`]' % placeholder_re(name), doctor):
             return True
-        group, sep, item = name.partition(":")      # plugin:skilletor via plugin_line skilletor
+        group, sep, item = name.partition(":")      # plugin:skilletor via pluginLine("skilletor"
         return bool(sep and "<" not in item
-                    and re.search(r'\bemit "%s:\$' % re.escape(group), doctor)
-                    and re.search(r"^\s*%s_line %s\b" % (re.escape(group), re.escape(item)),
+                    and re.search(r'\bemit\(`%s:\$' % re.escape(group), doctor)
+                    and re.search(r'^\s*(?:await )?%sLine\("%s"' % (re.escape(group), re.escape(item)),
                                   doctor, re.M))
 
     def assert_printed(self, forms, word, where, src):
@@ -406,8 +406,8 @@ class SkillTest(Sandbox):
                         "%s: `%s` is printed by no script" % (where, word))
 
     def test_every_result_line_named_is_printed_by_a_script(self):
-        src, doctor = source(), read(ROOT / "bin" / "ack-doctor")
-        groups = set(re.findall(r'\bemit "?([a-z]+):', doctor))    # plugin:, tool:, ...
+        src, doctor = source(), read(ROOT / "src" / "cmd" / "doctor.ts")
+        groups = set(re.findall(r'\bemit\(["`]([a-z]+):', doctor))    # plugin:, tool:, ...
         self.assertIn("plugin", groups)
         checked = 0
         for doc in docs():
@@ -826,13 +826,13 @@ class SkillTest(Sandbox):
             printed |= {"team:" + s for s in subs.split("|")}
         self.assertGreater(len(printed), 16)
         self.assertEqual(printed - documented, set(), "ack-repo lines no team reference explains")
-        emitted = set(re.findall(r"^\s*(?:\S.*)?\bemit ([a-z-]+) (?:ok|missing|warn)\b",
-                                 read(ROOT / "bin" / "ack-team"), re.M))
+        team_ts = read(ROOT / "src" / "cmd" / "team.ts")
+        emitted = set(re.findall(r'\bthis\.emit\("([a-z-]+)", "(?:ok|missing|warn)"', team_ts))
         whats = {spans(row[0])[0] for _, row in tables(read(REFS / "team-rules.md"), "What")}
         self.assertGreaterEqual(len(emitted), 7)
         self.assertTrue({"agent", "skill", "settings"} <= emitted,
                         "ack-team prints the agent, skill and settings lines itself")
-        self.assertNotRegex(read(ROOT / "bin" / "ack-team"), r"emit (?:hook|briefing)\b")
+        self.assertNotRegex(team_ts, r'emit\("(?:hook|briefing)"')
         self.assertNotIn("hook", whats)
         # `owner` is ack-team's subcommand (`ack-team owner FILE...`, tests/test_team.py), not a
         # line of `check`; the project text no longer mentions it, so the What table omits it
