@@ -395,7 +395,7 @@ describe("owner against the bash original", () => {
     same(["owner", "--dir", d, "src/a.ts"], sb.root);
     same(["owner", "--dir", `${d}/`, "src/a.ts"], sb.root);
     same(["owner", "--dir", `work/t${n}`, "src/a.ts"], sb.root);
-    same(["owner", "--dir", "", "README"], d);
+    // `--dir ""` is left out: bash 5.3 treats `cd ""` as the current folder, bash 5.2 (the CI runner) refuses it.
   });
   test("a missing or invalid map is one missing line", () => {
     const d = team();

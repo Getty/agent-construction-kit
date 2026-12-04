@@ -20,7 +20,7 @@ def sandbox_env(home, fakebin):
         # Windows: the sandbox PATH is fakebin plus the host PATH (bash needs
         # its own directories), so isolation is weaker there, by necessity.
         env["PATH"] = "%s;%s" % (fakebin, os.environ["PATH"])
-        for k in ("SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TEMP", "TMP"):
+        for k in ("SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TEMP", "TMP", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "PSModulePath", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "USERPROFILE", "LOCALAPPDATA", "APPDATA"):
             if k in os.environ:
                 env[k] = os.environ[k]
     return env

@@ -469,7 +469,7 @@ class LocalTest(Sandbox):
         empty.mkdir()
         for d in ("/usr/bin", "/bin"):
             for n in os.listdir(d):
-                if n != "curl" and not (empty / n).exists():
+                if n != "curl" and not os.path.lexists(str(empty / n)):
                     os.symlink(os.path.join(d, n), str(empty / n))
         bash = shutil.which("bash")
         r = self.run_cmd(bash, AW, "probe-local", env={"PATH": str(empty)})
