@@ -18,11 +18,11 @@ one) whose description calls it a preset for this kit or says it is loaded befor
 
 ## Talking with the user
 
-- A question ends your message. Run nothing and decide nothing until the answer is there; what you asked in a message is not
-  answered by your next tool call. One question per message, in everyday words, never flag names, never again what the user
-  already said; a decision with your recommendation (as in Step 0), a question about the user's own work without one. An
-  answer that picks none of the ways you offered ("yes" to an either-or) gets one short question back, never your guess.
-  Count every asking message, consents included: after seven, say how many remain and offer the minimum.
+- A question ends your message: no tool call follows it, and nothing runs or is decided until the answer is there. One
+  question per message, a consent too, in everyday words, never flag names, never again what the user already said; a
+  decision with your recommendation (as in Step 0), a question about the user's own work without one. An answer that picks
+  none of the ways you offered ("yes" to a choice) gets one short question back, never your guess. Count asking messages
+  silently, consents included; only after seven tell the user how many remain and offer the minimum.
 - Run every kit command yourself; an `ack-*` command is never the user's homework. They type only a sign-in that needs a
   browser, a command of this kit (`/agent-machine`), and what you hand them (`/reload-plugins`, `/exit`, then `claude`).
 - After each step, one sentence on what works now. Before the first command, say that Claude Code may ask them to allow
@@ -32,10 +32,10 @@ one) whose description calls it a preset for this kit or says it is loaded befor
   where. What you read already goes to this session's model service: before the answer to the question that says so (Step 3),
   list, search or read nothing of theirs (no `ls`, `find`, `du`), only `ack-doctor`, `ack-repo inspect` and `LANG`.
 - The user says that nothing may leave the machine or go online: your next message says that this session itself sends what
-  it reads to its model service (name it), so that cannot be kept in this session, and asks whether to go on with
-  non-confidential material only, with named folders only, or to stop. Until the answer run no command that reaches the
-  network (`skilletor available`, `claude plugin`, `curl`, a web search or fetch) and read no file of the user's. After it,
-  only what works without the network; what needs it stays out and is named once as "not without your yes".
+  it reads to its model service (name it), so that cannot be kept in this session, and asks: "Shall I go on with
+  non-confidential material only, only with folders you name, or stop?" No tool call until the answer; then only what works
+  without the network (no `skilletor available`, `claude plugin`, `curl`, web search or fetch), and what needs it is named
+  once as "not without your yes".
 - Keys stay with the user: never ask for one, never read or write a key file yourself, never print a variable that may hold
   one. If they paste a key into the chat, do not use or repeat it; recommend replacing it at the provider.
 - The user may stop at any time: say once what exists by then, and delete nothing unasked.
@@ -91,8 +91,8 @@ No `team-*.md` before the confirmed understanding; Step 4's build files wait unt
 
 | Stage | What happens | Read then, not before |
 |---|---|---|
-| 1. **Scan** | say once where what you read goes, ask which folder stays closed, wait for the answer; then scan only this place (the home folder: `ack-survey`, after its one yes; more with `ack-survey signals`, each source after its own yes) | [setup-conversation.md](references/setup-conversation.md), its head [house-and-goals.md](references/house-and-goals.md), the notes [system-knowledge.md](references/system-knowledge.md) |
-| 2. **Understanding** (mandatory) | mirror back, one open question, then "This is what I understood: ..." and the user's yes | nothing new; a system the user lets you reach: [reaching-systems.md](references/reaching-systems.md) |
+| 1. **Scan** | say once where what you read goes, ask which folder stays closed, wait for the answer; then scan only this place (the home folder: `ack-survey`, after its one yes) | [setup-conversation.md](references/setup-conversation.md), its head [house-and-goals.md](references/house-and-goals.md), the notes [system-knowledge.md](references/system-knowledge.md) |
+| 2. **Understanding** (mandatory) | mirror back at once, no tool call before it; one open question, then "This is what I understood: ..." and the user's yes; only then more (`ack-survey signals`, other systems), each after its own question | nothing new; after the yes, a system the user lets you reach: [reaching-systems.md](references/reaching-systems.md) |
 | 3. **Topics and skills** | the topics the user confirmed, at most three now; then few skills, each source after its own yes | `share/activities.yaml`, the card of each confirmed topic, [skill-search.md](references/skill-search.md) |
 | 4. **Brainstorming** | only where the confirmed picture leaves a real choice of structure (`superpowers:brainstorming`; on Hermes `skill_view`), as a talk: its document and plan steps are replaced by item 5 | nothing new |
 | 5. **The plan** | "From one sentence to a structure", "The questions, in order" and "The plan", which ends "Shall I build it?"; only a yes leads on | [team-analysis.md](references/team-analysis.md) to the end of "The plan", and what its questions name ([team-answer-sheet.md](references/team-answer-sheet.md), [team-second-copy.md](references/team-second-copy.md)); hub mode: the files of Step 2 |

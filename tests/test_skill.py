@@ -1314,7 +1314,7 @@ class SkillTest(Sandbox):
         # (mutation: drop a row there, or name a line the command does not print)
         signals_section = {"signals", "found", "root", "profile", "read", "readable", "hint", "suggest", "local", "hardware", "refused"}
         self.assertEqual(printed & signals_section, signals_section)
-        survey = {"platform", "hub", "project", "family", "signal", "partial"}
+        survey = {"platform", "hub", "project", "family", "signal", "entry", "partial"}
         self.assertEqual(printed - signals_section, survey)
         # the whole survey, its own lines and the signals section, is one table, read at the scan
         rows = tables(read(REFS / "setup-conversation.md"), "Survey line")

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ack-survey: what lies below a folder, told by the names of its entries only.
-#   ack-survey [DIR]
+#   ack-survey [--skip NAME]... [DIR]
 # DIR defaults to the home folder (one that starts with - only when it exists, else it is
 # an unknown option). Read only, offline. Output is tab separated, one fact per line, in
 # this order:
@@ -33,6 +33,21 @@
 #                 DIR, in a work tree one level below DIR too
 #     pipeline    folders named inbox, drop or incoming, the same way
 #     machine     windows: the platform is Windows
+#   entry<TAB>NAME<TAB>dir|file|link<TAB>FILES|-<TAB>ENDINGS|-
+#                                                each visible entry at the top of DIR, folders
+#                                                first, then files, then links, each in byte
+#                                                order; no name starting with ., no project or
+#                                                hub of the lines above. FILES: the files in the
+#                                                folder and one folder further down (N+ at the
+#                                                limit of 10000); - for a file, a link (never
+#                                                followed), a folder the walk skips (node_modules,
+#                                                Pictures, cloud-sync folders, ...), one on another
+#                                                disk, or one reached after the time bound.
+#                                                ENDINGS: a folder's commonest file endings as
+#                                                ext:count, at most three; a file's own ending. A
+#                                                folder with no other line is not empty: its entry
+#                                                lines say what it holds. Names and counts only
+#   entries-more<TAB>N                           N entries past the first 40, not printed
 #   partial<TAB>SECONDS                          the time bound was reached after SECONDS;
 #                                                the projects not asked yet print none
 # Fixed names come in the order above, names found by the walk in the walk's order: the
@@ -45,13 +60,15 @@
 # names are only tested for existence, and a fixed name (.ssh/config, .claude/agents/*.md,
 # ...) counts also when it, or a folder on its way, is a symbolic link. The signals section
 # below asks the file system for more, but opens a file only after --read.
+# --skip NAME (repeatable): an entry at the top of DIR the user has locked; it is not
+# entered, counted or named in any line (a name, no slash).
 # ACK_SURVEY_WAIT: the time bound in seconds, 1 to 99999, default 30. Names are walked
 # first, dates asked after; the bound is checked between two git calls.
 #
 # The signals section: which files in DIR say something about the person who works there
 # (shell, tools, languages, hosts, services, editors, cloud, AI agents). Part of every
 # survey after the lines above, before partial, and alone as
-#   ack-survey signals [--json] [--read SOURCE]... [DIR]
+#   ack-survey signals [--json] [--read SOURCE]... [--skip NAME]... [DIR]
 # The catalog is share/signals.yaml: per entry the path pattern (Windows paths apart), the
 # kind, a sentence of meaning and the sensitivity plain, sensitive or secret. It prints:
 #   signals<TAB>N<TAB>R                          N signals and R project roots (only when
@@ -63,6 +80,8 @@
 #                                                a folder with .git, package.json,
 #                                                Cargo.toml, go.mod, cpanfile, ... (names
 #                                                only); the languages those names tell
+#   entry, entries-more                          the lines above (alone only; in the plain
+#                                                survey they come before this section)
 #   profile<TAB>KIND<TAB>NAME<TAB>COUNT          how often a tag was seen, as a signal or a
 #                                                project root, most often first
 #   read<TAB>SOURCE<TAB>VALUE<TAB>COUNT          what a --read source gave (below)
@@ -145,7 +164,8 @@
 # The walk is the one above, with a limit of folders and names; mounts are not entered.
 # Nothing leaves the machine; no network is touched, except the loopback request of
 # --read ollama. --json belongs to signals alone and
-# prints one JSON document with the same parts (signals, roots, profiles, read, readable).
+# prints one JSON document with the same parts (signals, roots, entries, profiles, read,
+# readable).
 # `signals` is the subcommand when it is the first argument; name a folder of that name ./signals.
 # ACK_SURVEY_WAIT bounds the signals walk too.
 # Exit codes: 0 ok, 2 usage error (an unknown option or source, two folders, a bad

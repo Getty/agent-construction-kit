@@ -588,7 +588,7 @@ class SurveyTest(Sandbox):
             except (OSError, AssertionError):
                 self.skipTest("this filesystem refuses such names")
         r = self.ok(d)
-        keys = ("platform", "hub", "project", "family", "signal", "partial",
+        keys = ("platform", "hub", "project", "family", "signal", "entry", "partial",
                 "signals", "found", "root", "profile", "read", "readable", "signals-partial")
         for l in r.stdout.splitlines():
             self.assertIn(l.split(TAB)[0], keys, r.stdout)
@@ -645,6 +645,53 @@ class SurveyTest(Sandbox):
         self.assertFalse(calls.exists(), "the survey ran gpg: %s" % (
             calls.read_text() if calls.exists() else ""))
         self.assertEqual(self.projects(r, d), [("harbor-shop", "2024-03-05", "none")])
+
+    # ---- the entries at the top (persona runs: a folder without a project is not empty)
+
+    def entries(self, r):
+        return [tuple(l[1:]) for l in self.kind(r, "entry")]
+
+    def test_entries_of_a_client_folder(self):
+        # Mara: ~/Kunden holds invoices and wedding photos, no repository, no signal
+        d = self.fresh()
+        for m in ("01", "02", "03", "04"):
+            self.put(d, "Rechnungen/Rechnung-2026-%s.xlsx" % m)
+        for i in range(1, 7):
+            self.put(d, "Hochzeit-Braun/Fotos/IMG_000%d.jpg" % i)
+        want = [("Hochzeit-Braun", "dir", "6", "jpg:6"), ("Rechnungen", "dir", "4", "xlsx:4")]
+        self.assertEqual(self.entries(self.ok(d)), want)
+        self.assertEqual(self.entries(self.ok("signals", d)), want)
+        self.assertEqual(self.kind(self.ok(d), "entries-more"), [])
+
+    def test_entries_of_a_home_folder(self):
+        # Ines: dot entries never, plain folders by name and count, a project once
+        d = self.fresh()
+        self.put(d, ".ssh/config")
+        self.put(d, ".config/docker/config.json")
+        self.put(d, ".bash_history")
+        self.put(d, "homelab/INDEX.md")
+        (d / "homelab" / "docs").mkdir()
+        (d / "dev" / "app-a").mkdir(parents=True)
+        (d / "dev" / "app-b").mkdir(parents=True)
+        self.repo(d, "harbor-shop", "2024-03-05")
+        r = self.ok(d)
+        self.assertEqual(self.entries(r), [("dev", "dir", "0", "-"), ("homelab", "dir", "1", "md:1")])
+        self.assertEqual([p[0] for p in self.projects(r, d)], ["harbor-shop"])
+
+    def test_skip_leaves_a_locked_folder_out(self):
+        d = self.fresh()
+        self.put(d, "Mandanten/Mueller/Akte.docx")
+        self.put(d, "Mandanten/inbox/Brief.pdf")
+        self.put(d, "Vorlagen/Mahnung.docx")
+        for args in (("--skip", "Mandanten"), ("--skip=Mandanten",), ("signals", "--skip", "Mandanten")):
+            with self.subTest(args):
+                r = self.survey(*(args + (str(d),)))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.entries(r), [("Vorlagen", "dir", "1", "docx:1")])
+                self.assertNotIn("Mandanten", r.stdout)
+        r = self.survey("--skip", "a/b", str(d))
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.two_lines(r)
 
     # ---- usage
 

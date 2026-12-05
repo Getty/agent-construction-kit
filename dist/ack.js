@@ -2601,6 +2601,15 @@ var MAX_ROOTS = 500;
 var MAX_MATCHES = 300;
 var MAX_HISTORY_BYTES = 2 * 1024 * 1024;
 var MAX_FILE_BYTES = 256 * 1024;
+var MAX_ENTRIES = 40;
+var MAX_COUNTED = 1e4;
+function extOf(name) {
+  const i = name.lastIndexOf(".");
+  if (i <= 0)
+    return null;
+  const e = name.slice(i + 1).toLowerCase();
+  return /^[a-z0-9]{1,8}$/.test(e) ? e : null;
+}
 var byteCmp = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function globRe(part) {
   return new RegExp(`^${part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`);
@@ -2756,6 +2765,7 @@ function scan(o) {
   }
   const kindOrder = (k) => KINDS.indexOf(k);
   signals.sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind) || byteCmp(a.rel, b.rel));
+  const skip = new Set(o.skip ?? []);
   const roots = [];
   const rootFiles = new Map;
   const markerRes = o.catalog.markers.map((m) => ({ m, re: m.file.includes("*") ? globRe(m.file) : null }));
@@ -2807,7 +2817,7 @@ function scan(o) {
     }
     if (depth >= 2)
       return;
-    const kids = ents.filter((e) => e.isDirectory() && plainName(e.name) && !e.name.startsWith(".") && !skipDir(e.name)).map((e) => e.name).sort(byteCmp);
+    const kids = ents.filter((e) => e.isDirectory() && plainName(e.name) && !e.name.startsWith(".") && !skipDir(e.name) && !(rel === "" && skip.has(e.name))).map((e) => e.name).sort(byteCmp);
     for (const n of kids) {
       const child = rel === "" ? n : `${rel}/${n}`;
       const st = lstatOrNull(abs(child));
@@ -2822,6 +2832,70 @@ function scan(o) {
   if (truncated)
     stop("entries");
   roots.sort((a, b) => byteCmp(a.rel, b.rel));
+  const kindRank = (e) => e.isSymbolicLink() ? 2 : e.isDirectory() ? 0 : e.isFile() ? 1 : -1;
+  const topRoots = new Set(roots.filter((r) => !r.rel.includes("/")).map((r) => r.rel));
+  let top = [];
+  try {
+    top = readdirSync4(o.home, { withFileTypes: true });
+  } catch {}
+  top = top.filter((e) => !e.name.startsWith(".") && plainName(e.name) && !skip.has(e.name) && !topRoots.has(e.name) && kindRank(e) >= 0).sort((a, b) => kindRank(a) - kindRank(b) || byteCmp(a.name, b.name));
+  const visible = (e) => !e.name.startsWith(".") && plainName(e.name);
+  const countDir = (name) => {
+    const none = { name, type: "dir", files: null, more: false, exts: [] };
+    if (skipDir(name) || partial?.reason === "time")
+      return none;
+    if (expired()) {
+      stop("time");
+      return none;
+    }
+    const st = lstatOrNull(abs(name));
+    if (!st || !st.isDirectory() || homeDev && st.dev && st.dev !== homeDev)
+      return none;
+    const exts = new Map;
+    let files = 0;
+    let more = false;
+    const list = (rel) => {
+      try {
+        return readdirSync4(abs(rel), { withFileTypes: true }).filter(visible);
+      } catch {
+        return [];
+      }
+    };
+    const file = (e) => {
+      if (files >= MAX_COUNTED) {
+        more = true;
+        return;
+      }
+      files++;
+      const x = extOf(e.name);
+      if (x)
+        exts.set(x, (exts.get(x) ?? 0) + 1);
+    };
+    for (const e of list(name)) {
+      if (e.isFile())
+        file(e);
+      else if (e.isDirectory() && !skipDir(e.name) && !more) {
+        const sub = lstatOrNull(abs(`${name}/${e.name}`));
+        if (!sub || !sub.isDirectory() || homeDev && sub.dev && sub.dev !== homeDev)
+          continue;
+        for (const f of list(`${name}/${e.name}`))
+          if (f.isFile())
+            file(f);
+      }
+    }
+    const top3 = [...exts].sort((a, b) => b[1] - a[1] || byteCmp(a[0], b[0])).slice(0, 3).map(([x, n]) => `${x}:${n}`);
+    return { name, type: "dir", files, more, exts: top3 };
+  };
+  const entries = top.slice(0, MAX_ENTRIES).map((e) => {
+    if (e.isSymbolicLink())
+      return { name: e.name, type: "link", files: null, more: false, exts: [] };
+    if (e.isFile()) {
+      const x = extOf(e.name);
+      return { name: e.name, type: "file", files: null, more: false, exts: x ? [x] : [] };
+    }
+    return countDir(e.name);
+  });
+  const entriesMore = Math.max(0, top.length - MAX_ENTRIES);
   const fileOf = (rel) => {
     const st = lstatOrNull(abs(rel));
     return st !== null && st.isFile() && st.nlink <= 1 && realRel(rel) !== null;
@@ -3070,7 +3144,7 @@ function scan(o) {
   }
   if (read.some((r) => r.source === "ollama"))
     suggestions.push({ what: "local-wrapper", provider: "ollama", because: "ollama", text: "local models found: create a wrapper?" });
-  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, refused, hardware: hardware(o.home), local, partial };
+  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, refused, hardware: hardware(o.home), local, partial, entries, entriesMore };
 }
 var BUILTINS = new Set([
   "alias",
@@ -3424,6 +3498,8 @@ function signalLines(r, always) {
   }
   for (const root of r.roots)
     out.push(["root", clean(root.path), root.languages.join(",") || "-", root.git ? "git" : "none"].join(TAB2));
+  if (always)
+    out.push(...entryLines(r.entries, r.entriesMore));
   for (const kind of KINDS)
     for (const p of r.profiles[PROFILE_KEYS[kind]] ?? [])
       out.push(["profile", kind, clean(p.name), String(p.count)].join(TAB2));
@@ -3443,6 +3519,12 @@ function signalLines(r, always) {
     out.push(["hardware", String(r.hardware.ramGb), String(r.hardware.cores), r.hardware.freeDiskGb === null ? "-" : String(r.hardware.freeDiskGb)].join(TAB2));
   if (r.partial)
     out.push(["signals-partial", String(r.partial.seconds), r.partial.reason].join(TAB2));
+  return out;
+}
+function entryLines(entries, more) {
+  const out = entries.map((e) => ["entry", e.name, e.type, e.files === null ? "-" : `${e.files}${e.more ? "+" : ""}`, e.exts.join(",") || "-"].join(TAB2));
+  if (more > 0)
+    out.push(`entries-more${TAB2}${more}`);
   return out;
 }
 function signalJson(r) {
@@ -3537,7 +3619,7 @@ ack-survey: ${e.todo}
 function run(argvIn, env, io, opts, now, started) {
   let argv = argvIn;
   const usage = (what) => {
-    throw new Fail(2, what, `usage: ack-survey [signals [--json]] [--read SOURCE]... [DIR] (see the header of ${opts.arg0}).`);
+    throw new Fail(2, what, `usage: ack-survey [signals [--json]] [--read SOURCE]... [--skip NAME]... [DIR] (see the header of ${opts.arg0}).`);
   };
   const slashes = (s) => process.platform === "win32" ? s.replaceAll("\\", "/") : s;
   const signalsOnly = argv[0] === "signals";
@@ -3548,6 +3630,7 @@ function run(argvIn, env, io, opts, now, started) {
     return 0;
   }
   const readSources = [];
+  const skip = [];
   let json = false;
   const rest = [];
   for (let i = 0;i < argv.length; i++) {
@@ -3563,6 +3646,11 @@ function run(argvIn, env, io, opts, now, started) {
       }
       if (!readSources.includes(v))
         readSources.push(v);
+    } else if (a === "--skip" || a.startsWith("--skip=")) {
+      const v = a === "--skip" ? argv[++i] : a.slice(7);
+      if (v === undefined || v === "" || /[/\\]/.test(v))
+        usage("--skip takes the name of one entry at the top of the folder, without a slash.");
+      skip.push(v);
     } else {
       rest.push(a);
     }
@@ -3613,7 +3701,7 @@ function run(argvIn, env, io, opts, now, started) {
         throw e;
       throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
     }
-    return scan({ home: B, shown: S, platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead, ollamaProbe: () => probeOllama(opts.ollamaPort ?? OLLAMA_PORT) });
+    return scan({ home: B, shown: S, platform, catalog, now, started, waitSec: Number(wait), read: readSources, skip, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead, ollamaProbe: () => probeOllama(opts.ollamaPort ?? OLLAMA_PORT) });
   };
   if (signalsOnly) {
     const r = signals();
@@ -3670,6 +3758,8 @@ function run(argvIn, env, io, opts, now, started) {
     return true;
   };
   for (const n of entries(B)) {
+    if (skip.includes(n))
+      continue;
     const p = `${B}/${n}`;
     mark(n, n, p);
     if (!enter(n, p))
@@ -3744,7 +3834,10 @@ function run(argvIn, env, io, opts, now, started) {
     out.push(`signal${TAB3}pipeline${TAB3}${pipeline.join(", ")}`);
   if (platform === "windows")
     out.push(`signal${TAB3}machine${TAB3}windows`);
-  for (const l of signalLines(signals(), false))
+  const sig = signals();
+  const own = new Set([...proj, ...hubs].filter((r) => !r.includes("/")));
+  out.push(...entryLines(sig.entries.filter((e) => !own.has(e.name)), sig.entriesMore));
+  for (const l of signalLines(sig, false))
     out.push(l);
   if (partial)
     out.push(`partial${TAB3}${Math.floor((now() - started) / 1000)}`);

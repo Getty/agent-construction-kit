@@ -79,9 +79,9 @@ teams, passes work between them and holds a card for this computer.
 
 1. Open a terminal and start Claude Code in your home folder: `cd`, then `claude`.
 2. Type `/agent-setup`. It says once that what it reads goes to the model service this
-   session runs on, and asks whether there is a folder it must never open. Then it asks:
-   "May I look at the folder names in your home folder? I read names, whether files exist
-   and the date of each repository's last commit, never what is inside a file." Your yes
+   session runs on, and asks one question: "May I look at the folder names in your home
+   folder? I read names, whether files exist and the date of each repository's last
+   commit, never what is inside a file. Name any folder I must leave out." Your yes
    covers `ack-survey`, the command that looks, and it runs only after that yes; before
    it nothing of the home folder is read. On a no it asks only questions, and you name
    the folders.

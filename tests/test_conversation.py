@@ -194,7 +194,6 @@ class ConversationTest(unittest.TestCase):
                       "scan only that folder, never the home folder",
                       "always with the directory (without one it scans the home folder)",
                       "In a folder without code, open files only after a yes that names their kind",
-                      "Each `--read SOURCE` after its own yes that says what for",
                       "What no command reports, you ask",
                       "Never read keys, tokens, `.env` files, password stores or browser profiles"):
             self.assertIn(words, scan)
@@ -220,8 +219,8 @@ class ConversationTest(unittest.TestCase):
     def test_a_question_ends_the_message_and_the_scan_waits_for_its_answer(self):
         # the first live run asked for the closed folders and scanned in the same message
         # (mutation: drop the rule from either file, or move the wait behind the scan)
-        rule = ("A question ends your message. Run nothing and decide nothing until the answer is "
-                "there; what you asked in a message is not answered by your next tool call.")
+        rule = ("A question ends your message: no tool call follows it, and nothing runs or is decided "
+                "until the answer is there.")
         raw = read(REFS / "setup-conversation.md")
         self.assertIn(rule, squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0]))
         self.assertIn(rule, squash(raw.partition("\n## Contents")[0]))
@@ -264,11 +263,9 @@ class ConversationTest(unittest.TestCase):
         order = ("The user says that nothing may leave the machine or go online: your next message says",
                  "this session itself sends what it reads to its model service (name it)",
                  "cannot be kept in this session",
-                 "non-confidential material only, with named folders only, or to stop",
-                 "Until the answer run no command that reaches the network",
-                 "`skilletor available`", "`claude plugin`", "`curl`", "a web search or fetch",
-                 "read no file of the user's",
-                 "After it, only what works without the network",
+                 "No tool call until the answer",
+                 "then only what works without the network",
+                 "`skilletor available`", "`claude plugin`", "`curl`", "web search or fetch",
                  'named once as "not without your yes"')
         for words in order:
             self.assertIn(words, talk)
@@ -315,8 +312,6 @@ class ConversationTest(unittest.TestCase):
         # (mutation: drop the sentence, or let a limit wait for a file)
         raw = read(REFS / "setup-conversation.md")
         understand = squash(raw.partition("\n## Understand")[2].partition("\n## ")[0])
-        self.assertIn("After the scan, your next message mirrors back and asks: no further reading, no "
-                      "`skilletor` or other lookups first.", understand)
         scan = squash(raw.partition("\n## Scan")[2].partition("\n## ")[0])
         self.assertIn('A yes for one thing only ("only host-a") closes everything else', scan)
         self.assertIn("A limit holds from the message that sets it, kept as a list in this talk, not "
@@ -345,7 +340,8 @@ class ConversationTest(unittest.TestCase):
         # twice, a survey of each subfolder, `ls` of `~/.ssh` and `cat` of a file
         # (mutation: drop a part, or let the key folders be listed)
         scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
-        order = ('ask once, in these words: "May I look at the folder names in your home folder?',
+        order = ('that message asks one question instead, in these words: "May I look at the folder '
+                 'names in your home folder?',
                  "Its lines are the whole scan: what they do not name you ask in the mirror, never look up",
                  "no second survey", "no `--help`", "no listing", "no file opened")
         for words in order:
@@ -360,12 +356,72 @@ class ConversationTest(unittest.TestCase):
                                (MACHINE_SKILL, '"Shall I go on with this model?')):
             text = read(path)
             talk = squash(text.partition("\n## Talking with the user")[2].partition("\n## ")[0])
-            self.assertIn('An answer that picks none of the ways you offered ("yes" to an either-or) gets '
+            self.assertIn('An answer that picks none of the ways you offered ("yes" to a choice) gets '
                           "one short question back, never your guess", talk, path.parent.name)
             step = squash(re.search(r"^## Step 0:.*?(?=^## )", text, re.S | re.M).group(0))
             self.assertIn(question, step, path.parent.name)
             self.assertIn("(For Opus or Fable, which I recommend, type `/model` first.)", step, path.parent.name)
             self.assertNotIn("Switch with `/model`", step, path.parent.name)
+
+    def test_no_tool_call_between_the_survey_and_the_mirror(self):
+        # runs 4, Ines: after the survey a `grep` in the kit, `--read ssh-hosts` without its own yes,
+        # `ssh host-a` (allowed unasked in the same message) and `docker ps`, then the mirror
+        # (mutation: drop a part, let a source run before the confirmation, or link the systems early)
+        raw = read(REFS / "setup-conversation.md")
+        understand = squash(raw.partition("\n## Understand")[2].partition("\n## ")[0])
+        order = ("After the scan, your next step is the message that mirrors back and asks: no tool call "
+                 "before it", "**Confirm**", "**Only then look further**", "each `--read SOURCE`",
+                 "`--read SOURCE`, each other system (", "every command outside the kit (`docker`, `git`; the kit's own files only where a stage "
+                 "names them)", "each after its own question that says what for, even if allowed earlier")
+        for words in order:
+            self.assertIn(words, understand)
+        self.assertEqual([understand.index(w) for w in order], sorted(understand.index(w) for w in order))
+        self.assertIn("reaching one waits for item 5", understand)
+        scan = squash(raw.partition("\n## Scan")[2].partition("\n## ")[0])
+        self.assertNotIn("--read SOURCE", scan)
+        self.assertNotIn("reaching-systems.md", scan)
+        rows = {re.search(r"\*\*([A-Za-z ]+)\*\*", r[0]).group(1): r
+                for _, r in tables(re.search(r"^## Step 3:.*?(?=^## )", read(SKILL), re.S | re.M).group(0), "Stage")}
+        self.assertNotIn("ack-survey signals", rows["Scan"][1])
+        self.assertIn("mirror back at once, no tool call before it", rows["Understanding"][1])
+        self.assertIn("only then more (`ack-survey signals`, other systems), each after its own question",
+                      rows["Understanding"][1])
+        self.assertIn("after the yes, a system the user lets you reach", rows["Understanding"][2])
+
+    def test_nothing_is_called_empty_without_a_line(self):
+        # runs 4, Mara: "the folder seems empty" after a survey that named nothing; it held 10 files
+        # (mutation: drop the sentence)
+        understand = squash(read(REFS / "setup-conversation.md").partition("\n## Understand")[2]
+                            .partition("\n## ")[0])
+        self.assertIn("Call a folder empty, or say nothing is there, only when a line of the survey shows "
+                      "it; otherwise ask.", understand)
+
+    def test_the_home_consent_is_one_question_with_its_exceptions(self):
+        # runs 4, Ines: the scan consent and the closed folder in one message, two questions
+        # (mutation: bring the second question back, or drop the exceptions)
+        scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
+        self.assertIn('never what is inside a file. Name any folder I must leave out." It is one consent '
+                      "with its exceptions; ask nothing beside it.", scan)
+        self.assertIn('Is there a folder I must never open?" (the home folder: item 3)', scan)
+        self.assertIn("One question per message, a consent too,",
+                      squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0]))
+        readme = squash(read(ROOT / "README.md"))
+        self.assertIn("Name any folder I must leave out.", readme)
+        self.assertNotIn("asks whether there is a folder it must never open. Then it asks", readme)
+
+    def test_the_network_question_names_its_three_ways(self):
+        # runs 4, Kanzlei: "How shall I go on?" without the ways, then `ls` behind the question
+        # (mutation: drop a way, or the wait)
+        talk = squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0])
+        self.assertIn('and asks: "Shall I go on with non-confidential material only, only with folders you '
+                      'name, or stop?" No tool call until the answer', talk)
+
+    def test_the_ask_count_stays_silent(self):
+        # runs 4, Ines: "Ask count: 1 of 7", "my question (2 of 7)" (mutation: drop "silently")
+        talk = squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0])
+        self.assertIn("Count asking messages silently, consents included; only after seven tell the user how "
+                      "many remain and offer the minimum.", talk)
+        self.assertNotIn("Count every asking message", talk)
 
     def test_the_light_form_is_buildable_and_checked_by_hand(self):
         # (mutation: let `ack-team check` run on it, or let a no to the history end the setup)
@@ -378,8 +434,7 @@ class ConversationTest(unittest.TestCase):
                       "What is the one task I should help with here?"):
             self.assertIn(words, light)
         skill = squash(read(SKILL))
-        for words in ("Count every asking message, consents included: after seven, say how many remain "
-                      "and offer the minimum",
+        for words in ("only after seven tell the user how many remain and offer the minimum",
                       "The user may stop at any time: say once what exists by then, and delete nothing "
                       "unasked",
                       "its agreed files, its check by hand, then Step 6",

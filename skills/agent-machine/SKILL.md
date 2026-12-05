@@ -31,7 +31,7 @@ A look at what is on this computer (projects, services, other systems) belongs t
 - One question per message, each with your recommendation, in everyday words ("Should
   this starter ask you before it changes files? I recommend yes."), never flag names;
   never again what the user already said. An answer that picks none of the ways you
-  offered ("yes" to an either-or) gets one short question back, never your guess.
+  offered ("yes" to a choice) gets one short question back, never your guess.
 - After each step, one sentence on what works now. Before the first command, say that
   Claude Code may ask them to allow each command: that is its normal safety question.
 - Nothing leaves this machine without their word, given after you said what goes where.

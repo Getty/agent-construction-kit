@@ -8,7 +8,7 @@ import { absDir, ackPaths, kebab, onPath, sameDir, shown, type Env } from "../li
 import { stdio } from "./sysio.ts";
 import { CatalogError, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
 import { probeOllama, OLLAMA_PORT } from "./signals-ollama.ts";
-import { scan, signalJson, signalLines, type Platform } from "./signals.ts";
+import { entryLines, scan, signalJson, signalLines, type Platform } from "./signals.ts";
 
 const TAB = "\t";
 
@@ -126,7 +126,7 @@ export function survey(argv: string[], env: Env, io: SurveyIo, opts: SurveyOpts)
 function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: () => number, started: number): number {
   let argv = argvIn;
   const usage = (what: string): never => {
-    throw new Fail(2, what, `usage: ack-survey [signals [--json]] [--read SOURCE]... [DIR] (see the header of ${opts.arg0}).`);
+    throw new Fail(2, what, `usage: ack-survey [signals [--json]] [--read SOURCE]... [--skip NAME]... [DIR] (see the header of ${opts.arg0}).`);
   };
   const slashes = (s: string) => (process.platform === "win32" ? s.replaceAll("\\", "/") : s);
 
@@ -138,6 +138,7 @@ function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: ()
     return 0;
   }
   const readSources: Source[] = [];
+  const skip: string[] = [];
   let json = false;
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -151,6 +152,10 @@ function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: ()
         usage(`--read takes one source of ${SOURCES.join(", ")}.`);
       }
       if (!readSources.includes(v as Source)) readSources.push(v as Source);
+    } else if (a === "--skip" || a.startsWith("--skip=")) {
+      const v = a === "--skip" ? argv[++i] : a.slice(7);
+      if (v === undefined || v === "" || /[/\\]/.test(v)) usage("--skip takes the name of one entry at the top of the folder, without a slash.");
+      skip.push(v!);
     } else {
       rest.push(a);
     }
@@ -199,7 +204,7 @@ function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: ()
       if (!(e instanceof CatalogError)) throw e;
       throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
     }
-    return scan({ home: B, shown: S, platform: platform as Platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead, ollamaProbe: () => probeOllama(opts.ollamaPort ?? OLLAMA_PORT) });
+    return scan({ home: B, shown: S, platform: platform as Platform, catalog, now, started, waitSec: Number(wait), read: readSources, skip, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead, ollamaProbe: () => probeOllama(opts.ollamaPort ?? OLLAMA_PORT) });
   };
   if (signalsOnly) {
     const r = signals();
@@ -251,6 +256,7 @@ function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: ()
 
   // the walk: names only, two levels
   for (const n of entries(B)) {
+    if (skip.includes(n)) continue;
     const p = `${B}/${n}`;
     mark(n, n, p);
     if (!enter(n, p)) continue;
@@ -312,7 +318,11 @@ function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: ()
   if (content.length) out.push(`signal${TAB}content${TAB}${content.join(", ")}`);
   if (pipeline.length) out.push(`signal${TAB}pipeline${TAB}${pipeline.join(", ")}`);
   if (platform === "windows") out.push(`signal${TAB}machine${TAB}windows`);
-  for (const l of signalLines(signals(), false)) out.push(l);
+  const sig = signals();
+  // the entries at the top; a project or an admin there has its own line
+  const own = new Set([...proj, ...hubs].filter((r) => !r.includes("/")));
+  out.push(...entryLines(sig.entries.filter((e) => !own.has(e.name)), sig.entriesMore));
+  for (const l of signalLines(sig, false)) out.push(l);
   if (partial) out.push(`partial${TAB}${Math.floor((now() - started) / 1000)}`);
   io.out(out.map((l) => `${l}\n`).join(""));
   return 0;

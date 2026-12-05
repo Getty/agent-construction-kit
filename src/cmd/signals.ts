@@ -88,6 +88,18 @@ export interface Hardware {
   freeDiskGb: number | null;
 }
 
+/** A visible entry at the top of the surveyed folder: its name, its kind and, for a folder, how many files lie in it and one level further down. */
+export interface TopEntry {
+  name: string;
+  type: "dir" | "file" | "link";
+  /** Files in the folder and in its folders; null: not counted (a file, a link, a skipped or mounted folder, the time bound). */
+  files: number | null;
+  /** The count stopped at its limit: there are more. */
+  more: boolean;
+  /** A folder: the commonest endings as `ext:count`, at most three; a file: its ending. */
+  exts: string[];
+}
+
 export interface SignalsResult {
   platform: Platform;
   home: string;
@@ -106,6 +118,10 @@ export interface SignalsResult {
   /** Local model runtimes: ollama by its folder and by its program on PATH. */
   local: { ollama: { folder: boolean; program: boolean } };
   partial: { seconds: number; reason: "time" | "entries" } | null;
+  /** The visible entries at the top, folders first; a project root is not repeated here. */
+  entries: TopEntry[];
+  /** How many entries are left out past the limit. */
+  entriesMore: number;
 }
 
 export interface ScanOpts {
@@ -129,6 +145,8 @@ export interface ScanOpts {
   onRead?: ((rel: string) => void) | undefined;
   /** The local model list of ollama (names only), asked for only after `--read ollama`; null: no answer. */
   ollamaProbe?: (() => string[] | null) | undefined;
+  /** Names at the top the user has locked: never entered, counted or named. */
+  skip?: readonly string[] | undefined;
   /** Tests: what the file system says about a file is replaced (a Windows file without an id, a macOS placeholder). */
   statOverride?: ((rel: string) => { ino?: bigint; blocks?: bigint } | undefined) | undefined;
 }
@@ -192,6 +210,16 @@ const MAX_ROOTS = 500;
 const MAX_MATCHES = 300;
 const MAX_HISTORY_BYTES = 2 * 1024 * 1024;
 const MAX_FILE_BYTES = 256 * 1024;
+const MAX_ENTRIES = 40;
+const MAX_COUNTED = 10000;
+
+/** The ending of a file name, lower case, when it looks like one (letters and digits, at most eight). */
+function extOf(name: string): string | null {
+  const i = name.lastIndexOf(".");
+  if (i <= 0) return null;
+  const e = name.slice(i + 1).toLowerCase();
+  return /^[a-z0-9]{1,8}$/.test(e) ? e : null;
+}
 
 const byteCmp = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
@@ -360,6 +388,7 @@ export function scan(o: ScanOpts): SignalsResult {
   signals.sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind) || byteCmp(a.rel, b.rel));
 
   // ---- project roots: names only, two levels below home, no link entered
+  const skip = new Set(o.skip ?? []);
   const roots: Root[] = [];
   const rootFiles = new Map<string, Set<string>>();
   const markerRes = o.catalog.markers.map((m) => ({ m, re: m.file.includes("*") ? globRe(m.file) : null }));
@@ -405,7 +434,7 @@ export function scan(o: ScanOpts): SignalsResult {
       }
     }
     if (depth >= 2) return;
-    const kids = ents.filter((e) => e.isDirectory() && plainName(e.name) && !e.name.startsWith(".") && !skipDir(e.name)).map((e) => e.name).sort(byteCmp);
+    const kids = ents.filter((e) => e.isDirectory() && plainName(e.name) && !e.name.startsWith(".") && !skipDir(e.name) && !(rel === "" && skip.has(e.name))).map((e) => e.name).sort(byteCmp);
     for (const n of kids) {
       const child = rel === "" ? n : `${rel}/${n}`;
       const st = lstatOrNull(abs(child));
@@ -417,6 +446,66 @@ export function scan(o: ScanOpts): SignalsResult {
   inspect("", 0);
   if (truncated) stop("entries");
   roots.sort((a, b) => byteCmp(a.rel, b.rel));
+
+  // ---- the entries at the top: names, kinds and counts of files, never a content
+  const kindRank = (e: Dirent): number => (e.isSymbolicLink() ? 2 : e.isDirectory() ? 0 : e.isFile() ? 1 : -1);
+  const topRoots = new Set(roots.filter((r) => !r.rel.includes("/")).map((r) => r.rel));
+  let top: Dirent[] = [];
+  try {
+    top = readdirSync(o.home, { withFileTypes: true });
+  } catch {
+    // no rights are no error
+  }
+  top = top.filter((e) => !e.name.startsWith(".") && plainName(e.name) && !skip.has(e.name) && !topRoots.has(e.name) && kindRank(e) >= 0).sort((a, b) => kindRank(a) - kindRank(b) || byteCmp(a.name, b.name));
+  const visible = (e: Dirent): boolean => !e.name.startsWith(".") && plainName(e.name);
+  const countDir = (name: string): TopEntry => {
+    const none: TopEntry = { name, type: "dir", files: null, more: false, exts: [] };
+    if (skipDir(name) || partial?.reason === "time") return none;
+    if (expired()) {
+      stop("time");
+      return none;
+    }
+    const st = lstatOrNull(abs(name));
+    if (!st || !st.isDirectory() || (homeDev && st.dev && st.dev !== homeDev)) return none;
+    const exts = new Map<string, number>();
+    let files = 0;
+    let more = false;
+    const list = (rel: string): Dirent[] => {
+      try {
+        return readdirSync(abs(rel), { withFileTypes: true }).filter(visible);
+      } catch {
+        return [];
+      }
+    };
+    const file = (e: Dirent): void => {
+      if (files >= MAX_COUNTED) {
+        more = true;
+        return;
+      }
+      files++;
+      const x = extOf(e.name);
+      if (x) exts.set(x, (exts.get(x) ?? 0) + 1);
+    };
+    for (const e of list(name)) {
+      if (e.isFile()) file(e);
+      else if (e.isDirectory() && !skipDir(e.name) && !more) {
+        const sub = lstatOrNull(abs(`${name}/${e.name}`));
+        if (!sub || !sub.isDirectory() || (homeDev && sub.dev && sub.dev !== homeDev)) continue;
+        for (const f of list(`${name}/${e.name}`)) if (f.isFile()) file(f);
+      }
+    }
+    const top3 = [...exts].sort((a, b) => b[1] - a[1] || byteCmp(a[0], b[0])).slice(0, 3).map(([x, n]) => `${x}:${n}`);
+    return { name, type: "dir", files, more, exts: top3 };
+  };
+  const entries: TopEntry[] = top.slice(0, MAX_ENTRIES).map((e) => {
+    if (e.isSymbolicLink()) return { name: e.name, type: "link", files: null, more: false, exts: [] };
+    if (e.isFile()) {
+      const x = extOf(e.name);
+      return { name: e.name, type: "file", files: null, more: false, exts: x ? [x] : [] };
+    }
+    return countDir(e.name);
+  });
+  const entriesMore = Math.max(0, top.length - MAX_ENTRIES);
 
   // ---- what can be read, and what is
   /** A plain file of this home folder: no link on the way or at the end, no second hard link. */
@@ -635,7 +724,7 @@ export function scan(o: ScanOpts): SignalsResult {
     else if (r.value === "OPENAI_API_KEY") suggestions.push({ what: "note", provider: "openai", because: r.value, text: "OpenAI: the kit's way is the proxy with a ChatGPT login, not a key; see providers.md" });
   }
   if (read.some((r) => r.source === "ollama")) suggestions.push({ what: "local-wrapper", provider: "ollama", because: "ollama", text: "local models found: create a wrapper?" });
-  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, refused, hardware: hardware(o.home), local, partial };
+  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, refused, hardware: hardware(o.home), local, partial, entries, entriesMore };
 }
 
 // ---- the readers: each takes text and returns only harmless values
@@ -929,6 +1018,7 @@ export function signalLines(r: SignalsResult, always: boolean): string[] {
     out.push(["found", s.kind, clean(s.path), s.sensitivity, s.type, s.size === null ? "-" : String(s.size), s.mtime ?? "-", s.tag, s.means].join(TAB));
   }
   for (const root of r.roots) out.push(["root", clean(root.path), root.languages.join(",") || "-", root.git ? "git" : "none"].join(TAB));
+  if (always) out.push(...entryLines(r.entries, r.entriesMore));
   for (const kind of KINDS) for (const p of r.profiles[PROFILE_KEYS[kind]] ?? []) out.push(["profile", kind, clean(p.name), String(p.count)].join(TAB));
   for (const v of r.read) out.push(["read", v.source, clean(v.value), String(v.count)].join(TAB));
   for (const v of r.readable) out.push(["readable", v.source, String(v.files.length), v.what, v.files.slice(0, 8).map(clean).join(", ")].join(TAB));
@@ -938,6 +1028,13 @@ export function signalLines(r: SignalsResult, always: boolean): string[] {
   for (const f of r.refused) out.push(["refused", clean(f.rel), f.why, REFUSED_TEXT[f.why]].join(TAB));
   if (always) out.push(["hardware", String(r.hardware.ramGb), String(r.hardware.cores), r.hardware.freeDiskGb === null ? "-" : String(r.hardware.freeDiskGb)].join(TAB));
   if (r.partial) out.push(["signals-partial", String(r.partial.seconds), r.partial.reason].join(TAB));
+  return out;
+}
+
+/** The entry lines: one per entry at the top, then how many are left out. */
+export function entryLines(entries: readonly TopEntry[], more: number): string[] {
+  const out = entries.map((e) => ["entry", e.name, e.type, e.files === null ? "-" : `${e.files}${e.more ? "+" : ""}`, e.exts.join(",") || "-"].join(TAB));
+  if (more > 0) out.push(`entries-more${TAB}${more}`);
   return out;
 }
 
