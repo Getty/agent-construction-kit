@@ -26,7 +26,7 @@ planned agents often never run. These are starting patterns, not agents every te
 | Pattern | Fits when | Tools | `model` |
 |---|---|---|---|
 | `scout` | a bounded investigation of this project needs findings before another assignment | read-only | `haiku` |
-| `researcher` | the work rests on outside interfaces, standards or market knowledge | all but `Edit` | `sonnet` |
+| `researcher` | the work rests on outside interfaces, standards or market knowledge | all but `Edit`, `NotebookEdit` | `sonnet` |
 | `worker` | one owner changes a coherent deliverable or implementation part | all | `inherit` |
 | `test-writer` | a separate test or acceptance-proof assignment has value | all | `sonnet` |
 | `reviewer` | a check needs an independent, explicit evaluation | read-only | `opus` |

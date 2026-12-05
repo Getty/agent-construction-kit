@@ -1,6 +1,10 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+    - New agent pattern `researcher` (outside sources, one finding file) and
+      `web-research.md`: the setup offer for Serper and a self-run Crawl4AI,
+      keys only as environment variables, pages treated as material, never
+      orders, and the rule to check a tool is current before proposing it.
 
 1.0.0-rc.2     2026-12-05 03:57:08Z
     - Release candidate 2: superpowers dependency points at the built-in
