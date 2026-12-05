@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { Sandbox } from "../lib/testlib.ts";
 import { checkDuplicateKeys, parseCatalog, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
 import { touchableDirs, commandCheck, commandName, dateOf, historyCommands, projectName, registryKeys, remoteHost, remoteHosts, remoteOwner, scan, type ScanOpts, signalJson, signalLines, sshHosts, type Platform } from "./signals.ts";
@@ -10,6 +10,9 @@ import { survey } from "./survey.ts";
 const root = join(import.meta.dir, "..", "..");
 const catalog = loadCatalog(join(root, "share", "signals.yaml"));
 const posix = process.platform !== "win32";
+// The platform the tests that put programs on PATH must claim: the command check stats real files, so it
+// follows the host (a Windows host has no executable bit and drive letter paths, whatever platform is simulated).
+const hostPlatform: Platform = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
 const sandboxes: Sandbox[] = [];
 const MARK = "TOPSECRET-9f3a";
 
@@ -165,7 +168,7 @@ describe("what is never read", () => {
     const sb = sandbox();
     secretHome(sb);
     tools(sb, "ls", "git", "make", "mysql");
-    const values = (src: Source) => analyze(sb, [src]);
+    const values = (src: Source) => analyze(sb, [src], { platform: hostPlatform });
     const ssh = values("ssh-hosts");
     expect(ssh.opened).toEqual([".ssh/config"]);
     expect(ssh.r.read).toEqual([
@@ -335,7 +338,9 @@ describe("the limits", () => {
     expect(win.r.signals.find((s) => s.rel === "Documents/PowerShell")?.tag).toBe("powershell");
     const code = win.r.signals.find((s) => s.rel === "AppData/Roaming/Code")!;
     expect(code.tag).toBe("vscode");
-    expect(code.path).not.toContain("\\");
+    // the folder the test names as "shown" is the sandbox's own spelling; the part the scan adds has forward slashes
+    expect(code.path.startsWith(sb.home)).toBe(true);
+    expect(code.path.slice(sb.home.length)).toBe("/AppData/Roaming/Code");
     expect(win.r.signals.find((s) => s.rel === "scoop")?.tag).toBe("scoop");
     expect(win.opened.filter((x) => x.startsWith("AppData"))).toEqual([]);
     expect(JSON.stringify(win.r)).not.toContain(MARK);
@@ -510,7 +515,7 @@ describe("the history reader on messy files", () => {
     const line = "mysql -pAAAA\n";
     put(sb, ".bash_history", line.repeat(161400));
     tools(sb, "mysql", "AAAA");
-    const r = analyze(sb, ["history"]).r;
+    const r = analyze(sb, ["history"], { platform: hostPlatform }).r;
     expect(r.read.map((x) => x.value)).toEqual(["mysql"]);
   });
 });
@@ -560,7 +565,11 @@ describe("the limits hold", () => {
     const sb = sandbox();
     put(sb, ".bashrc");
     // a far-future time: some file systems keep it (tmpfs), others clamp it (ext4: year 2446); either way no error
-    utimesSync(join(sb.home, ".bashrc"), 1e12, 1e12);
+    try {
+      utimesSync(join(sb.home, ".bashrc"), 1e12, 1e12);
+    } catch {
+      // Windows takes no such time (EINVAL): the file keeps its own time, which the checks below accept too
+    }
     const f = analyze(sb).r.signals.find((x) => x.rel === ".bashrc");
     expect(f).toBeDefined();
     expect(f?.mtime === null || /^\d{4,}-\d{2}-\d{2}$/.test(String(f?.mtime))).toBe(true);
@@ -749,7 +758,7 @@ describe("publishers, owners, provider variables, hardware", () => {
     const sb = sandbox();
     dir(sb, ".ollama");
     tools(sb, "ollama");
-    const r = analyze(sb).r;
+    const r = analyze(sb, [], { platform: hostPlatform }).r;
     expect(r.local.ollama).toEqual({ folder: true, program: true });
     expect(signalLines(r, true)).toContain("local\tollama\tfolder,program");
     expect(r.hardware.ramGb).toBeGreaterThan(0);
@@ -797,7 +806,7 @@ describe("round three", () => {
     const sb = sandbox();
     put(sb, "Documents/app/package.json", `{"name":"${"cloudy"}"}`);
     put(sb, "dev/app/package.json", `{"name":"local"}`);
-    const fake = (rel: string) => (rel.startsWith("Documents/") ? { blocks: 0n } : undefined);
+    const fake = (rel: string) => (rel.startsWith("Documents/") ? { blocks: 0n } : { blocks: 8n }); // NTFS reports no blocks at all: say what macOS would
     const { r, opened } = analyze(sb, ["project-names"], { platform: "macos", more: { statOverride: fake } });
     expect(opened).toEqual(["dev/app/package.json"]);
     expect(r.read.map((x) => x.value)).toEqual(["local"]);
@@ -849,13 +858,13 @@ describe("round three", () => {
   });
 
   test("PATH entries on a network path are never touched; on Windows only the local drives count", () => {
-    expect(touchableDirs("//server/share/bin:/usr/bin:\\\\srv\\x", "linux")).toEqual(["/usr/bin"]);
+    expect(touchableDirs(["//server/share/bin", "/usr/bin", "\\\\srv\\x"].join(delimiter), "linux")).toEqual(["/usr/bin"]);
     expect(touchableDirs("\\\\server\\share\\bin;C:\\Windows;D:\\tools;//srv/x;c:/git/bin", "windows", ["C"])).toEqual(["C:\\Windows", "c:/git/bin"]);
     expect(touchableDirs("C:\\Windows;D:\\tools", "windows")).toEqual([]);
     const sb = sandbox();
     tools(sb, "real");
-    expect(commandCheck(sb.bin, "linux")("real")).toBe(true);
-    expect(commandCheck(`/${sb.bin}`, "linux")("real")).toBe(false); // //tmp/... names the same folder, but is the network spelling
+    expect(commandCheck(sb.bin, hostPlatform)("real")).toBe(true);
+    if (posix) expect(commandCheck(`/${sb.bin}`, "linux")("real")).toBe(false); // //tmp/... names the same folder, but is the network spelling
   });
 });
 
