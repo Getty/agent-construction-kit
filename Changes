@@ -10,11 +10,10 @@ Revision history for agent-construction-kit
       starts from a worker and a reviewer that use superpowers. Marketplace
       note: Claude Code installs a dependency from another marketplace only
       when the marketplace allows it (allowCrossMarketplaceDependenciesOn).
-    - ack-doctor: tool:curl is now tool:download (curl or wget, the tools of
-      the getty-bun starter; none on Windows); probe-local asks over HTTP
-      itself and needs no curl; on Windows a program is also found as .cmd
-      or .ps1. After this upgrade every existing install reports kit-data
-      warn once, since the starters' copy now covers bootstrap/ and dist/ as
+    - ack-doctor: the tool:curl line is gone (the kit needs no curl of its
+      own; the getty-bun starter reports a missing downloader itself);
+      probe-local asks over HTTP itself. After this upgrade every existing
+      install reports kit-data warn once, since the starters' copy now covers bootstrap/ and dist/ as
       well: running ack-wrappers install once again refreshes it.
     - Agents name their skills in a top-level skills: list, which Claude Code
       loads when it starts the agent; the team build writes it so, and the

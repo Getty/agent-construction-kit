@@ -90,25 +90,6 @@ describe("finding programs", () => {
     const onp = sb.write("fakebin/claude", "#!/bin/sh\n", 0o755);
     expect(findClaude(sb.env())).toBe(onp);
   });
-  test("onPath on Windows also finds NAME.cmd and NAME.ps1 (fake files, the platform faked)", () => {
-    const real = Object.getOwnPropertyDescriptor(process, "platform")!;
-    const dir = join(sb.root, "winbin");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "shimmed.cmd"), "@echo off\n");
-    writeFileSync(join(dir, "scripted.ps1"), "\n");
-    writeFileSync(join(dir, "plain.exe"), "\n");
-    const e = { PATH: dir };
-    try {
-      Object.defineProperty(process, "platform", { value: "win32" });
-      expect(onPath("shimmed", e)).toBe(`${dir}/shimmed.cmd`);
-      expect(onPath("scripted", e)).toBe(`${dir}/scripted.ps1`);
-      expect(onPath("plain", e)).toBe(`${dir}/plain.exe`);
-      expect(onPath("absent", e)).toBe("");
-    } finally {
-      Object.defineProperty(process, "platform", real);
-    }
-    if (posix) expect(onPath("shimmed", e)).toBe("");
-  });
   test.skipIf(!posix)("proxy: PATH, then the fallback folders; ACK_PROXY_BIN set but missing means none", () => {
     const e = sb.env({ HOME: join(sb.root, "h2") });
     expect(findProxy(e)).toBeNull();

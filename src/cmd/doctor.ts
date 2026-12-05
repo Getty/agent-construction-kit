@@ -3,9 +3,9 @@
 // ok|missing|warn|info. Exit 0 when no required line is missing, 1 when one is, 2 when the
 // install is broken (the share directory next to bin/ is missing).
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ackPaths, findClaude, homeOf, findProxy, onPath, runBounded, kitSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
+import { ackPaths, findClaude, findProxy, onPath, runBounded, kitSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
 import { launchable } from "../lib/winexec.ts";
 import { stdio } from "./sysio.ts";
 
@@ -184,33 +184,6 @@ export function readTabs(line: string, n: number): string[] {
   }
   out.push(rest.replace(/\t+$/, ""));
   return out;
-}
-
-/**
- * Bun of the pinned version is installed: a slot <GETTY_HOME or ~/.getty>/runtimes/bun/<pin>/<target>
- * with bin/bun (the starter's layout). An unreadable pin counts as "any version".
- */
-export function bunSlotPresent(root: string, env: Env): boolean {
-  let pin = "";
-  try {
-    pin = String((JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { gettyBun?: { bunVersion?: unknown } }).gettyBun?.bunVersion ?? "");
-  } catch {
-    // no pin readable
-  }
-  const base = join(env["GETTY_HOME"] || join(homeOf(env), ".getty"), "runtimes", "bun");
-  const hasBin = (dir: string): boolean => {
-    try {
-      return readdirSync(dir).some((t) => isReadable(join(dir, t, "bin", process.platform === "win32" ? "bun.exe" : "bun")));
-    } catch {
-      return false;
-    }
-  };
-  if (pin !== "") return hasBin(join(base, pin));
-  try {
-    return readdirSync(base).some((v) => hasBin(join(base, v)));
-  } catch {
-    return false;
-  }
 }
 
 const firstLine = (s: string): string => s.split("\n")[0]!;
@@ -489,25 +462,11 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
     if (p !== "") emit(`tool:${n}`, "ok", p);
     else emit(`tool:${n}`, missingStatus, missingDetail);
   };
-  // tool:download: the getty-bun starter (bootstrap/getty-bun.sh) fetches Bun with curl or wget
-  // and knows no other tool; the PowerShell starter on Windows needs neither, so no line there.
-  const downloadLine = (): void => {
-    if (process.platform === "win32") return;
-    const p = onPath("curl", env) || onPath("wget", env);
-    if (p !== "") {
-      emit("tool:download", "ok", p);
-    } else if (bunSlotPresent(opts.root, env)) {
-      emit("tool:download", "warn", "neither curl nor wget is installed; Bun is installed, but a Bun update could not be downloaded; install curl with the system's package manager");
-    } else {
-      emit("tool:download", "missing", "Bun cannot be downloaded: neither curl nor wget is installed and Bun is not installed yet; install curl with the system's package manager and run this again", true);
-    }
-  };
   toolLine("karr", "not installed (optional)", "info");
   const proxy = findProxy(env);
   if (proxy !== null) emit("tool:claude-code-proxy", "ok", proxy.onPath ? shown(proxy.path) : `${shown(proxy.path)} (not on PATH)`);
   else emit("tool:claude-code-proxy", "info", "not installed (optional)");
   toolLine("uvx", "needed only for the MiniMax MCP server", "info");
-  downloadLine();
 
   // ---------------------------------------------------------------- kit-data
   // install leaves a checksum of the plugin's share/, bootstrap/ and dist/ in the copy the starters run

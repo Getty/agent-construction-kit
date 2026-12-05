@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Sandbox } from "../lib/testlib.ts";
-import { bunSlotPresent, doctor, missingProgram, parseCodexPlugins, parseHermesPlugins, parsePlugins, pluginState, readTabs, urlHost } from "./doctor.ts";
+import { doctor, missingProgram, parseCodexPlugins, parseHermesPlugins, parsePlugins, pluginState, readTabs, urlHost } from "./doctor.ts";
 
 const root = join(import.meta.dir, "..", "..");
 const posix = process.platform !== "win32";
@@ -90,9 +90,7 @@ async function run(plugins: string, markets: string, extra: Record<string, strin
   sb.fakeBun("claude", CLAUDE);
   sb.write("home dir/plugins.txt", plugins);
   sb.write("home dir/marketplaces.txt", markets);
-  // a download tool, so tool:download is ok; a test that wants it gone removes sb.bin/curl
-  sb.fakeBun("curl", "");
-  // only git and bash of the host: no real codex, hermes, curl or wget can be found
+  // only git and bash of the host: no real codex or hermes can be found
   const tools = join(sb.root, "tools");
   mkdirSync(tools, { recursive: true });
   for (const t of ["git", "bash"]) {
@@ -265,58 +263,5 @@ describe("doctor: superpowers is required", () => {
     });
     expect(r.code).toBe(0);
     expect(r.out.split("\n").filter(Boolean).every((l) => l.split("\t").length === 3)).toBe(true);
-  });
-});
-
-describe("doctor: tool:download", () => {
-  const sk = (sb: Sandbox) => sb.fakeBun("skilletor", 'console.log("1")');
-  const noCurl = (sb: Sandbox) => {
-    sk(sb);
-    rmSync(join(sb.bin, "curl"));
-  };
-  const withSlot = (sb: Sandbox) => {
-    const pin = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).gettyBun.bunVersion as string;
-    sb.write(`home dir/.getty/runtimes/bun/${pin}/linux-x64/bin/bun`, "#!/bin/sh\n", 0o755);
-  };
-  test.skipIf(!posix)("curl is ok", async () => {
-    const r = await run(GOOD, MARKETS, {}, sk);
-    expect(r.code).toBe(0);
-    expect(r.lines.get("tool:download")?.[0]).toBe("ok");
-    expect(r.lines.has("tool:curl")).toBe(false);
-  });
-  test.skipIf(!posix)("wget alone is ok", async () => {
-    const r = await run(GOOD, MARKETS, {}, (sb) => {
-      noCurl(sb);
-      sb.fakeBun("wget", "");
-    });
-    expect(r.lines.get("tool:download")?.[0]).toBe("ok");
-    expect(r.lines.get("tool:download")?.[1]).toEndWith("/wget");
-  });
-  test.skipIf(!posix)("neither, and Bun not installed: an error that turns the exit code", async () => {
-    const r = await run(GOOD, MARKETS, {}, noCurl);
-    expect(r.lines.get("tool:download")?.[0]).toBe("missing");
-    expect(r.lines.get("tool:download")?.[1]).toContain("Bun cannot be downloaded");
-    expect(r.code).toBe(1);
-  });
-  test.skipIf(!posix)("neither, but Bun is installed: a hint only, exit 0", async () => {
-    const r = await run(GOOD, MARKETS, {}, (sb) => {
-      noCurl(sb);
-      withSlot(sb);
-    });
-    expect(r.lines.get("tool:download")?.[0]).toBe("warn");
-    expect(r.lines.get("tool:download")?.[1]).toContain("Bun is installed");
-    expect(r.code).toBe(0);
-  });
-  test("bunSlotPresent reads the pin and GETTY_HOME", () => {
-    const sb = new Sandbox();
-    sandboxes.push(sb);
-    sb.write("p/package.json", JSON.stringify({ gettyBun: { bunVersion: "9.9.9" } }));
-    const env = { HOME: sb.home, GETTY_HOME: join(sb.root, "gh") };
-    expect(bunSlotPresent(join(sb.root, "p"), env)).toBe(false);
-    sb.write("gh/runtimes/bun/1.0.0/linux-x64/bin/bun", "x");
-    expect(bunSlotPresent(join(sb.root, "p"), env)).toBe(false);
-    sb.write(`gh/runtimes/bun/9.9.9/${process.platform === "win32" ? "windows-x64" : "linux-x64"}/bin/${process.platform === "win32" ? "bun.exe" : "bun"}`, "x");
-    expect(bunSlotPresent(join(sb.root, "p"), env)).toBe(true);
-    expect(bunSlotPresent(join(sb.root, "no-package"), env)).toBe(true);
   });
 });

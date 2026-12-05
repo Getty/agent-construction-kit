@@ -14,7 +14,7 @@ Its step 2 below says which of steps 3 and 4 apply.
 
 ## 1. Prerequisites
 
-Each of these lines with status `missing` gets its fix: offer it, run it after a yes,
+Each of these lines with status `missing` (or, for the two add-on lines below, `warn` "not installed" or "not enabled") gets its fix: offer it, run it after a yes,
 and offer the optional ones each in its own message (other statuses:
 [providers.md](providers.md)).
 
@@ -26,7 +26,6 @@ and offer the optional ones each in its own message (other statuses:
 | `claude` | not on PATH: Claude Code's installer, below the table |
 | `plugin:superpowers` (required) | `claude plugin install superpowers@claude-plugins-official`: planning, brainstorming, test-first work, review; see "superpowers" below |
 | `plugin:superpowers:codex`, `plugin:superpowers:hermes` (only when that harness is installed; a warning) | no stop, exit 0: `codex plugin add superpowers@openai-curated-remote` / `hermes plugins install obra/superpowers --enable`, after a yes |
-| `tool:download` (Linux and macOS; Windows has no such line) | missing: neither `curl` nor `wget`, and Bun is not installed, so the kit cannot load Bun; the user installs curl with the system's package manager (`sudo apt install curl`, on macOS curl is there). Bun already installed: only a hint |
 | `plugin:mattpocock-skills` (optional) | `claude plugin install mattpocock-skills@claude-plugins-official`: a few extra skills for design words; the team builds without it |
 
 Claude Code's installer: `curl -fsSL https://claude.ai/install.sh | bash`; on Windows

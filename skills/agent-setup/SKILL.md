@@ -52,6 +52,7 @@ a non-zero exit is part of the answer, not a crash; each line and exit code, wit
 next step, is in the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)).
 If `bash` itself is not found (Windows without Git for Windows), say exactly that, offer
 to run `winget install Git.Git`, and start over in a new Claude Code session afterwards.
+No doctor line, exit 1, stderr starting with `getty-bun:`: the starter could not load Bun (for example neither curl nor wget on Linux or macOS). Pass the message on word for word, have curl or wget installed (with the user's yes), run the command again.
 
 ## Step 0: the model of this session
 
@@ -68,9 +69,8 @@ another provider, no `via` Anthropic; your system prompt names it.
 
 ## Step 1: the prerequisites
 
-`claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor`,
-`tool:download` (Linux, macOS) all `ok`: skip this step, unless `plugin:superpowers:codex` or
-`plugin:superpowers:hermes` warns. Else fix only those by step 1 of [machine.md](../agent-machine/references/machine.md),
+`claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor` all `ok`: skip this step, unless `plugin:superpowers:codex` or
+`plugin:superpowers:hermes` warns that superpowers is missing or not enabled ("could not ask" offers no install: run `ack-doctor` again). Else fix only those by step 1 of [machine.md](../agent-machine/references/machine.md),
 each add-on in one question ("The team needs one free add-on for Claude Code. May I install it?
 I recommend yes."). On Claude Code superpowers is required: no yes, no team. On Codex and Hermes
 the doctor only warns (exit 0): offer it too; on a no go on, saying what is missing. After an

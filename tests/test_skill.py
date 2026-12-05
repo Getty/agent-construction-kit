@@ -17,7 +17,7 @@ PROVIDER_DIR = ROOT / "share" / "providers"
 AW = str(ROOT / "bin" / "ack-wrappers")
 # the ported commands: their text lives in src/cmd/*.ts, bin/ack-* and share/claude-with start them
 SCRIPTS = sorted(p for p in (ROOT / "bin").iterdir() if p.is_file()) + \
-    [ROOT / "share" / "claude-with", ROOT / "share" / "lib.sh"] + \
+    [ROOT / "share" / "claude-with"] + \
     sorted(p for p in (ROOT / "src" / "cmd").glob("*.ts") if not p.name.endswith(".test.ts"))
 REFS = SKILL_DIR / "references"
 MACHINE_REFS = MACHINE_DIR / "references"
@@ -313,7 +313,7 @@ class SkillTest(Sandbox):
         required = set(re.findall(r'\bemit\("([a-z:]+)", "missing", [^\n]*, true\);', doctor))
         required |= {"plugin:" + n for n in re.findall(r'^\s*pluginLine\("(\S+)", true\);',
                                                        doctor, re.M)}
-        self.assertEqual(len(required), 6, sorted(required))
+        self.assertEqual(len(required), 5, sorted(required))
         for name in sorted(required):
             self.assertIn("`%s`" % name, part["Step 1"], "Step 1 does not name `%s`" % name)
 
@@ -1490,20 +1490,21 @@ class SkillTest(Sandbox):
         self.assertIn({"name": "superpowers", "marketplace": "claude-plugins-official"}, deps)
         self.assertNotIn("version", manifest)
 
-    def test_every_superpowers_and_download_line_of_the_doctor_is_documented(self):
+    def test_every_superpowers_line_of_the_doctor_is_documented(self):
         # the Codex and Hermes lines are templated in doctor.ts (`plugin:superpowers:${id}`),
         # so the line-name scan above cannot see them: read the harness ids instead
         doctor = read(ROOT / "src" / "cmd" / "doctor.ts")
         ids = re.findall(r'^\s*id: "([a-z]+)",\n\s*bin: ', doctor, re.M)
         self.assertEqual(sorted(ids), ["codex", "hermes"])
         step1 = squash(re.search(r"^## Step 1:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
-        for name in ["plugin:superpowers:" + i for i in ids] + ["tool:download"]:
+        for name in ["plugin:superpowers:" + i for i in ids]:
             for where, text in (("Step 1", step1), ("machine.md", squash(read(MACHINE))),
                                 ("providers.md", squash(read(PROVIDERS)))):
                 self.assertIn("`%s`" % name, text, "%s does not name `%s`" % (where, name))
         # Codex and Hermes only warn: the doctor never marks those lines required
         self.assertNotRegex(doctor, r'emit\(name, "missing"')
-        self.assertNotIn("tool:curl", doctor + read(PROVIDERS) + read(MACHINE))
+        for gone in ("tool:curl", "tool:download"):
+            self.assertNotIn(gone, doctor + read(PROVIDERS) + read(MACHINE) + read(SKILL))
 
     def test_superpowers_is_required_and_mattpocock_skills_an_extra(self):
         machine = squash(read(MACHINE))
