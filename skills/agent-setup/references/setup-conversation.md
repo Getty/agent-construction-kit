@@ -24,7 +24,7 @@ understanding is never skipped; the head is [house-and-goals.md](house-and-goals
 | a single folder, no repository | one agent or a skill with a short `CLAUDE.md` ("The light form"); no board, no admin, no look at the home folder |
 | a repository | one team: worker and reviewer, more only with a stated reason; no admin |
 | several repositories the user names | a team each; a lead over them only with the user's yes |
-| the home folder | a team for each area the user confirms; an admin only for two or more, or on request ([team-home.md](team-home.md)) |
+| the home folder | a team for each area the user confirms; an admin only for two or more, or on request |
 
 Offer from below upwards, never force from above: a second area named later is a new offer.
 
@@ -35,8 +35,10 @@ Before you read anything of the user's, say once where it goes: "What I read her
 I must never open?" Then wait: the scan, a listing included, starts only after the answer. A
 folder the user names is never opened and becomes a hazard line in the plan and in
 `CLAUDE.md`; say that an instruction is not a lock: what must stay unread belongs outside the
-folders the AI works in. If the user allows no traffic to that service and no local model can
-take the session (`/agent-machine`), stop before you read any of their data.
+folders the AI works in. A yes for one thing only ("only host-a") closes everything else. A
+limit holds from the message that sets it, kept as a list in this talk, not first in a file.
+If the user allows no traffic to that service and no local model can take the session
+(`/agent-machine`), stop before you read any of their data.
 
 1. Read first what an earlier talk kept ([system-knowledge.md](system-knowledge.md)), so
    nothing is asked twice.
@@ -44,9 +46,9 @@ take the session (`/agent-machine`), stop before you read any of their data.
    `ack-survey signals "<folder>"`, always with the directory (without one it scans the home
    folder). In a folder without code, open files only after a yes that names their kind
    ("May I read the text documents here, not the pictures?").
-3. Started in the home folder: ask once, with the sentence in "The survey" of
-   [team-home.md](team-home.md). That yes covers `ack-survey "<home folder>"` with its
-   signals section: names, sizes, counts and dates, never a content.
+3. Started in the home folder: ask once, with the sentence in "The survey", the only part
+   you read now of [team-home.md](team-home.md). That yes covers `ack-survey "<home folder>"`
+   with its signals section: names, sizes, counts and dates, never a content.
 4. Each `--read SOURCE` after its own yes that says what for ("May I read the host names in
    your SSH configuration, to see which servers you work with?").
 5. What no command reports, you ask: Docker or Kubernetes contexts, network drives, which
@@ -68,7 +70,8 @@ Never read keys, tokens, `.env` files, password stores or browser profiles. Sign
 ## Understand
 
 You want to know what the user does and wants, and you ask them in person: one question per
-message, never a form.
+message, never a form. After the scan, your next message mirrors back and asks: no further
+reading, no `skilletor` or other lookups first.
 
 1. **Mirror back**: say in plain words what you saw and what you conclude ("I see server
    access, Docker and many git folders: it looks as if you run services of your own. Is that
@@ -102,8 +105,8 @@ hint; the user decides; you may propose a topic the file does not list. A topic 
 three now; name the others as later.
 
 Load the card of a confirmed topic, never of all ([topics/](topics/researcher.md) holds one
-file per topic, named by its `id`); a card points at deeper files that you load only when
-you need them.
+file per topic, named by its `id`); its `depth/` file loads only when you need it, and a
+`team-*.md` a card links waits for the plan.
 
 **Freshness**, once for every card: before you recommend a product, a version, a setting or
 a source, check it against its current documentation or release page and say what you
@@ -137,9 +140,6 @@ not yet measured:
    for code and the user's acceptance list as check.
 
 Brainstorming and the plan stay with you, the main agent: they need the user.
-
-Without superpowers (Codex or Hermes after a no): go on with the understanding and the plan,
-say which capability is missing, and write no rule that names superpowers as installed.
 
 ## The plan and the admin
 

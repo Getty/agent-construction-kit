@@ -8,13 +8,13 @@ disable-model-invocation: true
 
 End state: AI helpers that fit what the user does here, as small as the place allows: one agent with a short `CLAUDE.md`, a
 checked team for this folder's project, or, typed in the home folder, a team for each area the user confirms; built only
-after a talk and a plan the user accepted. The user need not know the kit. Open a reference only when its step names it.
+after a talk and a plan the user accepted. Read a file only at the stage that names it (table in Step 3), never ahead.
 Typed after the command ("I have a small shop website here", "I have a homelab and want to develop things"): $ARGUMENTS
 
 Not in this version: an issue tracker as the board; asked for, say so in a sentence and build the team for this folder. Only
-the machine is wanted: that is `/agent-machine`; say so and stop. Presets: a skill this session lists whose description calls
-it a preset for this kit or says it is loaded before the kit's skill (it sees this plugin when `ack-doctor` is on PATH); load
-every one yourself (Skill tool) and use its `## Answer sheet` ([team-answer-sheet.md](references/team-answer-sheet.md)).
+the machine is wanted: that is `/agent-machine`; say so and stop. Presets: a skill this session lists (search no files for
+one) whose description calls it a preset for this kit or says it is loaded before the kit's skill (it sees this plugin when
+`ack-doctor` is on PATH); load every one yourself (Skill tool); its `## Answer sheet` counts with the plan.
 
 ## Talking with the user
 
@@ -29,6 +29,11 @@ every one yourself (Skill tool) and use its `## Answer sheet` ([team-answer-shee
 - Nothing is written into the project before the user's yes to the short plan (Step 3), except the history of the folder
   and its second copy, each with its own yes. Nothing leaves this machine without their word, given after you said what goes
   where; what you read already goes to this session's model service, and you say that once before the scan (Step 3).
+- The user says that nothing may leave the machine or go online: your next message says that this session itself sends what
+  it reads to its model service (name it), so that cannot be kept in this session, and asks whether to go on with
+  non-confidential material only, with named folders only, or to stop. Until the answer run no command that reaches the
+  network (`skilletor available`, `claude plugin`, `curl`, a web search or fetch) and read no file of the user's. After it,
+  only what works without the network; what needs it stays out and is named once as "not without your yes".
 - Keys stay with the user: never ask for one, never read or write a key file yourself, never print a variable that may hold
   one. If they paste a key into the chat, do not use or repeat it; recommend replacing it at the provider.
 - The user may stop at any time: say once what exists by then, and delete nothing unasked.
@@ -45,17 +50,16 @@ not load Bun (often neither curl nor wget): pass the message on word for word, h
 
 ## Step 0: the model of this session
 
-Run `ack-doctor` (it changes none of the user's files; skilletor may fetch and cache its program). Say its findings in
-everyday words, never "marketplace", "plugin" or "registry" unexplained: "One free add-on the setup needs is missing: <its
-effect, one sentence>. May I set it up? I recommend yes." Use the user's language once they wrote, before that the system's
-(`LANG`), or ask. Line `session-model`: `default` is the account's default model, `via <host>` another provider; a line
-without `via` proves no provider, so take the model your system prompt names, and ask once if provider or tier stay unknown.
+Run `ack-doctor` (it changes none of the user's files; skilletor may fetch its program). Say its findings in everyday words,
+never "marketplace", "plugin" or "registry" unexplained: "One free add-on the setup needs is missing: <its effect, one
+sentence>. May I set it up? I recommend yes." Use the user's language once they wrote, before that the system's (`LANG`), or
+ask. Line `session-model` names the model (`default`: the name your system prompt gives) and, after `via`, a provider's host.
+Judge it by that name alone: no web search or fetch, no search in the kit's files or the machine's configuration.
 
-- Anthropic's Opus or Fable tier, or another provider's largest model: go on.
-- Anything else, local models included: stop. Say why in two sentences: setting up makes decisions every later session
-  works with, and a smaller model gets more of them wrong unnoticed. Name the way out (`/model` to switch to Opus or Fable,
-  or a restart with the provider's largest model); go on only on the user's explicit word, then with one small setup and
-  every uncertain part left as a proposal. In the finished team, the model follows the work.
+- The name says Opus or Fable: go on.
+- Any other name, or none: one sentence (a smaller model gets more of the setup's lasting decisions wrong, unnoticed) and
+  one question: "Switch with `/model` to Opus or Fable, or shall I build small and leave what is uncertain as a proposal?"
+  Then wait; never decide yourself that the model is good enough.
 
 ## Step 1: the prerequisites
 
@@ -68,37 +72,33 @@ no rule that names superpowers as installed. After an install, the user types `/
 
 ## Step 2: where the command was typed
 
-`ack-repo inspect` here (it only reads), then "Reading the repository" in [team-analysis.md](references/team-analysis.md).
-Nothing is asked or created yet: the folder's history (`ack-repo init`) and its second copy (`ack-repo disk-remote`, or
-hosted: [team-second-copy.md](references/team-second-copy.md)) are offers after the understanding.
+`ack-repo inspect` here (it only reads). Its lines are read with the plan; only a `git` line other than `ok` or `missing`
+sends you to "Reading the repository" in team-analysis.md now. Nothing is asked or created yet: the folder's history
+(`ack-repo init`) and its second copy (`ack-repo disk-remote`, or hosted) are offers after the understanding.
 
 - The home folder (`home<TAB><dir>`) or an admin folder (its rules header holds `shape=hub`) is hub mode. Starting there
   selects no admin: Step 3 runs first, to the confirmed picture; then [team-home.md](references/team-home.md)
   from "The questions, in order", and [kind-admin.md](references/kind-admin.md) only when the plan holds an admin.
 - A desktop or drive is no project: ask where it is, or suggest a new folder for a new project; the user types `/exit`,
   starts Claude there (`cd "<folder>"`, then `claude`) and types `/agent-setup`.
-- Agents exist ("An existing team" there): no scan, topics or brainstorming. The light form is read by hand; a team without a
-  repository of its own, question 1 first. Then `ack-team check`: say what the team has and lacks; never overwrite an agent
-  file unasked, never build a second team. A wanted change gets its plan and yes (Step 3, item 5), then Steps 4 to 6.
+- Agents exist (read "An existing team" in team-analysis.md now): no scan, topics or brainstorming. The light form is read
+  by hand; a team without a repository of its own, question 1 first. Then `ack-team check`; never overwrite an agent file
+  unasked, never build a second team. A wanted change gets its plan and yes (Step 3, item 5), then Steps 4 to 6.
 
 ## Step 3: talk first, then the plan
 
-Never build before you understand: [setup-conversation.md](references/setup-conversation.md) says how each
-part goes; its head is [house-and-goals.md](references/house-and-goals.md). In this order:
+No `team-*.md` before the confirmed understanding (home survey apart); Step 4's build files wait until the plan is accepted.
 
-1. **Scan**: say once where what you read goes, ask which folder stays closed, wait for the answer; then scan only this place
-   (the home folder: `ack-survey`, after its one yes; more with `ack-survey signals`, each source after its own yes).
-2. **Understanding** (mandatory): mirror back, one open question, then "This is what I understood: ..." and the user's yes.
-3. **Topics and skills**: the cards of the topics the user confirmed, at most three now; then
-   [skill-search.md](references/skill-search.md): few skills, each source after its own yes.
-4. **Brainstorming**, only where the confirmed picture leaves a real choice of structure (`superpowers:brainstorming`; on
-   Hermes `skill_view`), as a talk: its document and plan steps are replaced by item 5.
-5. **The plan**: team-analysis.md, "From one sentence to a structure", "The questions, in order" and "The plan", which
-   ends "Shall I build it?"; only a yes leads on.
+| Stage | What happens | Read then, not before |
+|---|---|---|
+| 1. **Scan** | say once where what you read goes, ask which folder stays closed, wait for the answer; then scan only this place (the home folder: `ack-survey`, after its one yes; more with `ack-survey signals`, each source after its own yes) | [setup-conversation.md](references/setup-conversation.md), its head [house-and-goals.md](references/house-and-goals.md), the notes [system-knowledge.md](references/system-knowledge.md); the home folder: only "The survey" in team-home.md |
+| 2. **Understanding** (mandatory) | mirror back, one open question, then "This is what I understood: ..." and the user's yes | nothing new; a system the user lets you reach: [reaching-systems.md](references/reaching-systems.md) |
+| 3. **Topics and skills** | the topics the user confirmed, at most three now; then few skills, each source after its own yes | `share/activities.yaml`, the card of each confirmed topic, [skill-search.md](references/skill-search.md) |
+| 4. **Brainstorming** | only where the confirmed picture leaves a real choice of structure (`superpowers:brainstorming`; on Hermes `skill_view`), as a talk: its document and plan steps are replaced by item 5 | nothing new |
+| 5. **The plan** | "From one sentence to a structure", "The questions, in order" and "The plan", which ends "Shall I build it?"; only a yes leads on | [team-analysis.md](references/team-analysis.md) to the end of "The plan", and what its questions name ([team-answer-sheet.md](references/team-answer-sheet.md), [team-second-copy.md](references/team-second-copy.md)); hub mode: the files of Step 2 |
 
 "Only the bare minimum", said at any point: one question, then item 5 in the light form. What you learn about the system
-stays at user level, never in a project ([system-knowledge.md](references/system-knowledge.md)); other systems
-only with a yes each ([reaching-systems.md](references/reaching-systems.md)).
+stays at user level, never in a project; other systems only with a yes each.
 
 ## Step 4: build
 

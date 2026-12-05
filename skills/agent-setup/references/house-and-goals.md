@@ -15,4 +15,4 @@ you read goes to this session's model service, and you say that once before the 
 without a history ([git-start.md](topics/git-start.md)). Both are proposals, never given.
 
 The prompt rules of the house (discipline, delegation, publish gate) are not part of this
-head: the team build installs them later with the rules ([team-rules.md](team-rules.md)).
+head: the team build installs them later, with the rules.

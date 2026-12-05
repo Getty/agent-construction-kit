@@ -2,7 +2,7 @@ import re
 import unittest
 
 from helpers import ROOT
-from test_skill import REFS, SKILL, read, links, squash, FENCE
+from test_skill import REFS, SKILL, MACHINE_SKILL, read, links, squash, tables, FENCE
 
 # The talk before the build: the flow, the topic overview and its cards, the user-level
 # system knowledge, other systems, the skill search. All text and data, no program: these
@@ -108,8 +108,8 @@ class ConversationTest(unittest.TestCase):
 
     def test_the_skill_names_the_flow_and_links_its_files(self):
         step = squash(re.search(r"^## Step 3:.*?(?=^## )", read(SKILL), re.S | re.M).group(0))
-        # the flow is a numbered list, in this order (mutation: swap two items, or fold them into a sentence)
-        self.assertEqual(re.findall(r"(?m)^\d\. \*\*([A-Za-z ]+)\*\*", read(SKILL)),
+        # the flow is a numbered table, in this order (mutation: swap two rows, or fold them into a sentence)
+        self.assertEqual(re.findall(r"(?m)^\| \d\. \*\*([A-Za-z ]+)\*\*", read(SKILL)),
                          ["Scan", "Understanding", "Topics and skills", "Brainstorming", "The plan"])
         for words in ("talk first", "setup-conversation.md", "house-and-goals.md", "`ack-survey signals`",
                       "**Understanding** (mandatory)", "This is what I understood", "the user's yes",
@@ -236,6 +236,94 @@ class ConversationTest(unittest.TestCase):
         self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
         self.assertIn("ask which folder stays closed, wait for the answer; then scan only this place",
                       squash(read(SKILL)))
+
+    def test_the_model_check_looks_nothing_up_and_asks(self):
+        # runs 2: 22 and 54 calls with web searches for the provider's largest model, and one AI
+        # that called its small model good enough (mutation: bring the largest-model rule back,
+        # allow a lookup, or drop the wait)
+        for path in (SKILL, MACHINE_SKILL):
+            step = squash(re.search(r"^## Step 0:.*?(?=^## )", read(path), re.S | re.M).group(0))
+            for words in ("Line `session-model` names the model",
+                          "`default`: the name your system prompt gives",
+                          "Judge it by that name alone: no web search or fetch, no search in the kit's "
+                          "files or the machine's configuration",
+                          "The name says Opus or Fable: go on",
+                          "Any other name, or none: one sentence",
+                          "Then wait; never decide yourself that the model is good enough"):
+                self.assertIn(words, step, path.parent.name)
+            for gone in ("largest model", "tier"):
+                self.assertNotIn(gone, step, path.parent.name)
+        self.assertIn('one question: "Switch with `/model` to Opus or Fable, or shall I build small and '
+                      'leave what is uncertain as a proposal?"',
+                      squash(re.search(r"^## Step 0:.*?(?=^## )", read(SKILL), re.S | re.M).group(0)))
+
+    def test_nothing_may_leave_stops_the_network_until_the_answer(self):
+        # runs 2: after "nothing may go online" came `skilletor available`, plugin queries and
+        # `curl` (mutation: drop a command from the list, or move the wait behind the commands)
+        talk = squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0])
+        order = ("The user says that nothing may leave the machine or go online: your next message says",
+                 "this session itself sends what it reads to its model service (name it)",
+                 "cannot be kept in this session",
+                 "non-confidential material only, with named folders only, or to stop",
+                 "Until the answer run no command that reaches the network",
+                 "`skilletor available`", "`claude plugin`", "`curl`", "a web search or fetch",
+                 "read no file of the user's",
+                 "After it, only what works without the network",
+                 'named once as "not without your yes"')
+        for words in order:
+            self.assertIn(words, talk)
+        self.assertEqual([talk.index(w) for w in order], sorted(talk.index(w) for w in order))
+
+    def test_a_file_is_read_at_its_stage_and_no_build_file_before_the_plan(self):
+        # runs 2: six build files and `skilletor available` were read before the mirror
+        # (mutation: link a `team-*.md` from Steps 0 to 2, an early row or an early section again)
+        text = read(SKILL)
+        flat = squash(text)
+        self.assertIn("Read a file only at the stage that names it (table in Step 3), never ahead", flat)
+        self.assertIn("No `team-*.md` before the confirmed understanding (home survey apart); Step 4's "
+                      "build files wait until the plan is accepted.", flat)
+        step3 = re.search(r"^## Step 3:.*?(?=^## )", text, re.S | re.M).group(0)
+        rows = tables(step3, "Stage")
+        self.assertEqual(rows[0][0], ["Stage", "What happens", "Read then, not before"])
+        files = {re.search(r"\*\*([A-Za-z ]+)\*\*", row[0]).group(1): row[2] for _, row in rows}
+        early = [files[n] for n in ("Scan", "Understanding", "Topics and skills", "Brainstorming")]
+        self.assertEqual(re.findall(r"team-[a-z-]+\.md", " ".join(early)), ["team-home.md"])
+        self.assertIn('only "The survey" in team-home.md', files["Scan"])
+        for name, row in (("setup-conversation.md", "Scan"), ("house-and-goals.md", "Scan"),
+                          ("skill-search.md", "Topics and skills"), ("team-analysis.md", "The plan")):
+            self.assertIn("(references/%s)" % name, files[row])
+        for row in ("Understanding", "Brainstorming"):
+            self.assertIn("nothing new", files[row])
+        self.assertIn("`share/activities.yaml`", files["Topics and skills"])
+        # before Step 3 only hub mode links a team file, for after the confirmed picture
+        head = text.partition("\n## Step 3:")[0]
+        self.assertEqual(re.findall(r"\]\(references/((?:team|kind)-[a-z-]+\.md)\)", head),
+                         ["team-home.md", "kind-admin.md"])
+        step2 = squash(re.search(r"^## Step 2:.*?(?=^## )", text, re.S | re.M).group(0))
+        self.assertIn("Its lines are read with the plan; only a `git` line other than `ok` or `missing` "
+                      'sends you to "Reading the repository" in team-analysis.md now', step2)
+        self.assertIn("its `## Answer sheet` counts with the plan", flat)
+        self.assertIn("(search no files for one)", flat)
+        # the talk before the plan, and its head, link no build file either
+        raw = read(REFS / "setup-conversation.md")
+        before = raw.partition("\n## The plan and the admin")[0]
+        self.assertEqual(re.findall(r"\]\((team-[a-z-]+\.md)\)", before), ["team-home.md"])
+        self.assertIn('the sentence in "The survey", the only part you read now of '
+                      "[team-home.md](team-home.md)", squash(before))
+        self.assertIn("a `team-*.md` a card links waits for the plan", squash(before))
+        self.assertNotIn("](team-", read(REFS / "house-and-goals.md"))
+
+    def test_after_the_scan_the_next_message_mirrors_back(self):
+        # runs 2, home start: after the yes to the survey came more reading and `skilletor` calls
+        # (mutation: drop the sentence, or let a limit wait for a file)
+        raw = read(REFS / "setup-conversation.md")
+        understand = squash(raw.partition("\n## Understand")[2].partition("\n## ")[0])
+        self.assertIn("After the scan, your next message mirrors back and asks: no further reading, no "
+                      "`skilletor` or other lookups first.", understand)
+        scan = squash(raw.partition("\n## Scan")[2].partition("\n## ")[0])
+        self.assertIn('A yes for one thing only ("only host-a") closes everything else', scan)
+        self.assertIn("A limit holds from the message that sets it, kept as a list in this talk, not "
+                      "first in a file", scan)
 
     def test_the_light_form_is_buildable_and_checked_by_hand(self):
         # (mutation: let `ack-team check` run on it, or let a no to the history end the setup)

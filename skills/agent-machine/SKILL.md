@@ -54,16 +54,15 @@ to run `winget install Git.Git`, and start over in a new Claude Code session aft
 ## Step 0: the model of this session
 
 Run `ack-doctor` (it changes none of the user's files; skilletor may fetch and cache its
-program). Line `session-model`: `default` is the account's default model, `via <host>`
-another provider; a line without `via` proves no provider, so take the model from what your
-system prompt names, and ask once when provider or tier stay unknown.
+program). Line `session-model` names the model (`default`: the name your system prompt
+gives) and, after `via`, a provider's host. Judge it by that name alone: no web search or
+fetch, no search in the kit's files or the machine's configuration.
 
-- Anthropic's Opus or Fable tier, or another provider's largest model: go on.
-- Anything else, local models included: stop. Say why in two sentences: setting up makes
-  decisions every later session works with, and a smaller model gets more of them wrong
-  unnoticed. Name the way out (`/model` to switch to Opus or Fable, or a restart with the
-  provider's largest model); go on only if the user explicitly says to go on anyway.
-  Add that this holds for setting up; in the finished team, the model follows the work.
+- The name says Opus or Fable: go on.
+- Any other name, or none: one sentence (a smaller model gets more of the setup's lasting
+  decisions wrong, unnoticed) and one question: "Switch with `/model` to Opus or Fable, or
+  shall I go on with this model?" Then wait; never decide yourself that the model is good
+  enough. In the finished team, the model follows the work.
 
 ## Step 1: the machine
 
