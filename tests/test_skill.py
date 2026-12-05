@@ -312,7 +312,10 @@ class SkillTest(Sandbox):
         required = set(re.findall(r'\bemit\("([a-z:]+)", "missing", [^\n]*, true\);', doctor))
         required |= {"plugin:" + n for n in re.findall(r'^\s*pluginLine\("(\S+)", true\);',
                                                        doctor, re.M)}
-        self.assertEqual(len(required), 4, sorted(required))
+        # superpowers is required for the team build: Step 1 names it even while an older
+        # `ack-doctor` still prints its line as optional
+        required.add("plugin:superpowers")
+        self.assertGreaterEqual(len(required), 5, sorted(required))
         for name in sorted(required):
             self.assertIn("`%s`" % name, part["Step 1"], "Step 1 does not name `%s`" % name)
 
@@ -1122,7 +1125,7 @@ class SkillTest(Sandbox):
         self.assertIn("all `ok`: skip this step", team)
         skip = team.split("all `ok`: skip this step")[0]
         for name in ("claude", "git", "marketplace:getty", "plugin:skilletor",
-                     "runtime:skilletor"):
+                     "plugin:superpowers", "runtime:skilletor"):
             self.assertIn("`%s`" % name, skip)
         # node and python are no longer asked for, in the skill or in machine.md
         for doc in (SKILL, MACHINE_SKILL, MACHINE):
@@ -1474,6 +1477,34 @@ class SkillTest(Sandbox):
                 self.assertIn(target[1:], anchors)
                 continue
             self.assertTrue((ROOT / target).exists(), target)
+
+    # ---- superpowers is required
+
+    def test_the_manifest_declares_superpowers_from_the_official_marketplace(self):
+        import json
+        manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
+        deps = manifest["dependencies"]
+        self.assertIn("skilletor", deps)
+        self.assertIn({"name": "superpowers", "marketplace": "claude-plugins-official"}, deps)
+        self.assertNotIn("version", manifest)
+
+    def test_superpowers_is_required_and_mattpocock_skills_an_extra(self):
+        machine = squash(read(MACHINE))
+        for words in ("`plugin:superpowers` (required)", "`plugin:mattpocock-skills` (optional)",
+                      "allowCrossMarketplaceDependenciesOn",
+                      "claude plugin install superpowers@claude-plugins-official",
+                      "codex plugin add superpowers@openai-curated-remote",
+                      "hermes plugins install obra/superpowers --enable",
+                      'skill_view("superpowers:brainstorming")', "install it only after a yes"):
+            self.assertIn(words, machine)
+        for doc in docs() + [README]:
+            text = squash(read(doc))
+            self.assertNotIn("superpowers (recommended)", text, doc.name)
+            self.assertNotRegex(text, r"(?i)otherwise the mattpocock", doc.name)
+        agents = squash(read(REFS / "team-agents.md"))
+        self.assertIn("mattpocock-skills is an extra, never an alternative", agents)
+        self.assertIn("The core is `worker` and `reviewer`", agents)
+        self.assertIn('Always write "With superpowers"', squash(read(REFS / "team-rules.md")))
 
 
 if __name__ == "__main__":

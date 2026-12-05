@@ -7,7 +7,7 @@ body sets the lane. Skilletor provides/updates skills; the main invokes them whi
 
 - Choose capabilities from the work
 - Frontmatter contract and body
-- Base skills: superpowers and mattpocock-skills
+- Base skills: superpowers, and mattpocock-skills as an extra
 - The project skill `<prefix>-core`
 - Optional patterns and templates
 - Ownership and routing
@@ -18,7 +18,10 @@ Derive agents from intended deliverables, workflows, tools, knowledge and author
 code/runtime parts. Establish acceptance checks, dependencies and approval boundaries first; choose a capability
 only for a useful context, resource, authority or parallelism boundary. Unnecessary hand-offs cost more than they save; no fixed or universal roster.
 
-These are optional starting patterns, not agents every team builds:
+The core is `worker` and `reviewer`: one owner changes, an independent check follows (a
+folder with nothing to check: the worker alone, say so in the plan). Every other pattern is
+an addition the plan justifies with one sentence about this project; the evidence is that
+planned agents often never run. These are starting patterns, not agents every team builds:
 
 | Pattern | Fits when | Tools | `model` |
 |---|---|---|---|
@@ -50,17 +53,19 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 
 ## Base skills
 
-For each selected pattern, take the relevant topic from the latest `ack-doctor`: superpowers when
-`ok`, otherwise the mattpocock-skills equivalent when `ok`, never both. Preset `roles` rows adjust
-only selected patterns. Every agent keeps `<prefix>-core` (a coordinator: `<family>-coordination`)
+superpowers is required for building a team ([machine.md](../../agent-machine/references/machine.md),
+"superpowers"); its skills are the base of every agent. Preset `roles` rows adjust only selected
+patterns. Every agent keeps `<prefix>-core` (a coordinator: `<family>-coordination`)
 and, with karr, its card skill ([team-board.md](team-board.md)); no code: [team-without-code.md](team-without-code.md).
+mattpocock-skills is an extra, never an alternative: use it only where superpowers has no skill
+for the topic and `ack-doctor` shows `plugin:mattpocock-skills` `ok`.
 
-| Role | Topic | superpowers (wins) | mattpocock-skills |
-|---|---|---|---|
-| worker, test-writer | test first | `superpowers:test-driven-development` | `mattpocock-skills:tdd` |
-| worker | debugging | `superpowers:systematic-debugging` | `mattpocock-skills:diagnosing-bugs` |
-| worker, reviewer | proof before "done" | `superpowers:verification-before-completion` | none |
-| adr-auditor | design words | none | `mattpocock-skills:codebase-design`, `mattpocock-skills:domain-modeling` |
+| Role | Topic | Skill |
+|---|---|---|
+| worker, test-writer | test first | `superpowers:test-driven-development` |
+| worker | debugging | `superpowers:systematic-debugging` |
+| worker, reviewer | proof before "done" | `superpowers:verification-before-completion` |
+| adr-auditor | design words (extra) | `mattpocock-skills:codebase-design`, `mattpocock-skills:domain-modeling` |
 
 ## The project skill `<prefix>-core`
 

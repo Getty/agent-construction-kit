@@ -1,16 +1,20 @@
 # CLAUDE.md
 
 A Claude Code plugin, `agent-construction-kit`: it sets up a machine and a repository
-for agent teams (prerequisites, provider wrappers, the team itself). Scripts live in
-`bin/` and `share/`, the procedure in `skills/`, tests in `tests/`.
+for agent teams (prerequisites, provider wrappers, the team itself). Commands live in
+`src/` (TypeScript, bundled to `dist/ack.js`, run by the getty-bun starters in `bootstrap/`),
+started through the shims in `bin/` and `share/`, the procedure in `skills/`, tests in `tests/`
+(Python) and `src/**/*.test.ts` (Bun).
 
-Run the tests: `python3 -m unittest discover -s tests -v`
+Run the tests: `python3 -m unittest discover -s tests -v`; with Bun: `bun run check`
 
 ## Rules
 
 - Everything in this repo is English: skill, README, comments, script messages.
-- The bash 3.2 floor, the portable tools, three equal platforms, keys, `--replace` and
+- The commands are TypeScript on getty-bun; the bash 3.2 floor holds for the shims only.
+  The bash floor, the portable tools, three equal platforms, keys, `--replace` and
   the test sandbox: "Hazards" in `.claude/rules/ack-rules.md`.
+- superpowers is required; the team the kit builds starts from a worker and a reviewer.
 - Quote every path variable; `HOME` may contain spaces.
 - A created wrapper must work without further steps, from any shell of the platform.
 - Every error message: one sentence saying what is missing, one saying what to do.

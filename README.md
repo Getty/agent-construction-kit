@@ -51,9 +51,16 @@ In Claude Code, type:
 /reload-plugins
 ```
 
-One install brings both plugins an agent team builds on: this kit and skilletor, which
-installs skills and rules into a project and keeps them current. The kit declares skilletor
-as a dependency. `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
+One install brings the plugins an agent team builds on: this kit, skilletor, which
+installs skills and rules into a project and keeps them current, and superpowers, which
+the kit needs to plan, brainstorm and check a team. The kit declares both as
+dependencies. Claude Code installs superpowers, a plugin of another marketplace
+(`claude-plugins-official`), only when the marketplace that lists the kit allows it
+(`allowCrossMarketplaceDependenciesOn`) or you have installed it yourself; if the kit does
+not load, run `claude plugin install superpowers@claude-plugins-official` and then
+`/reload-plugins`. On Codex and Hermes nothing enforces it: install superpowers there
+yourself (`codex plugin add superpowers@openai-curated-remote`,
+`hermes plugins install obra/superpowers --enable`). `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
 same. Then type `/agent-setup` in your home folder to set up the admin and the teams of
 all your areas of work, or in a project folder to build that one team; `/agent-machine`
 sets up the machine first.
@@ -142,9 +149,9 @@ work the way people do.
 
 - **Agents are cut from the work.** The kit looks at what the project delivers, how work
   is checked and who may do what, and draws task-derived boundaries: in a code project
-  perhaps a scout that reads and reports, a worker that changes the code, a reviewer that
-  checks independently and a committer that saves the work; other or fewer roles, as the
-  work needs. Each agent is a small file in `.claude/agents/`.
+  a worker that changes the code and a reviewer that checks independently as the core,
+  and only where the work shows a reason a scout that reads and reports, a test writer or a
+  committer that saves the work. Each agent is a small file in `.claude/agents/`.
 - **Skills are the knowledge.** Your conventions live in skills, once. Each agent names
   the skills its role needs in the `skills:` list of its file, and Claude Code loads exactly
   those before the agent's first step. A narrow agent has room left to think, and can run a cheaper model.
@@ -187,12 +194,10 @@ You have a repository, say a web shop called `harbor`, and you type:
 > **You:** the file
 >
 > **Claude:** Here is my plan for `harbor`.
-> - Five helpers: `harbor-scout` finds out where something is and changes nothing;
->   `harbor-worker` changes the code; `harbor-test-writer` writes the tests;
->   `harbor-reviewer` checks each finished job and runs `npm test`, and changes nothing;
->   `harbor-release-manager` saves reviewed work as commits. A checkout change needs a
->   test first and an independent check before it is saved; a smaller project gets
->   fewer helpers.
+> - Two core helpers: `harbor-worker` changes the code and writes its tests first;
+>   `harbor-reviewer` checks each finished job and runs `npm test`, and changes nothing.
+>   A checkout change needs an independent check before it is saved. A scout, a test
+>   writer or a committer is added only when the work shows a reason, never by default.
 > - Their know-how: `harbor-core`, a skill written from your code and your `CONTRIBUTING.md`.
 > - `OWNERS` says which helper changes which files.
 > - The house rules: careful work, the helpers do the work, nothing leaves without your word.
@@ -211,11 +216,8 @@ harbor/
   OWNERS                            which agent changes which files
   .claude/
     agents/
-      harbor-scout.md               reads and reports, changes nothing
       harbor-worker.md              implements, refactors, debugs
-      harbor-test-writer.md         writes and extends tests
       harbor-reviewer.md            checks the diff and runs the tests, changes nothing
-      harbor-release-manager.md     commits, changelog, moves the card to done
     rules/
       harbor-rules.md               what is true only for this project
       .local.*.md                   the house rules, kept current by skilletor
@@ -234,13 +236,13 @@ From the next session on, work looks like this:
 
 > **You:** The cart loses its coupon when the customer logs in.
 >
-> **Claude:** I made a card for it. `harbor-scout` is finding where the cart is merged
+> **Claude:** I made a card for it. `harbor-worker` is finding where the cart is merged
 > on login.
-> ... The coupon is dropped in `mergeCarts`. `harbor-test-writer` writes a failing test
-> for it, `harbor-worker` fixes it.
+> ... The coupon is dropped in `mergeCarts`. `harbor-worker` wrote a failing test for it
+> and fixed it.
 > ... `harbor-reviewer` ran the suite: 212 tests pass, the new one included, and the
-> change matches the card. `harbor-release-manager` committed it. Nothing is pushed;
-> say the word when you want it out.
+> change matches the card. I committed it. Nothing is pushed; say the word when you want
+> it out.
 
 The session you talk to stays small: it holds the conversation and the cards, not the
 code. Each agent starts fresh, with only the knowledge its role needs. Small things, like
@@ -309,7 +311,8 @@ goes roughly like this:
 >
 > **Claude:** I checked the machine and changed nothing. Claude Code, git and
 > skilletor are in place. superpowers, a free add-on that gives agents planning,
-> test-first work and review, is not installed yet. May I install it? I recommend yes.
+> brainstorming, test-first work and review, and that building a team needs, is not
+> installed yet. May I install it? I recommend yes.
 >
 > **You:** yes
 >
@@ -344,8 +347,8 @@ claude_with_gemma      Claude Code on the Gemma model on this PC
 
 What it can set up:
 
-- The plugins agent teams build on: skilletor (required), superpowers and
-  mattpocock-skills (recommended).
+- The plugins agent teams build on: skilletor and superpowers (both required),
+  mattpocock-skills (an optional extra).
 - One starter per provider you pick, for example `claude_with_kimi`. Type it in any
   terminal instead of `claude`; it takes the same arguments.
 - If you want it, `claude_with_danger`: Claude Code as usual, with every permission
@@ -440,8 +443,9 @@ What is proven, and what is not yet:
   handing work over (a running session, a headless run) are not exercised. On macOS and
   Windows only the automated tests have run.
 - Until its standalone binary is switched on, the plugin the kit brings along needs a
-  runtime: skilletor needs Node.js 18 or newer. The kit's own commands are bash scripts and
-  use neither Node.js nor Python; the team check reads agent files, skill folders and
+  runtime: skilletor needs Node.js 18 or newer. The kit's own commands are TypeScript on
+  a shared Bun runtime (getty-bun), started by small bash files, and use neither
+  Node.js nor Python; the team check reads agent files, skill folders and
   `settings.json` as text.
 - Six of the twelve providers are set up from their documentation and not yet tried with
   the kit ([Providers](#providers)).

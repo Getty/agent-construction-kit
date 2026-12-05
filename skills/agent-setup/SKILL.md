@@ -68,12 +68,13 @@ another provider, no `via` Anthropic; your system prompt names it.
 
 ## Step 1: the prerequisites
 
-`claude`, `git`, `marketplace:getty`, `plugin:skilletor`,
+`claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`,
 `runtime:skilletor` all `ok`: skip this step. Else fix only those by
-step 1 of [machine.md](../agent-machine/references/machine.md), the add-on in one question ("The
+step 1 of [machine.md](../agent-machine/references/machine.md), each add-on in one question ("The
 team needs one free add-on for Claude Code. May I install it? I recommend yes.");
-after an install, the user types `/reload-plugins`. This kit's install brings it. Starters
-for other services are `/agent-machine`, only if the user asks.
+superpowers is required for building a team and for brainstorming: no yes, no team (see
+"superpowers" there). After an install, the user types `/reload-plugins`. This kit's install
+brings both plugins. Starters for other services are `/agent-machine`, only if the user asks.
 
 ## Step 2: the repository
 

@@ -50,8 +50,8 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
 
 Then read, without asking: `README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`, `docs/adr/`,
 design material, signals and CI config: deliverables; planned/existing code/runtime parts; commands,
-traps, release path, conventions, checks, dependencies, tools/data and authority. The latest
-`ack-doctor` `plugin:superpowers`, `plugin:mattpocock-skills` and `tool:karr` decide base skills and board.
+traps, release path, conventions, checks, dependencies, tools/data and authority. `ack-doctor`
+`tool:karr` decides the board; superpowers is the base skill set (required), `plugin:mattpocock-skills` only an extra.
 
 ## An existing team
 
@@ -135,8 +135,7 @@ One plain-language message, then "Shall I build it?"; the user may take out or c
   boundary; agents may share skills, but routing stays narrow.
 - Who commits: explicitly select `<prefix>-release-manager`, the session (`committer` `main`) or
   the user (`user`). A release manager is not always built; record the selected hand-off rule.
-- Ready skills: use installed superpowers or mattpocock-skills. Neither: "Two free add-ons for
-  Claude (plugins), superpowers and mattpocock-skills, give agents ready test-first and debugging know-how; I would install them."
+- Ready skills: superpowers (required; Step 1 installed it). mattpocock-skills, if installed, only as an extra.
 - The name and e-mail from question 4, the copy on a drive and its updates, the board (karr,
   downloaded into the folder `ack-wrappers dir` prints, and with `dir<TAB>missing` the line
   `ack-wrappers path-fix` adds to the shell's startup file), and what is not included that
@@ -149,7 +148,7 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
 >   `README.md`. Tell me if one should stay out.
 > - Three purpose-specific helpers: `harbor-catalog` owns the product catalogue; `harbor-checkout`
 >   owns checkout changes and acceptance tests; `harbor-review` independently checks them. All share `harbor-core`.
-> - `harbor-release-manager` is the explicitly selected committer: it saves reviewed work.
+> - No release manager: the main agent saves reviewed work as one commit each (`committer` `main`).
 > - `OWNERS` is the write-path map; it assigns each planned and existing file to an agent or `main` before a card is handed out.
 > - Rules: careful work, the helpers do the work, nothing leaves without your word.
 > - A board: the file `BOARD.md` (to do, in progress, review, done); karr can come later.
@@ -166,9 +165,9 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
    already holds; `git status --short -uall` must show exactly the listed files (a key
    file: into `.gitignore`, tell the user); `git add` them by path, then
    `git commit -m "Add the project files"`.
-3. Plugins the plan installs: `claude plugin install superpowers@claude-plugins-official`,
-   the same for `mattpocock-skills`; then `ack-doctor` again: its new `plugin:` lines
-   decide the base skills and "With superpowers". A missing test runner, for this project
+3. Plugins the plan installs: superpowers is already there (Step 1, required); an extra the
+   user chose, `mattpocock-skills`, `claude plugin install mattpocock-skills@claude-plugins-official`;
+   then `ack-doctor` again: its new `plugin:` lines decide the extras. A missing test runner, for this project
    only: Python `python3 -m venv .venv`, `.venv/bin/python -m pip install <runner>`,
    `.venv/` into `.gitignore`, check command `.venv/bin/python -m <runner>` (Windows
    `.venv\Scripts\python`); Node `npm install --save-dev <runner>`; others the ecosystem's
