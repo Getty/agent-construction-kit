@@ -83,7 +83,7 @@ The `<card lines>` of the templates in [team-agents.md](team-agents.md), file bo
 | worker, test-writer, doc-writer, adr-auditor | "Your card is the one you were handed, in `BOARD.md`. Never edit that file: your report carries the state, the main agent moves the card." |
 | reviewer | "Your verdict, naming the files and the check you ran, goes into your report; the main agent moves the card." |
 | release-manager | "move the card's row from `Review` to `Done` in `BOARD.md`, the commit hash in `Notes`; that edit goes into your next commit, never `git commit --amend`" |
-| scout | none |
+| scout, researcher | none |
 
 ## The board section of the project rules
 
@@ -161,7 +161,7 @@ Card lines with karr:
 | worker, test-writer, doc-writer, adr-auditor | "Work the karr card you were handed: note progress on it, block it with a reason when stuck, hand it to `review` when the card's result is complete, not after a step that leaves it unfinished (a failing test). Never `done`, never create cards." |
 | reviewer | "Note your verdict on the card, naming the files and the check you ran; never move it to `done`." |
 | release-manager | "move the card to `done` with a note naming the commit hash" |
-| scout | none |
+| scout, researcher | none |
 
 The board section of the project rules, with karr:
 

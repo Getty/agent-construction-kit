@@ -25,7 +25,7 @@ MACHINE = MACHINE_REFS / "machine.md"
 PROVIDERS = MACHINE_REFS / "providers.md"
 TEAM_REFS = ("team-analysis.md", "team-answer-sheet.md", "team-agents.md", "team-rules.md",
              "team-board.md", "team-family.md", "team-second-copy.md", "team-without-code.md",
-             "using-the-team.md", "team-home.md", "kind-admin.md")
+             "team-patterns.md", "web-research.md", "using-the-team.md", "team-home.md", "kind-admin.md")
 # A new reference may exist before SKILL.md links it; until it does, it must be reached
 # from team-analysis.md. Remove a name once SKILL.md links it (the test says when).
 AWAITING_SKILL_LINK = set()

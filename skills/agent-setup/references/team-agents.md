@@ -25,7 +25,8 @@ planned agents often never run. These are starting patterns, not agents every te
 
 | Pattern | Fits when | Tools | `model` |
 |---|---|---|---|
-| `scout` | a bounded investigation needs findings before another assignment | read-only | `haiku` |
+| `scout` | a bounded investigation of this project needs findings before another assignment | read-only | `haiku` |
+| `researcher` | the work rests on outside interfaces, standards or market knowledge | all but `Edit` | `sonnet` |
 | `worker` | one owner changes a coherent deliverable or implementation part | all | `inherit` |
 | `test-writer` | a separate test or acceptance-proof assignment has value | all | `sonnet` |
 | `reviewer` | a check needs an independent, explicit evaluation | read-only | `opus` |
@@ -44,7 +45,8 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 - Use only `name` (file name without `.md`), `description`, `model`, `disallowedTools` and
   `skills`. Route on a specific description; never `allowed-tools` (ignored) or `tools:`
   (an allow-list that removes unlisted tools).
-- Only a read-only pattern gets `disallowedTools: Edit, Write, NotebookEdit`; it keeps Bash.
+- Only a read-only pattern gets `disallowedTools: Edit, Write, NotebookEdit`; it keeps Bash. The
+  researcher gets `Edit, NotebookEdit`: it writes its finding file.
 - `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it
   starts the agent. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
   Claude Code skips an unknown name without a word.
@@ -80,6 +82,7 @@ Select patterns tied to accepted deliverables and routing. The templates are opt
 adapt purpose-specific names, descriptions, skills and checks, never a standard set. `<project>`: the project's own name, not the prefix;
 `<base>` is its selected Base skills; `<check>` its test command; `<card lines>` is from
 [team-board.md](team-board.md). Fill every placeholder; drop an empty entry. Coordinator: [team-family.md](team-family.md).
+`doc-writer`, `adr-auditor`, `researcher` (outside sources, unlike the project-only scout): [team-patterns.md](team-patterns.md).
 
 ```markdown
 ---
@@ -161,32 +164,6 @@ the plan separately selects one for a changelog or release check, its descriptio
 reviewed work" and "marks the card done"; its body says "Never commit; <the main agent|the
 user> does." in place of the commit sentences, the card lines and the drive push. No changelog
 in the project: the description drops "and the changelog entry", the body the changelog rule.
-
-```markdown
----
-name: <prefix>-doc-writer
-description: "Writes <project> documentation in its own format (<the format>), in the files it is given. Never changes behaviour, never commits."
-model: sonnet
-skills:
-  - <prefix>-core
----
-You are the <prefix>-doc-writer for **<project>**. Write as <where the format is
-described> says. Never commit. <card lines> Apply the skills above silently.
-```
-
-```markdown
----
-name: <prefix>-adr-auditor
-description: "Finds architecture decisions in <project> that nobody wrote down and records them in docs/adr/: structure first, each reason confirmed from git history."
-model: opus
-skills:
-  - <prefix>-core
-  - <base>
----
-You are the <prefix>-adr-auditor for **<project>**. Walk the structure (modules, seams, data
-shapes), confirm each reason from git history and code; old plans only confirm. Number from the
-highest ADR. Report ADRs written and gaps left. Never commit. <card lines> Apply the skills above silently.
-```
 
 ## Ownership and routing
 

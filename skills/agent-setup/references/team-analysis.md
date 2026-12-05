@@ -77,6 +77,7 @@ work with an explicit authority boundary, never a standard role.
 | one project here ("I have a small web shop in this folder") | a project team, with only the capabilities the work needs; several areas, each in a folder of its own: an admin steers them ([team-home.md](team-home.md)) |
 | clearly separate existing or planned parts (`frontend/` and `backend/`, `packages/*`) | a purpose-specific owner for each part only where their work, knowledge or authority differs |
 | distributed runtime or external integration | an operator capability if its operating work and approval boundary are concrete |
+| foreign APIs or hosts, standards or rule books, market or subject research, or non-developer work such as research and writing | a researcher ([team-patterns.md](team-patterns.md)) for outside sources; the scout stays for this project |
 | `sibling` lines that share a core | a family ([team-family.md](team-family.md)) |
 
 ## The questions, in order

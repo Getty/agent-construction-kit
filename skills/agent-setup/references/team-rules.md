@@ -134,7 +134,7 @@ and its marketplace there: "updated — commit it"); none yet: create it. The te
 Every enabled plugin outside the built-in marketplaces (`anthropic-plugin-directory`, `claude-plugins-official`) needs its marketplace in
 `extraKnownMarketplaces`. A plugin whose skills an agent names goes into `enabledPlugins`
 (`superpowers@anthropic-plugin-directory` when installed with a bare `claude plugin install superpowers`). No `permissions` lists: they make Claude ask at every
-other step; keep the user's. `disallowedTools` takes only editing tools from read-only roles.
+other step; keep the user's. `disallowedTools` takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
 
 ## The section in `CLAUDE.md`
 

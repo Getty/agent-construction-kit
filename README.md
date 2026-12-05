@@ -154,8 +154,8 @@ work the way people do.
 - **Agents are cut from the work.** The kit looks at what the project delivers, how work
   is checked and who may do what, and draws task-derived boundaries: in a code project
   a worker that changes the code and a reviewer that checks independently as the core,
-  and only where the work shows a reason a scout that reads and reports, a test writer or a
-  committer that saves the work. Each agent is a small file in `.claude/agents/`.
+  and only where the work shows a reason a scout that reads and reports, a researcher that
+  checks outside sources and writes a finding, a test writer or a committer that saves the work. Each agent is a small file in `.claude/agents/`.
 - **Skills are the knowledge.** Your conventions live in skills, once. Each agent names
   the skills its role needs in the `skills:` list of its file, and Claude Code loads exactly
   those before the agent's first step. A narrow agent has room left to think, and can run a cheaper model.
@@ -200,7 +200,7 @@ You have a repository, say a web shop called `harbor`, and you type:
 > **Claude:** Here is my plan for `harbor`.
 > - Two core helpers: `harbor-worker` changes the code and writes its tests first;
 >   `harbor-reviewer` checks each finished job and runs `npm test`, and changes nothing.
->   A checkout change needs an independent check before it is saved. A scout, a test
+>   A checkout change needs an independent check before it is saved. A scout, a researcher, a test
 >   writer or a committer is added only when the work shows a reason, never by default.
 > - Their know-how: `harbor-core`, a skill written from your code and your `CONTRIBUTING.md`.
 > - `OWNERS` says which helper changes which files.

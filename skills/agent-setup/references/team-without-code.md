@@ -42,7 +42,7 @@ nothing runs as a program, and do not fill a fixed roster.
 
 Give a selected author or reviewer `superpowers:verification-before-completion` for proof
 before "done"; superpowers is required (Step 1), so it is always there. A selected committer,
-documentation specialist or investigator follows its accepted routing, not a default role name.
+documentation specialist, researcher or investigator follows its accepted routing, not a default role name.
 
 ## Words in the templates
 
