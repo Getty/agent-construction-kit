@@ -21,8 +21,8 @@ one) whose description calls it a preset for this kit or says it is loaded befor
 - A question ends your message: no tool call follows it, and nothing runs or is decided until the answer is there. One
   question per message, a consent too, in everyday words, never flag names, never again what the user already said; a
   decision with your recommendation (as in Step 0), a question about the user's own work without one. An answer that picks
-  none of the ways you offered ("yes" to a choice) gets one short question back, never your guess. Count asking messages
-  silently, consents included; only after seven tell the user how many remain and offer the minimum.
+  none of the ways you offered ("yes" or "that's right" to a choice of three) gets one short question back, never your guess.
+  Count asking messages silently, consents included; only after seven tell the user how many remain and offer the minimum.
 - Run every kit command yourself; an `ack-*` command is never the user's homework. They type only a sign-in that needs a
   browser, a command of this kit (`/agent-machine`), and what you hand them (`/reload-plugins`, `/exit`, then `claude`).
 - After each step, one sentence on what works now. Before the first command, say that Claude Code may ask them to allow

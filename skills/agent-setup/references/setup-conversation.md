@@ -45,17 +45,18 @@ can take the session (`/agent-machine`), stop before you read any of their data.
    `ack-survey signals "<folder>"`, always with the directory (without one it scans the home
    folder). In a folder without code, open files only after a yes that names their kind
    ("May I read the text documents here, not the pictures?").
-3. Started in the home folder: that message asks one question instead, in these words: "May
-   I look at the folder names in your home folder? I read names, whether files exist and the
-   date of each repository's last commit, never what is inside a file. Name any folder I
-   must leave out." It is one consent with its exceptions; ask nothing beside it. No:
-   questions only; the user names the folders, your system prompt the platform. Yes:
-   `ack-survey "<home folder>"`, the `<dir>` of the `home` line, a folder left out as `--skip
-   NAME` (offline; exit 2: say what its two stderr lines say). Its lines are the whole scan:
-   what they do not name you ask in the mirror, never look up (no second survey, no
-   `--help`, no listing, no file opened).
-4. What no command reports, you ask: Docker or Kubernetes contexts, network drives, a
-   streaming program, the files of a game server.
+3. Started in the home folder: that message asks one question instead, in these words: "May I
+   look at the folder names in your home folder? I read names, whether files exist and the
+   date of each repository's last commit, never what is inside a file. Name any folder I must
+   leave out." It is one consent with its exceptions; ask nothing beside it. No: questions
+   only; the user names the folders, your system prompt the platform. Yes:
+   `ack-survey "<home folder>"`, the `<dir>` of the `home` line (offline; exit 2: say what
+   its two stderr lines say).
+4. In both, a folder the user locked goes as `--skip NAME`, and the survey's lines, `entry`
+   included, are the whole scan: what they do not name (Docker or Kubernetes contexts, network
+   drives, a streaming program, a game server's files) you ask in the mirror, never look up:
+   no second survey, no `--help`, no `ls`, `find`, `Glob` or `Grep` on the user's files before
+   or after it, no `Read` without a yes that names the kind.
 
 Never read keys, tokens, `.env` files, password stores or browser profiles, and never list a
 folder that holds them (`.ssh`, `.gnupg`). What the survey prints (`ack-survey signals`
@@ -77,7 +78,7 @@ alone: the rows from `found` on):
 | `hint` | what the facts may mean; a hint is a guess and is said as one |
 | `suggest` | a starter or note the machine setup could offer (`/agent-machine`), nothing to build here |
 | `refused` | a path the command would not read; say so, do not work around it |
-| `signals`, `read`, `local`, `hardware` | the counts; what a `--read` source gave; Ollama on this computer; memory, cores and free disk |
+| `signals`, `read`, `local`, `hardware` | the counts; what a `--read` source gave; Ollama on this computer; memory, cores and free disk, said only where a step needs them |
 
 ## Understand
 
@@ -194,6 +195,5 @@ lacks (no history to go back to, no second copy, no reviewer) and that `/agent-s
 here again grows it into a team.
 
 "Only the bare minimum", said at any point: no further source, card, skill search,
-brainstorming or note, and no offer of a history or a second copy. One question ("What is
-the one task I should help with here?"), one sentence mirrored back, then the plan in this
-form.
+brainstorming or note, and no offer of a history or a second copy. One question ("What is the
+one task I should help with here?"), one sentence mirrored back, then the plan in this form.

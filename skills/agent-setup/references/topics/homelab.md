@@ -12,8 +12,8 @@ Then the services question of the talk: own, other's or unclear, one service at 
 
 A folder for the lab (`<lab>-admin`: a team for that topic, no admin over others), one agent
 per field with its own tool and its own damage (virtualisation, network, backup,
-containers), only for fields the scan or the user proves; one field: one agent. Start
-documents: one
+containers), only for fields the scan or the user proves; one field: one agent; a `network`
+field only when the router is reachable and the user allowed it. Start documents: one
 overview file (`INDEX.md`: hosts, services, where access lives, open points; "the machine is
 the truth"), one file per host with a change log. Examples use decoration names
 (`host-a`, `nas-b`) and addresses from `192.0.2.0/24` or `192.168.x.x`, never real ones.
@@ -29,6 +29,7 @@ interrupts a running service wait for the user's word; no secrets in files, outp
 Which devices may an agent read, which change, which never touch? Where do the accesses
 live (the place, never the value)? Are there backups, and was a restore tried? Does a part
 concern other people (heating, a TV, someone else's mail)? A read-only access for the agent?
+The router or firewall: which device, which access, read only or change too?
 
 ## Freshness
 

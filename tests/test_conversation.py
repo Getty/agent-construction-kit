@@ -194,7 +194,7 @@ class ConversationTest(unittest.TestCase):
                       "scan only that folder, never the home folder",
                       "always with the directory (without one it scans the home folder)",
                       "In a folder without code, open files only after a yes that names their kind",
-                      "What no command reports, you ask",
+                      "what they do not name (Docker or Kubernetes contexts, network drives",
                       "Never read keys, tokens, `.env` files, password stores or browser profiles"):
             self.assertIn(words, scan)
         self.assertLess(scan.index("say once where it goes"), scan.index("`ack-survey signals"))
@@ -342,8 +342,8 @@ class ConversationTest(unittest.TestCase):
         scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
         order = ('that message asks one question instead, in these words: "May I look at the folder '
                  'names in your home folder?',
-                 "Its lines are the whole scan: what they do not name you ask in the mirror, never look up",
-                 "no second survey", "no `--help`", "no listing", "no file opened")
+                 "are the whole scan: what they do not name",
+                 "you ask in the mirror, never look up", "no second survey", "no `--help`")
         for words in order:
             self.assertIn(words, scan)
         self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
@@ -352,12 +352,15 @@ class ConversationTest(unittest.TestCase):
     def test_an_answer_that_picks_no_offered_way_is_asked_back(self):
         # runs 3: a bare "Ja" to "switch with /model, or build small?" was read as one way by one AI
         # and as the other by the next (mutation: drop the rule, or bring the either-or back)
-        for path, question in ((SKILL, '"Shall I go on with this model, build small'),
-                               (MACHINE_SKILL, '"Shall I go on with this model?')):
+        # runs 5, Kanzlei: "Ja, so stimmt es." to the three ways after "nothing may leave" was read as one
+        # (mutation: drop the three-way example from /agent-setup)
+        for path, question, example in (
+                (SKILL, '"Shall I go on with this model, build small', '("yes" or "that\'s right" to a choice of three)'),
+                (MACHINE_SKILL, '"Shall I go on with this model?', '("yes" to a choice)')):
             text = read(path)
             talk = squash(text.partition("\n## Talking with the user")[2].partition("\n## ")[0])
-            self.assertIn('An answer that picks none of the ways you offered ("yes" to a choice) gets '
-                          "one short question back, never your guess", talk, path.parent.name)
+            self.assertIn("An answer that picks none of the ways you offered %s gets one short question back, "
+                          "never your guess" % example, talk, path.parent.name)
             step = squash(re.search(r"^## Step 0:.*?(?=^## )", text, re.S | re.M).group(0))
             self.assertIn(question, step, path.parent.name)
             self.assertIn("(For Opus or Fable, which I recommend, type `/model` first.)", step, path.parent.name)
@@ -422,6 +425,48 @@ class ConversationTest(unittest.TestCase):
         self.assertIn("Count asking messages silently, consents included; only after seven tell the user how "
                       "many remain and offer the minimum.", talk)
         self.assertNotIn("Count every asking message", talk)
+
+    def test_in_a_folder_the_survey_is_the_listing(self):
+        # runs 5, Mara: `Glob **/*` on the start folder before `ack-survey signals`
+        # (mutation: drop a tool, "before or after it", the locked folder, or keep the rule home-only)
+        scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
+        order = ("2. Started in a folder:", "3. Started in the home folder:",
+                 "4. In both, a folder the user locked goes as `--skip NAME`",
+                 "the survey's lines, `entry` included, are the whole scan",
+                 "no `ls`, `find`, `Glob` or `Grep` on the user's files before or after it",
+                 "no `Read` without a yes that names the kind")
+        for words in order:
+            self.assertIn(words, scan)
+        self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
+        self.assertEqual(scan.count("are the whole scan"), 1)
+
+    def test_the_router_is_asked_where_the_network_matters(self):
+        # Getty, 2026-12-05: ask for the router, above all in a homelab; rarely for a novice
+        # (mutation: drop the homelab case, the later ask, the read-only yes or the password rule)
+        reach = squash(read(REFS / "reaching-systems.md").partition("\n## The question and its hints")[2]
+                       .partition("\n## ")[0])
+        for words in ("The router (the gateway of the home network) is one of these systems",
+                      "In a homelab, or when the network, the Wi-Fi or the internet came up in the talk, "
+                      'name it in the question: "May I also look at your router, read only?"',
+                      "otherwise leave it out, since you can always ask later",
+                      "A yes for it is like any other: this system, this look, read only; a change needs "
+                      "its own yes",
+                      "Its access is its web page, SSH or API, under the rules below",
+                      "the password stays with the user: they sign in themselves or name the place the "
+                      "access lives, never in the chat"):
+            self.assertIn(words, reach)
+        card = read(TOPICS / "homelab.md")
+        structure = squash(card.partition("\n## Structure")[2].partition("\n## ")[0])
+        deepen = squash(card.partition("\n## Questions to deepen")[2].partition("\n## ")[0])
+        self.assertIn("a `network` field only when the router is reachable and the user allowed it", structure)
+        self.assertIn("The router or firewall: which device, which access, read only or change too?", deepen)
+
+    def test_the_hardware_is_said_only_where_a_step_needs_it(self):
+        # runs 5, Mara: cores and free disk told unasked after the survey
+        # (mutation: drop the limit)
+        rows = {r[0]: r[1] for _, r in tables(read(REFS / "setup-conversation.md"), "Survey line")}
+        self.assertIn("memory, cores and free disk, said only where a step needs them",
+                      rows["`signals`, `read`, `local`, `hardware`"])
 
     def test_the_light_form_is_buildable_and_checked_by_hand(self):
         # (mutation: let `ack-team check` run on it, or let a no to the history end the setup)

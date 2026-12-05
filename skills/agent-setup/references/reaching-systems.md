@@ -17,6 +17,13 @@ Hints are names only: hosts in the SSH configuration (read after the yes for tha
 and what the user names (Docker or Kubernetes contexts, network drives). Show the list once;
 the user picks. A no is a normal answer; a yes covers that system and this look only.
 
+The router (the gateway of the home network) is one of these systems. In a homelab, or when
+the network, the Wi-Fi or the internet came up in the talk, name it in the question: "May I
+also look at your router, read only?"; otherwise leave it out, since you can always ask
+later. A yes for it is like any other: this system, this look, read only; a change needs its
+own yes. Its access is its web page, SSH or API, under the rules below; the password stays
+with the user: they sign in themselves or name the place the access lives, never in the chat.
+
 ## The protection rules
 
 - One form, with keys and agents that already exist:
