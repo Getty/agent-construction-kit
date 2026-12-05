@@ -41,12 +41,119 @@
 # the kit's own folders, names with a tab or a line break, and every symbolic link: it
 # enters none, and a project reached through one is not listed. A work tree (project or
 # hub) is not searched for projects.
-# No file below DIR is opened, a .git included (git reads its own): names are only tested
-# for existence, and a fixed name (.ssh/config, .claude/agents/*.md, ...) counts also when
-# it, or a folder on its way, is a symbolic link.
+# No file below DIR is opened by the lines above, a .git included (git reads its own):
+# names are only tested for existence, and a fixed name (.ssh/config, .claude/agents/*.md,
+# ...) counts also when it, or a folder on its way, is a symbolic link. The signals section
+# below asks the file system for more, but opens a file only after --read.
 # ACK_SURVEY_WAIT: the time bound in seconds, 1 to 99999, default 30. Names are walked
 # first, dates asked after; the bound is checked between two git calls.
-# Exit codes: 0 ok, 2 usage error, DIR is no usable folder, or git is not on PATH.
+#
+# The signals section: which files in DIR say something about the person who works there
+# (shell, tools, languages, hosts, services, editors, cloud, AI agents). Part of every
+# survey after the lines above, before partial, and alone as
+#   ack-survey signals [--json] [--read SOURCE]... [DIR]
+# The catalog is share/signals.yaml: per entry the path pattern (Windows paths apart), the
+# kind, a sentence of meaning and the sensitivity plain, sensitive or secret. It prints:
+#   signals<TAB>N<TAB>R                          N signals and R project roots (only when
+#                                                there are any; alone it always prints)
+#   found<TAB>KIND<TAB>PATH<TAB>SENSITIVITY<TAB>file|dir|link|other<TAB>BYTES|-<TAB>YYYY-MM-DD|-<TAB>TAG<TAB>MEANING
+#                                                the metadata of an existing path, by kind
+#                                                then path; a secret has - for size and date
+#   root<TAB>PATH<TAB>LANGUAGES|-<TAB>git|none   a project root one or two levels below DIR:
+#                                                a folder with .git, package.json,
+#                                                Cargo.toml, go.mod, cpanfile, ... (names
+#                                                only); the languages those names tell
+#   profile<TAB>KIND<TAB>NAME<TAB>COUNT          how often a tag was seen, as a signal or a
+#                                                project root, most often first
+#   read<TAB>SOURCE<TAB>VALUE<TAB>COUNT          what a --read source gave (below)
+#   readable<TAB>SOURCE<TAB>N<TAB>WHAT<TAB>FILES what --read SOURCE would read, so that a
+#                                                yes can be asked for it; N files, the first
+#                                                ones named
+#   hint<TAB>publisher|maintainer|commercial<TAB>EVIDENCE
+#                                                what the facts may mean, never a verdict, and
+#                                                what it rests on: publisher = a login file of a
+#                                                package registry exists (.pypirc,
+#                                                .cargo/credentials*, .gem/credentials, .pause,
+#                                                .m2/settings*.xml; only that it exists, none is
+#                                                opened) or registry-keys found a login host in
+#                                                .npmrc or gh (gh:HOST), maintainer = one and
+#                                                five or more git checkouts, commercial = five or
+#                                                more checkouts whose remote host is no public
+#                                                forge (only after --read git-remotes)
+#   hint<TAB>forge-cli<TAB>github|gitlab         the command line of a forge is set up (.config/gh,
+#                                                .config/glab-cli): a tool, not a login; gh counts
+#                                                as a login only when registry-keys names a host
+#   suggest<TAB>wrapper<TAB>PROVIDER<TAB>TEXT    an offer only, nothing is created: a provider
+#                                                key variable is set (after --read env-names),
+#                                                so a claude-with wrapper could be made; for
+#                                                OPENAI_API_KEY a note instead (suggest note
+#                                                openai: the kit's way is the proxy, see
+#                                                providers.md); after --read ollama and models:
+#                                                suggest local-wrapper ollama
+#   local<TAB>ollama<TAB>folder,program          Ollama is installed (~/.ollama, ollama on PATH)
+#   hardware<TAB>RAM_GB<TAB>CORES<TAB>FREE_GB|-  numbers only, to tell whether local models make
+#                                                sense: memory, cores, free space of the home
+#                                                disk (`ack-survey signals` alone only)
+#   signals-partial<TAB>SECONDS<TAB>time|entries the walk stopped at the time bound or at
+#                                                its limit of folders and names
+# By default no file is opened: only whether a path exists, what it is, its size and its
+# date. A secret (.ssh/id_*, .env*, .secrets, .aws/credentials, tokens, password stores,
+# browser profiles, mail profiles) is never printed, and never opened, with or without
+# --read, with one exception: --read registry-keys opens .npmrc, .docker/config.json and
+# .config/gh/hosts.yml, which the catalog calls secret, for their key names (the registry
+# hosts) alone and drops every value at the read. Nothing below AppData, Library or a
+# cloud-sync folder (OneDrive, Dropbox, iCloud, Google Drive, Box, MEGA, pCloud, Proton
+# Drive, Creative Cloud Files) is ever opened, and on macOS neither is a file the system has
+# moved to the cloud (a size but no blocks on disk). A file is opened only when its real path is the real home folder plus its
+# name, so a symbolic link at the end or in any folder on the way (.git -> .kube) is never
+# followed; it is opened without following a link (O_NOFOLLOW where the system has it), is
+# no second name of a file (more than one hard link: refused) and does not start with
+# -----BEGIN. On Linux the opened descriptor must lead to the path that was checked (a swap
+# between check and open is refused); macOS and Windows have no such check without a native
+# binding. On Windows a file without a file id (the system gives 0) is not read when it is
+# sensitive or a login file, and a refused file is told as
+#   refused<TAB>PATH<TAB>no-file-id|offloaded|moved<TAB>TEXT
+# A signal behind such a link is listed as a link, without size and date. A
+# source named with --read (repeatable; ssh-hosts, git-remotes, project-names, history,
+# registry-keys, env-names, ollama) opens only its own files and prints only harmless values:
+#   ssh-hosts      the Host names of .ssh/config; never a key, user or path
+#   git-remotes    the host names of the remotes in .gitconfig, .config/git/config and
+#                  PROJECT/.git/config (a real .git folder only); never a path or a
+#                  credential in the URL; a URL whose credentials hold a / names no host;
+#                  also, per checkout, the owner of each remote as owner:HOST/OWNER with the
+#                  number of checkouts (credentials stripped)
+#   registry-keys  the one source that opens files of secret entries, for their key names
+#                  only: the registry host of each login in .npmrc (npm:HOST, from the key
+#                  //HOST/:_authToken), .docker/config.json (docker:HOST, from auths) and
+#                  .config/gh/hosts.yml (gh:HOST); every value is dropped at the read, none
+#                  appears in any output or error; the link and key rules above still hold
+#   ollama         the names of the local models: one GET of http://127.0.0.1:11434/api/tags
+#                  (loopback only, no proxy, 300 ms), nothing of the answer but the names, and
+#                  a suggest line "local models found: create a wrapper?"; no network without
+#                  this source
+#   env-names      which of the known provider key variables (ANTHROPIC_API_KEY, OPENAI_API_KEY,
+#                  ZAI_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, ...) are set
+#                  in the environment (non-empty) or in a shell start file (.bashrc, .zshrc,
+#                  .profile, fish config, ...): the name and how many places, never a value
+#   project-names  the name in package.json, Cargo.toml, go.mod, pyproject.toml, composer.json
+#   history        the first word of each command in the shell history (the last 2 MB, the
+#                  cut first line dropped), with its count; never an argument, never a
+#                  word that looks like a key, and only a word that is a shell built-in or
+#                  an executable file on PATH; lines that continue one before (a trailing
+#                  \, zsh multi-line entries) and here-document bodies are skipped; a word
+#                  with a / counts only when it starts with /, ./ or ~/
+# The walk is the one above, with a limit of folders and names; mounts are not entered.
+# Nothing leaves the machine; no network is touched, except the loopback request of
+# --read ollama. --json belongs to signals alone and
+# prints one JSON document with the same parts (signals, roots, profiles, read, readable).
+# `signals` is the subcommand when it is the first argument; name a folder of that name ./signals.
+# ACK_SURVEY_WAIT bounds the signals walk too.
+# Exit codes: 0 ok, 2 usage error (an unknown option or source, two folders, a bad
+# ACK_SURVEY_WAIT, no HOME), DIR is no usable folder, git is not on PATH (the plain survey),
+# or the signal catalog share/signals.yaml is unusable (reinstall the plugin). A file that
+# cannot be read and a folder without rights are no error and are skipped without a word;
+# signals-partial is printed only when the time bound or the limit of folders and names was
+# reached.
 # On Git for Windows a folder is printed as git prints it (C:/Users/...), in every line.
 # Errors are two lines on stderr: "ack-survey: <what>" and "ack-survey: <what to do>".
 

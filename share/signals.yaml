@@ -1,0 +1,615 @@
+# The catalog of ack-survey signals: files and folders in the home folder that say
+# something about the person who works there. Read by src/cmd/signals-catalog.ts, which
+# is strict: an unknown key, kind or sensitivity, a path that leaves the home folder and
+# a duplicate path are errors, not skipped lines.
+#
+# signals:   one entry per meaning; a path is matched below the home folder (forward
+#            slashes, relative; * stands for part of one name)
+#   paths      matched on every platform
+#   windows    matched on Windows only, relative to %USERPROFILE%; below AppData and
+#              Library only the names are ever tested, never a content
+#   kind       tool | language | host | service | editor | shell | cloud | vcs | ai-agent
+#   tag        what the signal stands for, lower case; {name} is the matched folder name
+#   means      what it tells, in one sentence
+#   sensitivity
+#     plain      the name says nothing private
+#     sensitive  the content may be private: read only after a yes for the entry's source
+#     secret     the content may be a key or a token: never printed, and never opened, with
+#                one exception: the source registry-keys (after a yes) opens .npmrc,
+#                .docker/config.json and .config/gh/hosts.yml for their key names (the
+#                registry hosts) alone, drops every value at the read and prints none
+#   registry   the registry or forge the file is the login of (pypi, crates.io, rubygems, cpan,
+#              maven, github, gitlab): that it exists says this user publishes there
+#   cli        the forge whose command line this folder belongs to (github, gitlab): it says the
+#              tool is set up, not that anyone is logged in (that needs registry-keys to name a host)
+#   only       dir: a match that is not a folder is no signal (for a wildcard such as .config/*)
+#   except     names (last part of the matched path) that are no signal: the noise of a wildcard
+#   read       the source a yes opens (ssh-hosts, git-remotes, project-names, history, registry-keys, env-names, ollama);
+#              never on a secret entry
+#
+# projects:  names that make a folder one or two levels below home a project root; the
+#            folder is tested for these names only, none is opened.
+
+signals:
+  # ---- shells
+  - paths: [.bashrc, .bash_profile, .bash_login, .bash_aliases, .bash_logout]
+    kind: shell
+    tag: bash
+    means: Bash is configured, so this user works in a terminal.
+    sensitivity: plain
+  - paths: [.profile]
+    kind: shell
+    tag: sh
+    means: A login shell profile exists, so this user works in a terminal.
+    sensitivity: plain
+  - paths: [.zshrc, .zshenv, .zprofile, .zlogin, .oh-my-zsh, .zsh]
+    kind: shell
+    tag: zsh
+    means: Zsh is configured, the default shell on macOS.
+    sensitivity: plain
+  - paths: [.config/fish]
+    kind: shell
+    tag: fish
+    means: Fish is configured as an interactive shell.
+    sensitivity: plain
+  - paths: [.config/nushell]
+    kind: shell
+    tag: nushell
+    means: Nushell is configured as an interactive shell.
+    sensitivity: plain
+  - paths: [.config/powershell]
+    windows: [Documents/PowerShell, Documents/WindowsPowerShell]
+    kind: shell
+    tag: powershell
+    means: A PowerShell profile folder exists, so PowerShell is used.
+    sensitivity: plain
+  - paths: [.config/starship.toml]
+    kind: tool
+    tag: starship
+    means: A shell prompt is configured with starship.
+    sensitivity: plain
+  - paths: [.bash_history]
+    kind: shell
+    tag: bash
+    means: Bash keeps a command history, which says which tools are used most.
+    sensitivity: sensitive
+    read: history
+  - paths: [.zsh_history, .zhistory]
+    kind: shell
+    tag: zsh
+    means: Zsh keeps a command history, which says which tools are used most.
+    sensitivity: sensitive
+    read: history
+  - paths: [.local/share/fish/fish_history]
+    kind: shell
+    tag: fish
+    means: Fish keeps a command history, which says which tools are used most.
+    sensitivity: sensitive
+    read: history
+  - paths: [.python_history, .node_repl_history, .psql_history, .mysql_history, .sqlite_history, .irb_history]
+    kind: shell
+    tag: repl-history
+    means: An interpreter or database client keeps a history, so it is used interactively.
+    sensitivity: secret
+  - windows: [AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine]
+    kind: shell
+    tag: powershell
+    means: PowerShell keeps a command history.
+    sensitivity: sensitive
+
+  # ---- version control
+  - paths: [.gitconfig, .config/git/config]
+    kind: vcs
+    tag: git
+    means: Git is configured for this user, so code is versioned here.
+    sensitivity: sensitive
+    read: git-remotes
+  - paths: [.config/git]
+    kind: vcs
+    tag: git
+    means: Git has a configuration folder for this user.
+    sensitivity: sensitive
+  - paths: [.gitignore_global, .gitattributes_global, .gitmessage]
+    kind: vcs
+    tag: git
+    means: Git has user-wide preferences set.
+    sensitivity: plain
+  - paths: [.git-credentials, .config/git/credentials]
+    kind: vcs
+    tag: git
+    means: Git stores credentials for remote hosts.
+    sensitivity: secret
+  - paths: [.config/gh]
+    cli: github
+    kind: service
+    tag: git-hosting-cli
+    means: The command line of GitHub is set up, so a hosted forge is used.
+    sensitivity: secret
+  - paths: [.config/glab-cli]
+    cli: gitlab
+    kind: service
+    tag: git-hosting-cli
+    means: The command line of GitLab is set up, so a hosted forge is used.
+    sensitivity: secret
+  - paths: [.hgrc, .config/hg]
+    kind: vcs
+    tag: mercurial
+    means: Mercurial is configured.
+    sensitivity: plain
+  - paths: [.subversion]
+    kind: vcs
+    tag: subversion
+    means: Subversion has been used.
+    sensitivity: plain
+
+  # ---- languages and their toolchains
+  - paths: [.cargo, .rustup]
+    kind: language
+    tag: rust
+    means: A Rust toolchain is installed, so this user writes or builds Rust.
+    sensitivity: plain
+  - paths: [.cargo/credentials*]
+    registry: crates.io
+    kind: service
+    tag: crates-io
+    means: A token for publishing Rust crates is stored.
+    sensitivity: secret
+  - paths: [.nvm, .volta, .fnm, .local/share/fnm, .n, .node-gyp, .config/yarn, .yarnrc, .pnpm-state, .local/share/pnpm]
+    kind: language
+    tag: javascript
+    means: A Node.js version or package manager is installed, so this user runs JavaScript.
+    sensitivity: plain
+  - paths: [.npm]
+    kind: tool
+    tag: npm
+    means: npm has been used.
+    sensitivity: plain
+  - paths: [.npmrc, .yarnrc.yml]
+    kind: tool
+    tag: npm
+    means: The npm configuration may carry registry tokens.
+    sensitivity: secret
+  - paths: [.bun, .deno, .config/deno]
+    kind: language
+    tag: javascript
+    means: Bun or Deno is installed, so this user runs TypeScript or JavaScript.
+    sensitivity: plain
+  - paths: [.pyenv, .virtualenvs, .pip, .config/pip, .config/pypoetry, .conda, .condarc, miniconda3, anaconda3, .ipython, .jupyter, .local/share/uv, .config/uv]
+    kind: language
+    tag: python
+    means: A Python toolchain or environment manager is installed, so this user runs Python.
+    sensitivity: plain
+  - paths: [.pypirc]
+    registry: pypi
+    kind: service
+    tag: pypi
+    means: A token for publishing Python packages is stored.
+    sensitivity: secret
+  - paths: [.perlbrew, perl5, .cpanm, .cpan, .plenv]
+    kind: language
+    tag: perl
+    means: A Perl installation or CPAN client is set up, so this user runs Perl.
+    sensitivity: plain
+  - paths: [.dzil]
+    kind: tool
+    tag: dist-zilla
+    means: Dist::Zilla is configured, so Perl distributions are released; its config.ini may hold a login.
+    sensitivity: secret
+  - paths: [.pause]
+    registry: cpan
+    kind: service
+    tag: pause
+    means: A PAUSE account for uploading to CPAN is stored.
+    sensitivity: secret
+  - paths: [.go, go, .config/go]
+    kind: language
+    tag: go
+    means: Go is installed or has a workspace, so this user writes Go.
+    sensitivity: plain
+  - paths: [.gem/credentials]
+    registry: rubygems
+    kind: service
+    tag: rubygems
+    means: A token for publishing Ruby gems is stored.
+    sensitivity: secret
+  - paths: [.rbenv, .rvm, .gem, .bundle]
+    kind: language
+    tag: ruby
+    means: A Ruby toolchain is installed, so this user runs Ruby.
+    sensitivity: plain
+  - paths: [.m2/settings*.xml]
+    registry: maven
+    kind: service
+    tag: maven-registry
+    means: A Maven login for a repository may be stored.
+    sensitivity: secret
+  - paths: [.gradle/gradle.properties]
+    kind: service
+    tag: maven-registry
+    means: A Maven or Gradle login for a repository may be stored.
+    sensitivity: secret
+  - paths: [.sdkman, .m2, .gradle, .jenv]
+    kind: language
+    tag: java
+    means: A JVM toolchain or build cache exists, so this user builds Java or Kotlin.
+    sensitivity: plain
+  - paths: [.composer/auth.json, .config/composer/auth.json]
+    kind: service
+    tag: composer-registry
+    means: A Composer login for a package registry may be stored.
+    sensitivity: secret
+  - paths: [.composer, .config/composer]
+    kind: language
+    tag: php
+    means: Composer is set up, so this user writes PHP.
+    sensitivity: plain
+  - paths: [.nuget, .dotnet]
+    kind: language
+    tag: dotnet
+    means: The .NET toolchain is installed, so this user builds C# or F#.
+    sensitivity: plain
+  - paths: [.ghcup, .stack, .cabal]
+    kind: language
+    tag: haskell
+    means: A Haskell toolchain is installed.
+    sensitivity: plain
+  - paths: [.opam]
+    kind: language
+    tag: ocaml
+    means: OCaml is installed.
+    sensitivity: plain
+  - paths: [.julia]
+    kind: language
+    tag: julia
+    means: Julia is installed.
+    sensitivity: plain
+  - paths: [.asdf, .tool-versions, .config/mise, .local/share/mise]
+    kind: tool
+    tag: version-manager
+    means: A multi-language version manager pins toolchains per project.
+    sensitivity: plain
+
+  # ---- containers, cloud, infrastructure
+  - paths: [.docker]
+    kind: tool
+    tag: docker
+    means: Docker is used on this machine.
+    sensitivity: sensitive
+  - paths: [.docker/config.json]
+    kind: tool
+    tag: docker
+    means: Docker may store registry logins here.
+    sensitivity: secret
+  - paths: [.kube, .minikube, .helm, .config/helm]
+    kind: cloud
+    tag: kubernetes
+    means: Kubernetes is operated from this machine.
+    sensitivity: sensitive
+  - paths: [.kube/config, .kube/cache]
+    kind: cloud
+    tag: kubernetes
+    means: The cluster access of kubectl is stored.
+    sensitivity: secret
+  - paths: [.aws]
+    kind: cloud
+    tag: aws
+    means: The AWS command line is set up, so Amazon Web Services are used.
+    sensitivity: sensitive
+  - paths: [.aws/credentials, .aws/sso, .aws/cli]
+    kind: cloud
+    tag: aws
+    means: AWS access keys or sessions are stored.
+    sensitivity: secret
+  - paths: [.azure]
+    kind: cloud
+    tag: azure
+    means: The Azure command line is set up, so Microsoft Azure is used.
+    sensitivity: sensitive
+  - paths: [.azure/accessTokens.json, .azure/msal_token_cache.json, .azure/msal_token_cache.bin, .azure/azureProfile.json]
+    kind: cloud
+    tag: azure
+    means: Azure sessions are stored.
+    sensitivity: secret
+  - paths: [.config/gcloud]
+    kind: cloud
+    tag: gcloud
+    means: The Google Cloud command line is set up, so Google Cloud is used.
+    sensitivity: sensitive
+  - paths: [.config/gcloud/credentials.db, .config/gcloud/access_tokens.db, .config/gcloud/application_default_credentials.json, .config/gcloud/legacy_credentials]
+    kind: cloud
+    tag: gcloud
+    means: Google Cloud sessions are stored.
+    sensitivity: secret
+  - paths: [.terraformrc]
+    kind: cloud
+    tag: terraform
+    means: The Terraform configuration may hold a registry token.
+    sensitivity: secret
+  - paths: [.terraform.d, .config/opentofu]
+    kind: cloud
+    tag: terraform
+    means: Terraform or OpenTofu is used to describe infrastructure.
+    sensitivity: sensitive
+  - paths: [.terraform.d/credentials.tfrc.json]
+    kind: cloud
+    tag: terraform
+    means: A Terraform Cloud token is stored.
+    sensitivity: secret
+  - paths: [.ansible, .ansible.cfg]
+    kind: tool
+    tag: ansible
+    means: Ansible is used to manage machines.
+    sensitivity: sensitive
+  - paths: [.vagrant.d]
+    kind: tool
+    tag: vagrant
+    means: Vagrant virtual machines are used.
+    sensitivity: plain
+  - paths: [.pulumi, .oci, .fly, .config/hcloud, .config/doctl, .config/flyctl, .config/heroku, .config/vercel, .netlify]
+    kind: cloud
+    tag: hosting-cli
+    means: A hosting or cloud provider's command line is set up.
+    sensitivity: secret
+
+  # ---- hosts
+  - paths: [.ssh/config]
+    kind: host
+    tag: ssh
+    means: The SSH client config names the machines this user connects to.
+    sensitivity: sensitive
+    read: ssh-hosts
+  - paths: [.ssh/known_hosts, .ssh/authorized_keys]
+    kind: host
+    tag: ssh
+    means: SSH has connected to other machines or accepts logins from keys.
+    sensitivity: sensitive
+  - paths: [.ssh/id_*, .ssh/*.pem, .ssh/*.key, .ssh/*_rsa, .ssh/*_ed25519, .ssh/*_ecdsa]
+    kind: host
+    tag: ssh
+    means: SSH keys exist for this user.
+    sensitivity: secret
+  - paths: [.config/tailscale, .tailscale]
+    kind: host
+    tag: tailscale
+    means: Tailscale connects this machine to a private network.
+    sensitivity: sensitive
+
+  # ---- AI agents
+  - paths: [.claude]
+    kind: ai-agent
+    tag: claude
+    means: Claude Code is used on this machine.
+    sensitivity: sensitive
+  - paths: [.claude.json]
+    kind: ai-agent
+    tag: claude
+    means: Claude Code keeps its account and project state here.
+    sensitivity: secret
+  - paths: [.claude/.credentials.json]
+    kind: ai-agent
+    tag: claude
+    means: Claude Code stores a login.
+    sensitivity: secret
+  - paths: [.codex]
+    kind: ai-agent
+    tag: codex
+    means: Codex is used on this machine.
+    sensitivity: sensitive
+  - paths: [.codex/auth.json]
+    kind: ai-agent
+    tag: codex
+    means: Codex stores a login.
+    sensitivity: secret
+  - paths: [.hermes]
+    kind: ai-agent
+    tag: hermes
+    means: Hermes Agent is used on this machine.
+    sensitivity: sensitive
+  - paths: [.hermes/.env, .hermes/auth.json]
+    kind: ai-agent
+    tag: hermes
+    means: Hermes Agent stores keys.
+    sensitivity: secret
+  - paths: [.ollama]
+    kind: tool
+    tag: ollama
+    means: Ollama is installed, so local models can run on this machine.
+    sensitivity: plain
+  - paths: [.gemini, .config/opencode, .continue, .aider.conf.yml, .aider]
+    kind: ai-agent
+    tag: other-agent
+    means: Another coding agent is set up.
+    sensitivity: sensitive
+  - paths: [.gemini/oauth_creds.json, .config/opencode/auth.json]
+    kind: ai-agent
+    tag: other-agent
+    means: Another coding agent stores a login.
+    sensitivity: secret
+
+  # ---- editors
+  - paths: [.vscode, .vscode-server, .config/Code, Library/Application Support/Code]
+    windows: [AppData/Roaming/Code]
+    kind: editor
+    tag: vscode
+    means: Visual Studio Code is used.
+    sensitivity: plain
+  - paths: [.cursor, .config/Cursor]
+    kind: editor
+    tag: cursor
+    means: Cursor is used.
+    sensitivity: plain
+  - paths: [.config/nvim, .local/share/nvim, .vimrc, .vim, .config/vim]
+    kind: editor
+    tag: vim
+    means: Vim or Neovim is configured, so this user edits in a terminal.
+    sensitivity: plain
+  - paths: [.emacs, .emacs.d, .config/emacs]
+    kind: editor
+    tag: emacs
+    means: Emacs is configured.
+    sensitivity: plain
+  - paths: [.idea, .config/JetBrains, Library/Application Support/JetBrains]
+    windows: [AppData/Roaming/JetBrains]
+    kind: editor
+    tag: jetbrains
+    means: A JetBrains IDE is used.
+    sensitivity: plain
+  - paths: [.config/helix, .config/zed, .nanorc, .config/Sublime Text]
+    kind: editor
+    tag: other-editor
+    means: Another editor is configured.
+    sensitivity: plain
+
+  # ---- package managers and system tooling
+  - paths: [.Brewfile, Brewfile, .linuxbrew, .homebrew, .config/homebrew]
+    kind: tool
+    tag: homebrew
+    means: Homebrew installs this user's software.
+    sensitivity: plain
+  - paths: [scoop, .config/scoop]
+    windows: [scoop, AppData/Local/Scoop]
+    kind: tool
+    tag: scoop
+    means: Scoop installs this user's software on Windows.
+    sensitivity: plain
+  - windows: [AppData/Local/Microsoft/WinGet, AppData/Local/Packages/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe]
+    kind: tool
+    tag: winget
+    means: WinGet installs this user's software on Windows.
+    sensitivity: plain
+  - paths: [.config/chocolatey, .nix-profile, .config/nix, .config/flatpak, snap]
+    kind: tool
+    tag: system-packages
+    means: Another package manager is in use (Chocolatey, Nix, Flatpak or Snap).
+    sensitivity: plain
+
+  # ---- accounts, secrets, browsers: names only
+  - paths: [.env, .env.*, .secrets, .secret, .netrc, .pgpass, .my.cnf, .s3cfg, .*token*, .config/rclone, .config/sops]
+    kind: service
+    tag: credentials
+    means: A file for credentials exists; it is never opened.
+    sensitivity: secret
+  - paths: [.thunderbird]
+    windows: [AppData/Roaming/Thunderbird]
+    kind: tool
+    tag: mail
+    means: A mail client keeps a profile here; it is never opened.
+    sensitivity: secret
+  - paths: [.gnupg, .password-store, .local/share/keyrings, .config/1Password, .config/Bitwarden, .config/KeePassXC, Library/Keychains]
+    windows: [AppData/Roaming/Bitwarden, AppData/Local/1Password]
+    kind: service
+    tag: password-store
+    means: A password manager or key ring is in use; it is never opened.
+    sensitivity: secret
+  - paths: [.mozilla, .config/google-chrome, .config/chromium, .config/BraveSoftware, .config/microsoft-edge, Library/Application Support/Google/Chrome, Library/Application Support/Firefox, Library/Safari]
+    windows: [AppData/Local/Google/Chrome, AppData/Local/Microsoft/Edge, AppData/Roaming/Mozilla]
+    kind: tool
+    tag: browser-profile
+    means: A browser profile exists; it is never opened.
+    sensitivity: secret
+  - paths: [.dropbox, Dropbox, .config/syncthing, .config/Nextcloud]
+    kind: service
+    tag: file-sync
+    means: Files are synced to another machine or a cloud.
+    sensitivity: plain
+  - paths: [.config/*]
+    only: dir
+    except: [pulse, dconf, ibus, fontconfig, gtk-2.0, gtk-3.0, gtk-4.0, enchant, menus, autostart, session, systemd, xdg-desktop-portal, dbus-1, goa-1.0, pipewire, wireplumber, procps, evolution, user-tmpfiles.d, environment.d, xdg-terminals, glib-2.0, Trolltech, trash, cinnamon, mate, xfce4, kde, plasma-workspace, pavucontrol, nautilus, update-notifier, ibus-typing-booster, gnome-session, gnome-initial-setup, monitors]
+    kind: tool
+    tag: "{name}"
+    means: A tool keeps its configuration here, so it is installed and was used.
+    sensitivity: sensitive
+
+projects:
+  - file: .git
+    kind: vcs
+    tag: git
+    means: A work tree of git.
+  - file: package.json
+    kind: language
+    tag: javascript
+    means: A Node.js, Bun or Deno project.
+  - file: tsconfig.json
+    kind: language
+    tag: typescript
+    means: A TypeScript project.
+  - file: Cargo.toml
+    kind: language
+    tag: rust
+    means: A Rust crate.
+  - file: go.mod
+    kind: language
+    tag: go
+    means: A Go module.
+  - file: cpanfile
+    kind: language
+    tag: perl
+    means: A Perl project with a cpanfile.
+  - file: dist.ini
+    kind: language
+    tag: perl
+    means: A Perl distribution built with Dist::Zilla.
+  - file: Makefile.PL
+    kind: language
+    tag: perl
+    means: A Perl distribution.
+  - file: pyproject.toml
+    kind: language
+    tag: python
+    means: A Python project.
+  - file: requirements.txt
+    kind: language
+    tag: python
+    means: A Python project with a requirements list.
+  - file: setup.py
+    kind: language
+    tag: python
+    means: A Python package.
+  - file: composer.json
+    kind: language
+    tag: php
+    means: A PHP project.
+  - file: Gemfile
+    kind: language
+    tag: ruby
+    means: A Ruby project.
+  - file: pom.xml
+    kind: language
+    tag: java
+    means: A Maven project.
+  - file: build.gradle
+    kind: language
+    tag: java
+    means: A Gradle project.
+  - file: build.gradle.kts
+    kind: language
+    tag: java
+    means: A Gradle project in Kotlin.
+  - file: "*.sln"
+    kind: language
+    tag: dotnet
+    means: A .NET solution.
+  - file: "*.csproj"
+    kind: language
+    tag: dotnet
+    means: A .NET project.
+  - file: mix.exs
+    kind: language
+    tag: elixir
+    means: An Elixir project.
+  - file: Dockerfile
+    kind: tool
+    tag: docker
+    means: A project that builds a container image.
+  - file: docker-compose.yml
+    kind: tool
+    tag: docker
+    means: A project that runs containers with Compose.
+  - file: compose.yaml
+    kind: tool
+    tag: docker
+    means: A project that runs containers with Compose.
+  - file: main.tf
+    kind: cloud
+    tag: terraform
+    means: A project that describes infrastructure with Terraform.

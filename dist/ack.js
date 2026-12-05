@@ -2,7 +2,7 @@
 // src/ack.ts
 import { mkdtempSync as mkdtempSync2 } from "fs";
 import { tmpdir as tmpdir2 } from "os";
-import { dirname as dirname4, join as join6 } from "path";
+import { dirname as dirname5, join as join7 } from "path";
 
 // src/cmd/team.ts
 import { accessSync as accessSync2, constants as constants2, existsSync as existsSync2, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, statSync as statSync6, writeSync } from "fs";
@@ -2307,10 +2307,1150 @@ function runDoctor(root) {
 }
 
 // src/cmd/survey.ts
+import { spawnSync as spawnSync7 } from "child_process";
+import { existsSync as existsSync3, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, statSync as statSync9 } from "fs";
+import { dirname as dirname2, join as join4 } from "path";
+
+// src/cmd/signals-catalog.ts
+import { readFileSync as readFileSync7 } from "fs";
+var KINDS = ["tool", "language", "host", "service", "editor", "shell", "cloud", "vcs", "ai-agent"];
+var SENSITIVITIES = ["plain", "sensitive", "secret"];
+var SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history", "registry-keys", "env-names", "ollama"];
+
+class CatalogError extends Error {
+}
+var ENTRY_KEYS = new Set(["paths", "windows", "kind", "tag", "means", "sensitivity", "read", "registry", "cli", "only", "except"]);
+var MARKER_KEYS = new Set(["file", "kind", "tag", "means"]);
+function obj(v, where) {
+  if (typeof v !== "object" || v === null || Array.isArray(v))
+    throw new CatalogError(`${where} is not a mapping`);
+  return v;
+}
+function str(o, key, where) {
+  const v = o[key];
+  if (typeof v !== "string" || v.trim() === "")
+    throw new CatalogError(`${where}: '${key}' is missing or not text`);
+  return v;
+}
+function oneOf(v, list, what, where) {
+  if (!list.includes(v))
+    throw new CatalogError(`${where}: unknown ${what} '${v}'`);
+  return v;
+}
+function means(v, where) {
+  if (/[\t\n\r]/.test(v) || !v.endsWith(".") || v.length > 160)
+    throw new CatalogError(`${where}: 'means' must be one sentence of at most 160 characters ending in a full stop`);
+  return v;
+}
+function checkPath(p, where) {
+  if (typeof p !== "string" || p === "")
+    throw new CatalogError(`${where}: a path is empty or not text`);
+  if (p.startsWith("/") || p.endsWith("/") || p.includes("\\") || /[\t\n\r]/.test(p) || /^[A-Za-z]:/.test(p) || p.startsWith("~")) {
+    throw new CatalogError(`${where}: path '${p}' must be relative to the home folder, with forward slashes`);
+  }
+  for (const part of p.split("/")) {
+    if (part === "" || part === "." || part === ".." || part.includes("**"))
+      throw new CatalogError(`${where}: path '${p}' has a part that is not allowed`);
+  }
+  return p;
+}
+function pathList(v, key, where) {
+  if (v === undefined)
+    return [];
+  if (!Array.isArray(v))
+    throw new CatalogError(`${where}: '${key}' is not a list`);
+  return v.map((p) => checkPath(p, where));
+}
+function checkDuplicateKeys(text) {
+  const open = [];
+  text.split(`
+`).forEach((raw, i) => {
+    const line = raw.replace(/\r$/, "");
+    if (/^\s*(#|$)/.test(line))
+      return;
+    const m = /^( *)((?:- +)*)(?:([A-Za-z_][\w.-]*|"[^"]*"|'[^']*') *:(?: |$))?/.exec(line);
+    if (!m)
+      return;
+    const body = line.slice(m[0].length).trimStart();
+    const after = m[3] ? body : line.slice(m[1].length + m[2].length);
+    if (/^\{/.test(after.trimStart()) || /^\?(\s|$)/.test(after.trimStart()) || /^<<\s*:/.test(after.trimStart()) || /^[&*][^\s]/.test(after.trimStart())) {
+      throw new CatalogError(`line ${i + 1}: a flow mapping, a complex key, a merge key, an anchor or an alias is not allowed in the catalog`);
+    }
+    const indent = m[1].length + m[2].length;
+    while (open.length && open[open.length - 1].indent >= (m[2] ? indent : indent + 1))
+      open.pop();
+    let key = m[3];
+    if (!key)
+      return;
+    if (key.startsWith('"') || key.startsWith("'")) {
+      key = key.slice(1, -1);
+      if (!/^[A-Za-z_][\w.-]*$/.test(key))
+        throw new CatalogError(`line ${i + 1}: a quoted key must spell a plain key`);
+    }
+    let top = open[open.length - 1];
+    if (!top || top.indent !== indent) {
+      top = { indent, keys: new Set };
+      open.push(top);
+    }
+    if (top.keys.has(key))
+      throw new CatalogError(`line ${i + 1}: the key ${key} stands twice in one entry`);
+    top.keys.add(key);
+  });
+}
+function parseCatalog(text) {
+  checkDuplicateKeys(text);
+  let doc;
+  try {
+    doc = Bun.YAML.parse(text);
+  } catch (e) {
+    throw new CatalogError(`not valid YAML (${e.message.split(`
+`)[0]})`);
+  }
+  const top = obj(doc, "the catalog");
+  for (const k of Object.keys(top))
+    if (k !== "signals" && k !== "projects")
+      throw new CatalogError(`unknown top-level key '${k}'`);
+  const sigs = top["signals"];
+  const projs = top["projects"];
+  if (!Array.isArray(sigs) || !Array.isArray(projs))
+    throw new CatalogError("'signals' and 'projects' must both be lists");
+  const entries = [];
+  const seen = new Map;
+  sigs.forEach((raw, i) => {
+    const where = `signals[${i}]`;
+    const o = obj(raw, where);
+    for (const k of Object.keys(o))
+      if (!ENTRY_KEYS.has(k))
+        throw new CatalogError(`${where}: unknown key '${k}'`);
+    const paths = pathList(o["paths"], "paths", where);
+    const windows = pathList(o["windows"], "windows", where);
+    if (paths.length + windows.length === 0)
+      throw new CatalogError(`${where}: no path`);
+    const kind = oneOf(str(o, "kind", where), KINDS, "kind", where);
+    const sensitivity = oneOf(str(o, "sensitivity", where), SENSITIVITIES, "sensitivity", where);
+    const tag = str(o, "tag", where);
+    if (tag !== tag.toLowerCase())
+      throw new CatalogError(`${where}: 'tag' must be lower case`);
+    const entry = { paths, windows, kind, tag, means: means(str(o, "means", where), where), sensitivity };
+    if (o["read"] !== undefined) {
+      entry.read = oneOf(str(o, "read", where), SOURCES, "source", where);
+      if (sensitivity === "secret")
+        throw new CatalogError(`${where}: a secret entry has no read source`);
+    }
+    if (o["registry"] !== undefined) {
+      const reg = str(o, "registry", where);
+      if (!/^[a-z0-9][a-z0-9.-]*$/.test(reg))
+        throw new CatalogError(`${where}: 'registry' is a lower case name`);
+      entry.registry = reg;
+    }
+    if (o["cli"] !== undefined) {
+      const cli = str(o, "cli", where);
+      if (!/^[a-z0-9][a-z0-9.-]*$/.test(cli))
+        throw new CatalogError(`${where}: 'cli' is a lower case name`);
+      entry.cli = cli;
+    }
+    if (o["only"] !== undefined) {
+      if (o["only"] !== "dir")
+        throw new CatalogError(`${where}: 'only' can only be 'dir'`);
+      entry.only = "dir";
+    }
+    if (o["except"] !== undefined) {
+      const ex = o["except"];
+      if (!Array.isArray(ex) || ex.some((x) => typeof x !== "string" || x === "" || x.includes("/")))
+        throw new CatalogError(`${where}: 'except' is a list of names`);
+      entry.except = ex;
+    }
+    if (tag.includes("{") && tag !== "{name}")
+      throw new CatalogError(`${where}: only {name} may stand in a tag`);
+    for (const [group, list] of [["paths", paths], ["windows", windows]]) {
+      for (const p of list) {
+        if (tag === "{name}" && !p.includes("*"))
+          throw new CatalogError(`${where}: {name} needs a path with *`);
+        const key = `${group}:${p}`;
+        const prior = seen.get(key);
+        if (prior)
+          throw new CatalogError(`${where}: path '${p}' is already in ${prior}`);
+        seen.set(key, where);
+      }
+    }
+    entries.push(entry);
+  });
+  const markers = [];
+  const files = new Set;
+  projs.forEach((raw, i) => {
+    const where = `projects[${i}]`;
+    const o = obj(raw, where);
+    for (const k of Object.keys(o))
+      if (!MARKER_KEYS.has(k))
+        throw new CatalogError(`${where}: unknown key '${k}'`);
+    const file = str(o, "file", where);
+    if (file.includes("/") || file.includes("\\") || file === ".." || file === ".")
+      throw new CatalogError(`${where}: 'file' is a name, not a path`);
+    if (files.has(file))
+      throw new CatalogError(`${where}: '${file}' is listed twice`);
+    files.add(file);
+    markers.push({ file, kind: oneOf(str(o, "kind", where), KINDS, "kind", where), tag: str(o, "tag", where), means: means(str(o, "means", where), where) });
+  });
+  return { entries, markers };
+}
+function loadCatalog(file) {
+  let text;
+  try {
+    text = readFileSync7(file, "utf8");
+  } catch {
+    throw new CatalogError(`cannot read ${file}`);
+  }
+  return parseCatalog(text);
+}
+
+// src/cmd/signals-ollama.ts
 import { spawnSync as spawnSync6 } from "child_process";
-import { existsSync as existsSync3, lstatSync as lstatSync3, readdirSync as readdirSync4, readFileSync as readFileSync7, statSync as statSync8 } from "fs";
-import { join as join3 } from "path";
+var OLLAMA_PORT = 11434;
+var NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
+var CHILD = `
+const net = require("node:net");
+const port = Number(process.env.ACK_PROBE_PORT);
+const done = (code) => process.exit(code);
+const timer = setTimeout(() => done(1), 300);
+let buf = "";
+const s = net.connect({ host: "127.0.0.1", port });
+s.on("error", () => done(1));
+s.on("connect", () => s.write("GET /api/tags HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n"));
+s.on("data", (d) => { buf += d.toString("utf8"); if (buf.length > 1048576) done(1); });
+s.on("end", () => {
+  clearTimeout(timer);
+  const i = buf.indexOf("\\r\\n\\r\\n");
+  if (!/^HTTP\\/1\\.[01] 200/.test(buf) || i < 0) return done(1);
+  try {
+    const v = JSON.parse(buf.slice(i + 4));
+    for (const m of Array.isArray(v.models) ? v.models : []) if (m && typeof m.name === "string") console.log(m.name);
+    done(0);
+  } catch { done(1); }
+});
+`;
+function probeOllama(port = OLLAMA_PORT) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    return null;
+  const r = spawnSync6(process.execPath, ["-e", CHILD], {
+    env: { NO_PROXY: "*", no_proxy: "*", ACK_PROBE_PORT: String(port) },
+    encoding: "utf8",
+    timeout: 3000,
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 1024 * 1024
+  });
+  if (r.status !== 0 || typeof r.stdout !== "string")
+    return null;
+  const names = r.stdout.split(`
+`).map((l) => l.trim()).filter((l) => NAME.test(l));
+  return [...new Set(names)].slice(0, 100);
+}
+
+// src/cmd/signals.ts
+import { closeSync as closeSync3, constants as constants4, fstatSync, lstatSync as lstatSync3, openSync as openSync3, readdirSync as readdirSync4, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
+import { availableParallelism, totalmem } from "os";
+import { delimiter as delimiter2, join as join3 } from "path";
+var PROFILE_KEYS = {
+  language: "languages",
+  tool: "tools",
+  host: "hosts",
+  service: "services",
+  editor: "editors",
+  shell: "shells",
+  cloud: "clouds",
+  vcs: "vcs",
+  "ai-agent": "agents"
+};
+var WHAT = {
+  history: "the command names (the first word of each line, never an argument) with how often each was used",
+  "ssh-hosts": "the Host names, never a key, a user or a path",
+  "git-remotes": "the host names of the git remotes, never a path or a credential",
+  "project-names": "the project names from the project files",
+  "registry-keys": "the registry host names of the logins in .npmrc, .docker/config.json and gh/hosts.yml, never a token, user or password",
+  ollama: "the names of the local models Ollama lists at http://127.0.0.1:11434/api/tags (this machine only, no proxy, nothing else)",
+  "env-names": "which provider key variables (names such as ZAI_API_KEY, never a value) are set in the environment or the shell start files"
+};
+var PROVIDER_VARS = {
+  ANTHROPIC_API_KEY: null,
+  OPENAI_API_KEY: null,
+  ZAI_API_KEY: "zai",
+  OPENROUTER_API_KEY: "openrouter",
+  GEMINI_API_KEY: null,
+  GOOGLE_API_KEY: null,
+  MISTRAL_API_KEY: null,
+  GROQ_API_KEY: null,
+  XAI_API_KEY: null,
+  TOGETHER_API_KEY: null,
+  COHERE_API_KEY: null,
+  DEEPSEEK_API_KEY: "deepseek",
+  FIREWORKS_API_KEY: "fireworks",
+  HF_TOKEN: "huggingface",
+  MOONSHOT_API_KEY: "kimi",
+  MINIMAX_API_KEY: "minimax",
+  NOVITA_API_KEY: "novita",
+  DASHSCOPE_API_KEY: "qwen",
+  SYNTHETIC_API_KEY: "synthetic",
+  OLLAMA_CLOUD_API_KEY: "ollama"
+};
+var PUBLIC_FORGES = new Set(["github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "git.sr.ht", "sourcehut.org", "dev.azure.com", "ssh.dev.azure.com", "gitea.com"]);
+var SKIP_DIRS = new Set(["node_modules", "__pycache__", "Library", "AppData", "Pictures", "Music", "Movies", "Videos", "Photos", "snap", "venv", "site-packages", "vendor", "target", "Dropbox", "Google Drive", "GoogleDrive", "Nextcloud", "pCloud Drive", "pCloud", "Box", "Creative Cloud Files", "MEGA", "Proton Drive"]);
+var skipDir = (name) => SKIP_DIRS.has(name) || name.startsWith("OneDrive") || name.startsWith("iCloud");
+var MAX_DIRS = 4000;
+var MAX_NAMES = 3000;
+var MAX_ROOTS = 500;
+var MAX_MATCHES = 300;
+var MAX_HISTORY_BYTES = 2 * 1024 * 1024;
+var MAX_FILE_BYTES = 256 * 1024;
+var byteCmp = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+function globRe(part) {
+  return new RegExp(`^${part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`);
+}
+var plainName = (n) => !n.includes("\t") && !n.includes(`
+`) && !n.includes("\r");
+function lstatOrNull(p) {
+  try {
+    return lstatSync3(p);
+  } catch {
+    return null;
+  }
+}
+function dateOf(ms) {
+  if (!Number.isFinite(ms))
+    return null;
+  try {
+    const iso = new Date(ms).toISOString();
+    return /^\d{4}-/.test(iso) ? iso.slice(0, 10) : null;
+  } catch {
+    return null;
+  }
+}
+var NEVER_OPEN = /(^|\/)(id_[^/]*|\.env[^/]*|\.secrets?|[^/]*credentials[^/]*|\.netrc|\.pgpass|\.my\.cnf|[^/]*token[^/]*|[^/]*\.(pem|key|p12|pfx|kdbx)|\.gnupg|\.password-store|\.aws|\.azure|\.kube|\.docker|\.npmrc|\.pypirc|\.pause|\.claude\.json|\.terraformrc|\.dzil|\.thunderbird|auth\.json|gradle\.properties|settings[^/]*\.xml)(\/|$)/i;
+var SOURCE_FILES = {
+  history: /^(\.bash_history|\.zsh_history|\.zhistory|\.local\/share\/fish\/fish_history)$/,
+  "ssh-hosts": /^\.ssh\/config$/,
+  "git-remotes": /^(\.gitconfig|\.config\/git\/config|[^/]+\/\.git\/config|[^/]+\/[^/]+\/\.git\/config)$/,
+  "project-names": /^([^/]+\/){1,2}(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|composer\.json)$/,
+  "registry-keys": /^(\.npmrc|\.docker\/config\.json|\.config\/gh\/hosts\.yml)$/,
+  ollama: /^$^/,
+  "env-names": /^(\.bashrc|\.bash_profile|\.bash_login|\.bash_aliases|\.profile|\.zshrc|\.zshenv|\.zprofile|\.config\/fish\/config\.fish)$/
+};
+function scan(o) {
+  const start = o.started ?? o.now();
+  const expired = () => Math.floor((o.now() - start) / 1000) >= o.waitSec;
+  let partial = null;
+  let truncated = false;
+  const stop = (reason) => {
+    partial ??= { seconds: Math.floor((o.now() - start) / 1000), reason };
+  };
+  const abs = (rel) => `${o.home}/${rel}`;
+  const shownOf = (rel) => `${o.shown}/${rel}`;
+  const caseless = process.platform === "win32" || process.platform === "darwin";
+  const fold = (p) => {
+    const u = p.replace(/^\\\\\?\\/, "").replaceAll("\\", "/");
+    return caseless ? u.toLowerCase() : u;
+  };
+  let homeReal = null;
+  try {
+    homeReal = fold(realpathSync3.native(o.home)).replace(/\/$/, "");
+  } catch {
+    homeReal = null;
+  }
+  const realRel = (rel) => {
+    if (homeReal === null)
+      return null;
+    let real;
+    try {
+      real = fold(realpathSync3.native(abs(rel)));
+    } catch {
+      return null;
+    }
+    const want = fold(`${homeReal}/${rel}`);
+    return real === want ? real.slice(homeReal.length + 1) : null;
+  };
+  const hits = new Map;
+  const expand = (pattern) => {
+    let cur = [""];
+    for (const part of pattern.split("/")) {
+      const next = [];
+      for (const base of cur) {
+        if (!part.includes("*")) {
+          const rel = base === "" ? part : `${base}/${part}`;
+          if (lstatOrNull(abs(rel)))
+            next.push(rel);
+          continue;
+        }
+        const dir = lstatOrNull(base === "" ? o.home : abs(base));
+        if (!dir || !dir.isDirectory())
+          continue;
+        let names;
+        try {
+          names = readdirSync4(base === "" ? o.home : abs(base));
+        } catch {
+          continue;
+        }
+        if (names.length > MAX_NAMES)
+          truncated = true;
+        const re = globRe(part);
+        const matched = names.filter((n) => plainName(n) && re.test(n)).sort(byteCmp).slice(0, MAX_MATCHES);
+        for (const n of matched)
+          next.push(base === "" ? n : `${base}/${n}`);
+      }
+      cur = next;
+      if (cur.length === 0)
+        break;
+    }
+    return cur;
+  };
+  for (const entry of o.catalog.entries) {
+    if (expired()) {
+      stop("time");
+      break;
+    }
+    const patterns = o.platform === "windows" ? [...entry.paths, ...entry.windows] : entry.paths;
+    for (const pat of patterns) {
+      for (const rel of expand(pat)) {
+        const list = hits.get(rel) ?? [];
+        list.push({ entry, wild: pat.includes("*"), rel });
+        hits.set(rel, list);
+      }
+    }
+  }
+  const rank = { plain: 0, sensitive: 1, secret: 2 };
+  const signals = [];
+  for (const [rel, list] of hits) {
+    const best = list.reduce((a, b) => b.wild < a.wild ? b : a);
+    let sensitivity = best.entry.sensitivity;
+    for (const h of list)
+      if (rank[h.entry.sensitivity] > rank[sensitivity])
+        sensitivity = h.entry.sensitivity;
+    const st = lstatOrNull(abs(rel));
+    if (!st)
+      continue;
+    if (list.every((h) => h.entry.only === "dir") && !st.isDirectory())
+      continue;
+    if (list.every((h) => h.entry.except?.includes(rel.slice(rel.lastIndexOf("/") + 1))))
+      continue;
+    const type = st.isSymbolicLink() || realRel(rel) === null ? "link" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other";
+    const secret = sensitivity === "secret";
+    const tag = best.entry.tag === "{name}" ? rel.slice(rel.lastIndexOf("/") + 1).replace(/^\./, "").toLowerCase() : best.entry.tag;
+    const f = {
+      kind: best.entry.kind,
+      tag,
+      rel,
+      path: shownOf(rel),
+      means: best.entry.means,
+      sensitivity,
+      type,
+      size: !secret && type === "file" ? st.size : null,
+      mtime: !secret && type !== "link" ? dateOf(st.mtimeMs) : null
+    };
+    if (best.entry.read && !secret)
+      f.read = best.entry.read;
+    const reg = list.find((h) => h.entry.registry)?.entry.registry;
+    if (reg)
+      f.registry = reg;
+    const cli = list.find((h) => h.entry.cli)?.entry.cli;
+    if (cli)
+      f.cli = cli;
+    signals.push(f);
+  }
+  const kindOrder = (k) => KINDS.indexOf(k);
+  signals.sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind) || byteCmp(a.rel, b.rel));
+  const roots = [];
+  const rootFiles = new Map;
+  const markerRes = o.catalog.markers.map((m) => ({ m, re: m.file.includes("*") ? globRe(m.file) : null }));
+  const homeDev = lstatOrNull(o.home)?.dev;
+  const gitDir = (ents) => ents.some((e) => e.name === ".git" && e.isDirectory());
+  let dirs = 0;
+  const inspect = (rel, depth) => {
+    if (partial?.reason === "time")
+      return;
+    if (roots.length >= MAX_ROOTS) {
+      truncated = true;
+      return;
+    }
+    if (expired())
+      return stop("time");
+    if (++dirs > MAX_DIRS) {
+      truncated = true;
+      return;
+    }
+    let ents;
+    try {
+      ents = readdirSync4(rel === "" ? o.home : abs(rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    if (ents.length > MAX_NAMES)
+      truncated = true;
+    ents = ents.slice(0, MAX_NAMES);
+    const names = new Set(ents.map((e) => e.name));
+    if (rel !== "") {
+      const langs = new Set;
+      const tools = new Set;
+      let any = false;
+      for (const { m, re } of markerRes) {
+        const found = re ? ents.some((e) => re.test(e.name)) : m.file === ".git" ? gitDir(ents) : names.has(m.file);
+        if (!found)
+          continue;
+        any = true;
+        if (m.kind === "language")
+          langs.add(m.tag);
+        else if (m.tag !== "git")
+          tools.add(m.tag);
+      }
+      if (any) {
+        roots.push({ rel, path: shownOf(rel), languages: [...langs].sort(byteCmp), tools: [...tools].sort(byteCmp), git: gitDir(ents) });
+        rootFiles.set(rel, names);
+        return;
+      }
+    }
+    if (depth >= 2)
+      return;
+    const kids = ents.filter((e) => e.isDirectory() && plainName(e.name) && !e.name.startsWith(".") && !skipDir(e.name)).map((e) => e.name).sort(byteCmp);
+    for (const n of kids) {
+      const child = rel === "" ? n : `${rel}/${n}`;
+      const st = lstatOrNull(abs(child));
+      if (!st || !st.isDirectory())
+        continue;
+      if (homeDev && st.dev && st.dev !== homeDev)
+        continue;
+      inspect(child, depth + 1);
+    }
+  };
+  inspect("", 0);
+  if (truncated)
+    stop("entries");
+  roots.sort((a, b) => byteCmp(a.rel, b.rel));
+  const fileOf = (rel) => {
+    const st = lstatOrNull(abs(rel));
+    return st !== null && st.isFile() && st.nlink <= 1 && realRel(rel) !== null;
+  };
+  const readableFiles = (source) => {
+    const out = [];
+    if (source === "history" || source === "ssh-hosts") {
+      for (const s of signals)
+        if (s.read === source && s.type === "file")
+          out.push(s.rel);
+    } else if (source === "git-remotes") {
+      for (const s of signals)
+        if (s.read === source && s.type === "file")
+          out.push(s.rel);
+      for (const r of roots)
+        if (r.git)
+          out.push(`${r.rel}/.git/config`);
+    } else if (source === "registry-keys") {
+      out.push(".npmrc", ".docker/config.json", ".config/gh/hosts.yml");
+    } else if (source === "ollama") {
+      return [];
+    } else if (source === "env-names") {
+      out.push(".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".config/fish/config.fish");
+    } else {
+      for (const r of roots) {
+        const names = rootFiles.get(r.rel);
+        for (const f of ["package.json", "Cargo.toml", "go.mod", "pyproject.toml", "composer.json"]) {
+          if (names?.has(f))
+            out.push(`${r.rel}/${f}`);
+        }
+      }
+    }
+    return out.filter((rel) => SOURCE_FILES[source].test(rel) && (source === "registry-keys" || !NEVER_OPEN.test(rel)) && fileOf(rel));
+  };
+  const secretRels = new Set(signals.filter((s) => s.sensitivity === "secret").map((s) => s.rel));
+  const sensitiveRels = new Set(signals.filter((s) => s.sensitivity !== "plain").map((s) => s.rel));
+  const refused = [];
+  const refuse = (rel, why) => {
+    if (!refused.some((x) => x.rel === rel && x.why === why))
+      refused.push({ rel, why });
+    return null;
+  };
+  const readText = (source, rel, max, tail) => {
+    const keysOnly = source === "registry-keys";
+    if (!SOURCE_FILES[source].test(rel) || !keysOnly && (NEVER_OPEN.test(rel) || secretRels.has(rel)))
+      return null;
+    if (/^(AppData|Library)\//.test(rel) || rel.includes("..") || rel.split("/").some(skipDir))
+      return null;
+    const real = realRel(rel);
+    if (real === null || !keysOnly && NEVER_OPEN.test(real))
+      return null;
+    let st;
+    let expected;
+    try {
+      st = lstatSync3(abs(rel), { bigint: true });
+      expected = realpathSync3.native(abs(rel));
+    } catch {
+      return null;
+    }
+    if (!st.isFile() || st.nlink > 1n)
+      return null;
+    const fake = o.statOverride?.(rel);
+    const blocks = fake?.blocks ?? st.blocks;
+    const ino = fake?.ino ?? st.ino;
+    if (o.platform === "macos" && blocks === 0n && st.size > 0n)
+      return refuse(rel, "offloaded");
+    if (o.platform === "windows" && ino === 0n && (keysOnly || sensitiveRels.has(rel)))
+      return refuse(rel, "no-file-id");
+    o.onRead?.(rel);
+    let fd;
+    try {
+      fd = openSync3(abs(rel), constants4.O_RDONLY | (constants4.O_NOFOLLOW ?? 0));
+      const fs = fstatSync(fd, { bigint: true });
+      if (!fs.isFile() || fs.nlink > 1n || fs.dev !== st.dev || fs.ino !== 0n && fs.ino !== st.ino)
+        return null;
+      if (process.platform === "linux" && readlinkSync(`/proc/self/fd/${fd}`) !== expected)
+        return refuse(rel, "moved");
+      const size = Number(fs.size);
+      const len = Math.min(size, max);
+      const buf = Buffer.alloc(len);
+      const got = readSync2(fd, buf, 0, len, tail ? size - len : 0);
+      let text = buf.subarray(0, got).toString("utf8");
+      if (/^\uFEFF?\s*-----BEGIN/.test(text))
+        return null;
+      if (tail && size > len) {
+        const nl = text.indexOf(`
+`);
+        text = nl < 0 ? "" : text.slice(nl + 1);
+      }
+      return text;
+    } catch {
+      return null;
+    } finally {
+      if (fd !== undefined)
+        closeSync3(fd);
+    }
+  };
+  const driveOf = (p) => p && /^[A-Za-z]:/.test(p) ? [p[0]] : [];
+  const isCommand = commandCheck(o.path, o.platform, [...driveOf(o.home), ...driveOf(o.env?.["SystemDrive"] ?? o.env?.["SYSTEMDRIVE"])]);
+  let selfHosted = 0;
+  const read = [];
+  const bump = (m, k) => void m.set(k, (m.get(k) ?? 0) + 1);
+  const emit = (source, m, cap) => {
+    const sorted = [...m].sort((a, b) => b[1] - a[1] || byteCmp(a[0], b[0])).slice(0, cap);
+    for (const [value, count] of sorted)
+      read.push({ source, value, count });
+  };
+  for (const source of SOURCES) {
+    if (!o.read.includes(source))
+      continue;
+    const m = new Map;
+    const files = readableFiles(source);
+    if (source === "history") {
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_HISTORY_BYTES, true);
+        if (text === null)
+          continue;
+        for (const w of historyCommands(text, rel.endsWith("fish_history"), isCommand))
+          bump(m, w);
+      }
+      emit(source, m, 40);
+    } else if (source === "ssh-hosts") {
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_FILE_BYTES, false);
+        if (text !== null)
+          for (const h of sshHosts(text))
+            bump(m, h);
+      }
+      emit(source, m, 100);
+    } else if (source === "git-remotes") {
+      const owners = new Map;
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_FILE_BYTES, false);
+        if (text === null)
+          continue;
+        const hosts = new Set(remoteHosts(text));
+        for (const h of hosts)
+          bump(m, h);
+        if (rel.endsWith(".git/config")) {
+          for (const w of new Set(remoteOwners(text)))
+            bump(owners, w);
+          if ([...hosts].some((h) => !PUBLIC_FORGES.has(h)))
+            selfHosted++;
+        }
+      }
+      emit(source, m, 60);
+      for (const [value, count] of [...owners].sort((a, b) => b[1] - a[1] || byteCmp(a[0], b[0])).slice(0, 40))
+        read.push({ source, value: `owner:${value}`, count });
+    } else if (source === "registry-keys") {
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_FILE_BYTES, false);
+        if (text !== null)
+          for (const h of registryKeys(rel, text))
+            bump(m, h);
+      }
+      emit(source, m, 40);
+    } else if (source === "ollama") {
+      for (const name of o.ollamaProbe?.() ?? [])
+        bump(m, name);
+      emit(source, m, 100);
+    } else if (source === "env-names") {
+      for (const n of Object.keys(PROVIDER_VARS))
+        if (o.env?.[n])
+          bump(m, n);
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_FILE_BYTES, false);
+        if (text !== null)
+          for (const n of new Set(rcVarNames(text)))
+            bump(m, n);
+      }
+      emit(source, m, 40);
+    } else {
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_FILE_BYTES, false);
+        const n = text === null ? null : projectName(rel.slice(rel.lastIndexOf("/") + 1), text);
+        if (n)
+          bump(m, n);
+      }
+      emit(source, m, 200);
+    }
+  }
+  const local = { ollama: { folder: signals.some((x) => x.rel === ".ollama"), program: isCommand("ollama") } };
+  const readable = [];
+  for (const source of SOURCES) {
+    if (o.read.includes(source))
+      continue;
+    const files = readableFiles(source);
+    if (source === "env-names" && Object.keys(PROVIDER_VARS).some((n) => o.env?.[n]))
+      files.unshift("(environment)");
+    if (source === "ollama" && (local.ollama.folder || local.ollama.program))
+      files.push("http://127.0.0.1:11434/api/tags");
+    if (files.length)
+      readable.push({ source, what: WHAT[source], files });
+  }
+  const tally = new Map;
+  const add = (kind, tag) => {
+    const m = tally.get(kind) ?? new Map;
+    bump(m, tag);
+    tally.set(kind, m);
+  };
+  for (const s of signals)
+    add(s.kind, s.tag);
+  for (const r of roots) {
+    for (const t of r.languages)
+      add("language", t);
+    for (const t of r.tools)
+      add(o.catalog.markers.find((m) => m.tag === t && m.kind !== "language")?.kind ?? "tool", t);
+    if (r.git)
+      add("vcs", "git");
+  }
+  for (const r of read) {
+    if (r.source === "ssh-hosts" || r.source === "git-remotes" && !r.value.startsWith("owner:"))
+      add("host", r.value);
+    if (r.source === "registry-keys")
+      add("service", r.value);
+  }
+  const profiles = {};
+  for (const kind of KINDS) {
+    const m = tally.get(kind) ?? new Map;
+    profiles[PROFILE_KEYS[kind]] = [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || byteCmp(a.name, b.name));
+  }
+  const hints = [];
+  const registries = [...new Set([...signals.flatMap((s) => s.registry ? [s.registry] : []), ...read.filter((r) => r.source === "registry-keys" && /^(npm|gh):/.test(r.value)).map((r) => r.value)])].sort(byteCmp);
+  const loggedIn = (cli) => read.some((r) => r.source === "registry-keys" && r.value.startsWith(cli === "github" ? "gh:" : `${cli}:`));
+  const clis = [...new Set(signals.flatMap((s) => s.cli && !loggedIn(s.cli) ? [s.cli] : []))].sort(byteCmp);
+  const checkouts = roots.filter((r) => r.git).length;
+  if (registries.length)
+    hints.push({ name: "publisher", evidence: registries });
+  if (clis.length)
+    hints.push({ name: "forge-cli", evidence: clis });
+  if (registries.length && checkouts >= 5)
+    hints.push({ name: "maintainer", evidence: [...registries, `${checkouts} checkouts`] });
+  if (o.read.includes("git-remotes") && selfHosted >= 5) {
+    const owners = read.filter((r) => r.source === "git-remotes" && r.value.startsWith("owner:")).length;
+    hints.push({ name: "commercial", evidence: [`${selfHosted} checkouts on hosts that are no public forge`, `${owners} remote owners`] });
+  }
+  const suggestions = [];
+  for (const r of read) {
+    if (r.source !== "env-names")
+      continue;
+    const provider = PROVIDER_VARS[r.value];
+    if (provider)
+      suggestions.push({ what: "wrapper", provider, because: r.value, text: `create a claude-with wrapper for ${provider}? (${r.value} is set)` });
+    else if (r.value === "OPENAI_API_KEY")
+      suggestions.push({ what: "note", provider: "openai", because: r.value, text: "OpenAI: the kit's way is the proxy with a ChatGPT login, not a key; see providers.md" });
+  }
+  if (read.some((r) => r.source === "ollama"))
+    suggestions.push({ what: "local-wrapper", provider: "ollama", because: "ollama", text: "local models found: create a wrapper?" });
+  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, refused, hardware: hardware(o.home), local, partial };
+}
+var BUILTINS = new Set([
+  "alias",
+  "bg",
+  "bind",
+  "break",
+  "builtin",
+  "caller",
+  "cd",
+  "command",
+  "compgen",
+  "complete",
+  "continue",
+  "declare",
+  "dirs",
+  "disown",
+  "echo",
+  "enable",
+  "eval",
+  "exec",
+  "exit",
+  "export",
+  "false",
+  "fc",
+  "fg",
+  "getopts",
+  "hash",
+  "help",
+  "history",
+  "jobs",
+  "kill",
+  "let",
+  "local",
+  "logout",
+  "mapfile",
+  "popd",
+  "printf",
+  "pushd",
+  "pwd",
+  "read",
+  "readarray",
+  "readonly",
+  "return",
+  "set",
+  "shift",
+  "shopt",
+  "source",
+  "suspend",
+  "test",
+  "times",
+  "trap",
+  "true",
+  "type",
+  "typeset",
+  "ulimit",
+  "umask",
+  "unalias",
+  "unset",
+  "wait",
+  "autoload",
+  "bindkey",
+  "compdef",
+  "emulate",
+  "functions",
+  "print",
+  "rehash",
+  "setopt",
+  "unsetopt",
+  "vared",
+  "whence",
+  "where",
+  "zle",
+  "zmodload",
+  "zstyle",
+  "abbr",
+  "argparse",
+  "begin",
+  "contains",
+  "fish_add_path",
+  "funcsave",
+  "math",
+  "status",
+  "string",
+  "functions"
+]);
+function touchableDirs(pathEnv, platform, localDrives = []) {
+  const win = platform === "windows";
+  const drives = new Set(localDrives.map((d) => d.toLowerCase()));
+  const local = (d) => {
+    if (d.startsWith("\\\\") || d.startsWith("//"))
+      return false;
+    const m = /^([A-Za-z]):[\\/]/.exec(d);
+    if (m)
+      return win ? drives.has(m[1].toLowerCase()) : false;
+    return d.startsWith("/");
+  };
+  return (pathEnv ?? "").split(win ? ";" : delimiter2 === ";" ? ";" : ":").filter((d) => d !== "" && local(d));
+}
+function commandCheck(pathEnv, platform, localDrives = []) {
+  const win = platform === "windows";
+  const dirs = touchableDirs(pathEnv, platform, localDrives);
+  const exts = win ? ["", ".exe", ".cmd", ".bat", ".com", ".ps1"] : [""];
+  const cache = new Map;
+  return (name) => {
+    if (BUILTINS.has(name))
+      return true;
+    const hit = cache.get(name);
+    if (hit !== undefined)
+      return hit;
+    let ok = false;
+    outer:
+      for (const d of dirs) {
+        for (const e of exts) {
+          try {
+            const st = statSync8(join3(d, name + e));
+            if (st.isFile() && (win || (st.mode & 73) !== 0)) {
+              ok = true;
+              break outer;
+            }
+          } catch {}
+        }
+      }
+    cache.set(name, ok);
+    return ok;
+  };
+}
+function historyCommands(text, fish, isCommand) {
+  const out = [];
+  let continued = false;
+  let heredoc = null;
+  for (let line of text.split(`
+`)) {
+    line = line.replace(/\r$/, "");
+    if (heredoc !== null) {
+      if (line.trim() === heredoc)
+        heredoc = null;
+      continue;
+    }
+    const wasContinued = continued;
+    continued = !fish && /\\$/.test(line);
+    if (wasContinued)
+      continue;
+    if (fish) {
+      if (!line.startsWith("- cmd: "))
+        continue;
+      line = line.slice(7);
+    } else {
+      if (/^#\d+$/.test(line))
+        continue;
+      line = line.replace(/^: \d+:\d+;/, "");
+    }
+    const doc = /(?<!<)<<-?\s*(?:"([^"]+)"|'([^']+)'|\\?([A-Za-z0-9_.-]+))/.exec(line);
+    if (doc)
+      heredoc = doc[1] ?? doc[2] ?? doc[3] ?? null;
+    for (const tok of line.trim().split(/\s+/)) {
+      if (tok === "")
+        break;
+      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok))
+        continue;
+      const w = commandName(tok);
+      if (w && isCommand(w))
+        out.push(w);
+      break;
+    }
+  }
+  return out;
+}
+function commandName(tok) {
+  if (/[\\/]/.test(tok.replace(/^\\(?=[^\\/])/, "")) && !/^(\/|\.\/|~\/|[A-Za-z]:[\\/]|\\\\)/.test(tok))
+    return null;
+  const base = tok.replace(/^\\/, "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}$/.test(base))
+    return null;
+  if (/^(sk|pk|rk)[-_]|^(ghp|gho|ghs|ghu|ghr|npm|hf|rp|dop)_|^github_pat_|^xox[a-z]-|^AKIA[0-9A-Z]{8}|^AIza[0-9A-Za-z_-]{10}|^eyJ|^glpat-|^pypi-/.test(base))
+    return null;
+  if (base.length >= 20 && /[0-9]/.test(base) && /[A-Za-z]/.test(base) && !/[-_.]/.test(base))
+    return null;
+  return base;
+}
+function sshHosts(text) {
+  const out = [];
+  for (const raw of text.split(`
+`)) {
+    const m = /^\s*Host\s+(.*)$/i.exec(raw.replace(/\r$/, ""));
+    if (!m)
+      continue;
+    for (const h of m[1].replace(/#.*$/, "").trim().split(/\s+/)) {
+      if (/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(h))
+        out.push(h);
+    }
+  }
+  return out;
+}
+function remoteHost(url) {
+  const u = url.trim().replace(/^"|"$/g, "");
+  let rest;
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(.*)$/.exec(u);
+  if (scheme) {
+    rest = scheme[1];
+  } else {
+    if (/^[/.~]/.test(u))
+      return null;
+    rest = u;
+  }
+  const slash = rest.indexOf("/");
+  if (slash >= 0 && rest.indexOf("@", slash) >= 0)
+    return null;
+  let m;
+  if (scheme) {
+    m = /^(?:[^/]*@)?(\[[^\]]+\]|[^/:?#]+)/.exec(rest);
+  } else {
+    m = /^(?:[^/]*@)?([^:/\s]{2,}):(?!\/\/)/.exec(rest);
+  }
+  const h = m?.[1]?.toLowerCase();
+  return h && /^[a-z0-9][a-z0-9.-]{0,99}$/.test(h) ? h : null;
+}
+function remoteHosts(text) {
+  const out = [];
+  for (const raw of text.split(`
+`)) {
+    const line = raw.replace(/\r$/, "").trim();
+    const u = /^\[url\s+"([^"]*)"\]/i.exec(line) ?? /^url\s*=\s*(.*)$/i.exec(line);
+    const h = u ? remoteHost(u[1]) : null;
+    if (h)
+      out.push(h);
+  }
+  return out;
+}
+function registryKeys(rel, text) {
+  const out = new Set;
+  const host = (h) => {
+    const x = h.toLowerCase();
+    return /^[a-z0-9][a-z0-9.-]{0,99}$/.test(x) ? x : null;
+  };
+  if (rel === ".npmrc") {
+    for (const raw of text.split(`
+`)) {
+      const key = raw.trim().split("=")[0] ?? "";
+      const m = /^\/\/([A-Za-z0-9.-]+)(?::\d+)?\/[^:\s]*:(?:_authToken|_auth|_password|username|always-auth)$/.exec(key.trim());
+      const h = m ? host(m[1]) : null;
+      if (h)
+        out.add(`npm:${h}`);
+    }
+  } else if (rel === ".docker/config.json") {
+    try {
+      const auths = JSON.parse(text).auths;
+      if (typeof auths === "object" && auths !== null) {
+        for (const k of Object.keys(auths)) {
+          const h = /^(?:[a-z]+:\/\/)?([A-Za-z0-9.-]+)(?::\d+)?(?:\/|$)/.exec(k);
+          const x = h ? host(h[1]) : null;
+          if (x)
+            out.add(`docker:${x}`);
+        }
+      }
+    } catch {}
+  } else if (rel === ".config/gh/hosts.yml") {
+    for (const raw of text.split(`
+`)) {
+      const m = /^([A-Za-z0-9][A-Za-z0-9.-]{0,99}):\s*$/.exec(raw.replace(/\r$/, ""));
+      const h = m ? host(m[1]) : null;
+      if (h)
+        out.add(`gh:${h}`);
+    }
+  }
+  return [...out];
+}
+function rcVarNames(text) {
+  const out = [];
+  for (const raw of text.split(`
+`)) {
+    const m = /^\s*(?:export\s+|declare\s+-x\s+|set\s+(?:-[A-Za-z]+\s+)+)?([A-Z][A-Z0-9_]{2,40})(?==|\s|$)/.exec(raw);
+    if (m && Object.hasOwn(PROVIDER_VARS, m[1]))
+      out.push(m[1]);
+  }
+  return out;
+}
+function remoteOwner(url) {
+  const host = remoteHost(url);
+  if (!host)
+    return null;
+  const u = url.trim().replace(/^"|"$/g, "");
+  const m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/]*\/([^/]+)\//.exec(u) ?? /^[^/]*@[^:/]+:\/?([^/]+)\//.exec(u) ?? /^[^@/\s]+:\/?([^/]+)\//.exec(u);
+  const owner = m?.[1];
+  return owner && /^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$/.test(owner) ? `${host}/${owner}` : null;
+}
+function remoteOwners(text) {
+  const out = [];
+  for (const raw of text.split(`
+`)) {
+    const u = /^url\s*=\s*(.*)$/i.exec(raw.replace(/\r$/, "").trim());
+    const o = u ? remoteOwner(u[1]) : null;
+    if (o)
+      out.push(o);
+  }
+  return out;
+}
+function hardware(home) {
+  let free = null;
+  try {
+    const st = statfsSync(home);
+    free = Math.floor(Number(st.bavail) * Number(st.bsize) / 1024 ** 3);
+  } catch {
+    free = null;
+  }
+  return { ramGb: Math.round(totalmem() / 1024 ** 3), cores: availableParallelism(), freeDiskGb: free };
+}
+var NAME_OK = /^[@A-Za-z0-9._/-]{1,80}$/;
+function projectName(file, text) {
+  let name;
+  if (file === "package.json" || file === "composer.json") {
+    try {
+      const v = JSON.parse(text);
+      if (typeof v.name === "string")
+        name = v.name;
+    } catch {}
+  } else if (file === "go.mod") {
+    name = /^module\s+(\S+)/m.exec(text)?.[1];
+  } else {
+    let section = "";
+    for (const raw of text.split(`
+`)) {
+      const line = raw.replace(/\r$/, "").trim();
+      const h = /^\[([^\]]+)\]$/.exec(line);
+      if (h)
+        section = h[1].trim();
+      else if (["package", "project", "tool.poetry"].includes(section)) {
+        const m = /^name\s*=\s*"([^"]*)"/.exec(line);
+        if (m) {
+          name = m[1];
+          break;
+        }
+      }
+    }
+  }
+  return name && NAME_OK.test(name) ? name : null;
+}
 var TAB2 = "\t";
+var REFUSED_TEXT = {
+  "no-file-id": "not read: this file system gives no file id, so the check that it is still the same file cannot be made",
+  offloaded: "not read: the file is kept in the cloud (no blocks on disk), a read would download it",
+  moved: "not read: the file was swapped between the check and the open"
+};
+var clean = (s) => s.replace(/[\t\r\n]/g, " ");
+function signalLines(r, always) {
+  const out = [];
+  if (!always && r.signals.length === 0 && r.roots.length === 0 && !r.partial)
+    return out;
+  out.push(`signals${TAB2}${r.signals.length}${TAB2}${r.roots.length}`);
+  for (const s of r.signals) {
+    out.push(["found", s.kind, clean(s.path), s.sensitivity, s.type, s.size === null ? "-" : String(s.size), s.mtime ?? "-", s.tag, s.means].join(TAB2));
+  }
+  for (const root of r.roots)
+    out.push(["root", clean(root.path), root.languages.join(",") || "-", root.git ? "git" : "none"].join(TAB2));
+  for (const kind of KINDS)
+    for (const p of r.profiles[PROFILE_KEYS[kind]] ?? [])
+      out.push(["profile", kind, clean(p.name), String(p.count)].join(TAB2));
+  for (const v of r.read)
+    out.push(["read", v.source, clean(v.value), String(v.count)].join(TAB2));
+  for (const v of r.readable)
+    out.push(["readable", v.source, String(v.files.length), v.what, v.files.slice(0, 8).map(clean).join(", ")].join(TAB2));
+  for (const h of r.hints)
+    out.push(["hint", h.name, h.evidence.map(clean).join(", ")].join(TAB2));
+  for (const g of r.suggestions)
+    out.push(["suggest", g.what, g.provider, g.text].join(TAB2));
+  if (r.local.ollama.folder || r.local.ollama.program)
+    out.push(["local", "ollama", [r.local.ollama.folder ? "folder" : "", r.local.ollama.program ? "program" : ""].filter(Boolean).join(",")].join(TAB2));
+  for (const f of r.refused)
+    out.push(["refused", clean(f.rel), f.why, REFUSED_TEXT[f.why]].join(TAB2));
+  if (always)
+    out.push(["hardware", String(r.hardware.ramGb), String(r.hardware.cores), r.hardware.freeDiskGb === null ? "-" : String(r.hardware.freeDiskGb)].join(TAB2));
+  if (r.partial)
+    out.push(["signals-partial", String(r.partial.seconds), r.partial.reason].join(TAB2));
+  return out;
+}
+function signalJson(r) {
+  return `${JSON.stringify(r, null, 2)}
+`;
+}
+
+// src/cmd/survey.ts
+var TAB3 = "\t";
 
 class Fail extends Error {
   code;
@@ -2323,24 +3463,24 @@ class Fail extends Error {
     this.todo = todo;
   }
 }
-var byteCmp = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+var byteCmp2 = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function isDir3(p) {
   try {
-    return statSync8(p).isDirectory();
+    return statSync9(p).isDirectory();
   } catch {
     return false;
   }
 }
 function isRealDir(p) {
   try {
-    return lstatSync3(p).isDirectory();
+    return lstatSync4(p).isDirectory();
   } catch {
     return false;
   }
 }
 function existsOrLink(p) {
   try {
-    lstatSync3(p);
+    lstatSync4(p);
     return true;
   } catch {
     return false;
@@ -2348,13 +3488,13 @@ function existsOrLink(p) {
 }
 function entries(dir) {
   try {
-    return readdirSync4(dir).filter((n) => !n.startsWith(".")).sort(byteCmp);
+    return readdirSync5(dir).filter((n) => !n.startsWith(".")).sort(byteCmp2);
   } catch {
     return [];
   }
 }
 function help(file) {
-  const lines = readFileSync7(file, "utf8").split(`
+  const lines = readFileSync8(file, "utf8").split(`
 `);
   const out = [];
   for (const line of lines.slice(1)) {
@@ -2367,7 +3507,7 @@ function help(file) {
 `).join("");
 }
 function lastCommit(project, ceiling, env) {
-  const r = spawnSync6("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
+  const r = spawnSync7("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
     env: { ...env, GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"]
@@ -2393,15 +3533,40 @@ ack-survey: ${e.todo}
     return e.code;
   }
 }
-function run(argv, env, io, opts, now, started) {
+function run(argvIn, env, io, opts, now, started) {
+  let argv = argvIn;
   const usage = (what) => {
-    throw new Fail(2, what, `usage: ack-survey [DIR] (see the header of ${opts.arg0}).`);
+    throw new Fail(2, what, `usage: ack-survey [signals [--json]] [--read SOURCE]... [DIR] (see the header of ${opts.arg0}).`);
   };
   const slashes = (s) => process.platform === "win32" ? s.replaceAll("\\", "/") : s;
+  const signalsOnly = argv[0] === "signals";
+  if (signalsOnly)
+    argv = argv.slice(1);
   if (argv[0] === "-h" || argv[0] === "--help") {
     io.out(help(opts.helpFile));
     return 0;
   }
+  const readSources = [];
+  let json = false;
+  const rest = [];
+  for (let i = 0;i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--json") {
+      if (!signalsOnly)
+        usage("--json belongs to 'ack-survey signals'.");
+      json = true;
+    } else if (a === "--read" || a.startsWith("--read=")) {
+      const v = a === "--read" ? argv[++i] : a.slice(7);
+      if (v === undefined || !SOURCES.includes(v)) {
+        usage(`--read takes one source of ${SOURCES.join(", ")}.`);
+      }
+      if (!readSources.includes(v))
+        readSources.push(v);
+    } else {
+      rest.push(a);
+    }
+  }
+  argv = rest;
   if (argv.length > 1)
     usage("ack-survey takes at most one folder.");
   let dir;
@@ -2419,7 +3584,7 @@ function run(argv, env, io, opts, now, started) {
   if (!/^[1-9][0-9]{0,4}$/.test(wait)) {
     throw new Fail(2, "ACK_SURVEY_WAIT is no number of seconds from 1 to 99999.", "set it to such a number, or unset it for the default of 30 seconds.");
   }
-  if (!onPath("git", env))
+  if (!signalsOnly && !onPath("git", env))
     throw new Fail(2, "git is not installed.", "install git and run ack-survey again.");
   if (!isDir3(dir))
     throw new Fail(2, `'${dir}' is not a directory.`, "pass an existing directory, or none for the home folder.");
@@ -2431,13 +3596,30 @@ function run(argv, env, io, opts, now, started) {
   const platform = /^(msys|cygwin)/.test(ostype) ? "windows" : ostype.startsWith("darwin") ? "macos" : process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
   let shownDir = shown(abs);
   if (/^(msys|cygwin)/.test(ostype) && process.platform !== "win32") {
-    const c = spawnSync6("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const c = spawnSync7("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const w = c.status === 0 ? c.stdout.replace(/\n+$/, "") : "";
     if (w !== "")
       shownDir = w;
   }
   const S = shownDir.endsWith("/") ? shownDir.slice(0, -1) : shownDir;
   const paths = ackPaths(env);
+  const signals = () => {
+    let catalog;
+    try {
+      catalog = loadCatalog(join4(opts.shareDir ?? join4(dirname2(opts.helpFile), "..", "share"), "signals.yaml"));
+    } catch (e) {
+      if (!(e instanceof CatalogError))
+        throw e;
+      throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
+    }
+    return scan({ home: B, shown: S, platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead, ollamaProbe: () => probeOllama(opts.ollamaPort ?? OLLAMA_PORT) });
+  };
+  if (signalsOnly) {
+    const r = signals();
+    io.out(json ? signalJson(r) : signalLines(r, true).map((l) => `${l}
+`).join(""));
+    return 0;
+  }
   const kit = (name, path) => {
     for (let k of [paths.dataDir, paths.configDir, paths.stateDir]) {
       k = k.replace(/\/$/, "");
@@ -2527,54 +3709,56 @@ function run(argv, env, io, opts, now, started) {
       fam.push(w);
   }
   const out = [];
-  out.push(`platform${TAB2}${platform}`);
+  out.push(`platform${TAB3}${platform}`);
   for (const r of hubs)
-    out.push(`hub${TAB2}${S}/${r}`);
-  rows.sort((a, b) => byteCmp(b.key, a.key) || byteCmp(a.path, b.path));
+    out.push(`hub${TAB3}${S}/${r}`);
+  rows.sort((a, b) => byteCmp2(b.key, a.key) || byteCmp2(a.path, b.path));
   for (const row of rows)
-    out.push(`project${TAB2}${row.path}${TAB2}${row.key === "0000-00-00" ? "none" : row.key}${TAB2}${row.team}`);
-  fam.sort(byteCmp);
+    out.push(`project${TAB3}${row.path}${TAB3}${row.key === "0000-00-00" ? "none" : row.key}${TAB3}${row.team}`);
+  fam.sort(byteCmp2);
   for (let i = 0;i < fam.length; ) {
     let j = i;
     while (j < fam.length && fam[j] === fam[i])
       j++;
     if (j - i >= 2)
-      out.push(`family${TAB2}${fam[i]}${TAB2}${j - i}`);
+      out.push(`family${TAB3}${fam[i]}${TAB3}${j - i}`);
     i = j;
   }
   const evid = (names) => names.filter((n) => existsSync3(`${B}/${n}`));
   const ops = evid([".kube", ".docker", ".ssh/config", ".ansible"]);
   if (ops.length)
-    out.push(`signal${TAB2}operations${TAB2}${ops.join(", ")}`);
+    out.push(`signal${TAB3}operations${TAB3}${ops.join(", ")}`);
   const perl = evid([".pause", ".dzil", "perl5"]);
   if (p5.length >= 3)
     perl.push(p5.join(", "));
   if (perl.length)
-    out.push(`signal${TAB2}fleet${TAB2}perl: ${perl.join(", ")}`);
+    out.push(`signal${TAB3}fleet${TAB3}perl: ${perl.join(", ")}`);
   if (existsSync3(`${B}/.pypirc`) && py.length >= 3)
-    out.push(`signal${TAB2}fleet${TAB2}python: .pypirc${py.map((x) => `, ${x}`).join("")}`);
+    out.push(`signal${TAB3}fleet${TAB3}python: .pypirc${py.map((x) => `, ${x}`).join("")}`);
   if (existsSync3(`${B}/.npmrc`) && js.length >= 3)
-    out.push(`signal${TAB2}fleet${TAB2}node: .npmrc${js.map((x) => `, ${x}`).join("")}`);
+    out.push(`signal${TAB3}fleet${TAB3}node: .npmrc${js.map((x) => `, ${x}`).join("")}`);
   if (content.length)
-    out.push(`signal${TAB2}content${TAB2}${content.join(", ")}`);
+    out.push(`signal${TAB3}content${TAB3}${content.join(", ")}`);
   if (pipeline.length)
-    out.push(`signal${TAB2}pipeline${TAB2}${pipeline.join(", ")}`);
+    out.push(`signal${TAB3}pipeline${TAB3}${pipeline.join(", ")}`);
   if (platform === "windows")
-    out.push(`signal${TAB2}machine${TAB2}windows`);
+    out.push(`signal${TAB3}machine${TAB3}windows`);
+  for (const l of signalLines(signals(), false))
+    out.push(l);
   if (partial)
-    out.push(`partial${TAB2}${Math.floor((now() - started) / 1000)}`);
+    out.push(`partial${TAB3}${Math.floor((now() - started) / 1000)}`);
   io.out(out.map((l) => `${l}
 `).join(""));
   return 0;
 }
 function runSurvey(args, root) {
-  const arg0 = process.env["ACK_ARG0"] || join3(root, "bin", "ack-survey");
-  return survey(args, process.env, stdio2, { helpFile: join3(root, "bin", "ack-survey"), arg0 });
+  const arg0 = process.env["ACK_ARG0"] || join4(root, "bin", "ack-survey");
+  return survey(args, process.env, stdio2, { helpFile: join4(root, "bin", "ack-survey"), arg0, shareDir: join4(root, "share") });
 }
 
 // src/cmd/repo.ts
-import { spawnSync as spawnSync7 } from "child_process";
-import { accessSync as accessSync4, constants as constants4, existsSync as existsSync4, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
+import { spawnSync as spawnSync8 } from "child_process";
+import { accessSync as accessSync4, constants as constants5, existsSync as existsSync4, lstatSync as lstatSync5, readdirSync as readdirSync6, readFileSync as readFileSync9, rmSync, statSync as statSync10, writeFileSync, writeSync as writeSync3 } from "fs";
 
 // src/cmd/repo-help.ts
 var REPO_HELP = [
@@ -2647,7 +3831,7 @@ var REPO_HELP = [
 ];
 
 // src/cmd/repo.ts
-var TAB3 = "\t";
+var TAB4 = "\t";
 
 class Exit2 extends Error {
   code;
@@ -2658,21 +3842,21 @@ class Exit2 extends Error {
 }
 function isDir4(p) {
   try {
-    return statSync9(p).isDirectory();
+    return statSync10(p).isDirectory();
   } catch {
     return false;
   }
 }
 function isFileAt(p) {
   try {
-    return statSync9(p).isFile();
+    return statSync10(p).isFile();
   } catch {
     return false;
   }
 }
 function lexists(p) {
   try {
-    lstatSync4(p);
+    lstatSync5(p);
     return true;
   } catch {
     return false;
@@ -2681,7 +3865,7 @@ function lexists(p) {
 var byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function glob(dir) {
   try {
-    return readdirSync5(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
+    return readdirSync6(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
   } catch {
     return [];
   }
@@ -2701,7 +3885,7 @@ class Run {
     this.home = ctx.env["HOME"] ?? (process.platform === "win32" ? ctx.env["USERPROFILE"] ?? "" : "");
   }
   line(...fields) {
-    this.io.out(fields.join(TAB3) + `
+    this.io.out(fields.join(TAB4) + `
 `);
   }
   fail(code, what, todo) {
@@ -2716,7 +3900,7 @@ class Run {
   }
   git(args, cd) {
     const env = cd === undefined ? this.env : { ...this.env, PWD: cd };
-    const r = spawnSync7("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const r = spawnSync8("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: r.status === 0, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
   toplevel(dir) {
@@ -2786,7 +3970,7 @@ function countTests(dir) {
   let n = 0;
   let nested = false;
   try {
-    if (lstatSync4(dir).isSymbolicLink())
+    if (lstatSync5(dir).isSymbolicLink())
       return { n, nested };
   } catch {
     return { n, nested };
@@ -2794,7 +3978,7 @@ function countTests(dir) {
   const walk = (d, depth) => {
     let entries;
     try {
-      entries = readdirSync5(d, { withFileTypes: true });
+      entries = readdirSync6(d, { withFileTypes: true });
     } catch {
       return;
     }
@@ -2849,7 +4033,7 @@ function cmdInspect(r, args) {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    const st = spawnSync7("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const st = spawnSync8("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split(`
 `).length - 1));
     for (const name of r.git(["-C", top, "remote"]).out.split(`
@@ -2945,7 +4129,7 @@ function yamlUser(file, host) {
     return null;
   let text;
   try {
-    text = readFileSync8(file, "utf8");
+    text = readFileSync9(file, "utf8");
   } catch {
     return null;
   }
@@ -2992,7 +4176,7 @@ function sshKnows(r, host) {
     if (!isFileAt(p))
       return null;
     try {
-      return readFileSync8(p, "utf8");
+      return readFileSync9(p, "utf8");
     } catch {
       return null;
     }
@@ -3133,7 +4317,7 @@ function cmdInit(r, args) {
 }
 function writable(p) {
   try {
-    accessSync4(p, constants4.W_OK);
+    accessSync4(p, constants5.W_OK);
     return true;
   } catch {
     return false;
@@ -3208,7 +4392,7 @@ function cmdDiskRemote(r, args) {
         name = "origin";
     }
   }
-  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync7("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
+  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync8("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
   if (!nameOk)
     r.fail(2, `'${name}' cannot be the name of a remote.`, "pass a name of letters, digits and dashes with --name, such as --name usb.");
   let state;
@@ -3326,7 +4510,7 @@ function writeAll(fd, text) {
 }
 
 // src/cmd/claude-with.ts
-import { statSync as statSync10 } from "fs";
+import { statSync as statSync11 } from "fs";
 
 // src/lib/replace-process.ts
 import { dlopen, FFIType } from "bun:ffi";
@@ -3393,9 +4577,9 @@ async function spawnAndMirror(bin, args, env) {
 
 // src/cmd/console-io.ts
 import { existsSync as existsSync5, writeSync as writeSync4 } from "fs";
-import { join as join4 } from "path";
+import { join as join5 } from "path";
 function shareOf(root) {
-  return existsSync5(join4(root, "share", "providers")) ? join4(root, "share") : root;
+  return existsSync5(join5(root, "share", "providers")) ? join5(root, "share") : root;
 }
 function writeAll2(fd, text) {
   const buf = Buffer.from(text, "utf8");
@@ -3694,7 +4878,7 @@ async function main(argv, ctx) {
 }
 function warnReadable(ctx, keyfile) {
   try {
-    const mode = statSync10(keyfile).mode;
+    const mode = statSync11(keyfile).mode;
     if ((mode & 32) !== 0 || (mode & 4) !== 0) {
       ctx.io.err(`claude-with: warning: key file '${keyfile}' is readable by other users.
 `);
@@ -3705,9 +4889,9 @@ function warnReadable(ctx, keyfile) {
 }
 
 // src/cmd/proxy.ts
-import { spawnSync as spawnSync8 } from "child_process";
-import { lstatSync as lstatSync5, mkdirSync as mkdirSync2, readFileSync as readFileSync9, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname2 } from "path";
+import { spawnSync as spawnSync9 } from "child_process";
+import { lstatSync as lstatSync6, mkdirSync as mkdirSync2, readFileSync as readFileSync10, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
+import { dirname as dirname3 } from "path";
 var MARK = "# agent-construction-kit unit v1";
 async function runProxy(argv, ctx) {
   return guarded(ctx.io, () => main2(argv, ctx));
@@ -3775,7 +4959,7 @@ function modelList(raw, want) {
 function unitPort(file) {
   let text;
   try {
-    text = readFileSync9(file, "utf8");
+    text = readFileSync10(file, "utf8");
   } catch {
     return "";
   }
@@ -3805,7 +4989,7 @@ function unitWord(s) {
 function unitIsOurs(file) {
   let text;
   try {
-    text = readFileSync9(file, "utf8");
+    text = readFileSync10(file, "utf8");
   } catch {
     return false;
   }
@@ -3817,7 +5001,7 @@ function unitIsOurs(file) {
 }
 function present(p) {
   try {
-    lstatSync5(p);
+    lstatSync6(p);
     return true;
   } catch {
     return false;
@@ -3931,7 +5115,7 @@ async function cmdCheckSlots(ctx) {
 }
 function systemctl(ctx, args) {
   const l = launchable("systemctl", ["--user", ...args], ctx.env);
-  const r = spawnSync8(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
+  const r = spawnSync9(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
   return r.status === 0;
 }
 function cmdService(ctx, action) {
@@ -3992,7 +5176,7 @@ function cmdService(ctx, action) {
     return 5;
   }
   try {
-    mkdirSync2(dirname2(unit), { recursive: true });
+    mkdirSync2(dirname3(unit), { recursive: true });
   } catch {
     return 2;
   }
@@ -4049,33 +5233,33 @@ async function main2(argv, ctx) {
 }
 
 // src/cmd/wrappers.ts
-import { spawn as spawn3, spawnSync as spawnSync9 } from "child_process";
+import { spawn as spawn3, spawnSync as spawnSync10 } from "child_process";
 import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
-  closeSync as closeSync3,
-  constants as constants5,
+  closeSync as closeSync4,
+  constants as constants6,
   cpSync,
   existsSync as existsSync6,
-  fstatSync,
-  lstatSync as lstatSync6,
+  fstatSync as fstatSync2,
+  lstatSync as lstatSync7,
   mkdirSync as mkdirSync3,
   mkdtempSync,
-  openSync as openSync3,
-  readdirSync as readdirSync6,
-  readFileSync as readFileSync10,
-  readSync as readSync2,
-  readlinkSync,
-  realpathSync as realpathSync3,
+  openSync as openSync4,
+  readdirSync as readdirSync7,
+  readFileSync as readFileSync11,
+  readSync as readSync3,
+  readlinkSync as readlinkSync2,
+  realpathSync as realpathSync4,
   renameSync,
   rmSync as rmSync3,
   rmdirSync,
-  statSync as statSync11,
+  statSync as statSync12,
   writeFileSync as writeFileSync3
 } from "fs";
 import { request as httpRequest } from "http";
 import { tmpdir } from "os";
-import { delimiter as delimiter2, dirname as dirname3, join as join5 } from "path";
+import { delimiter as delimiter3, dirname as dirname4, join as join6 } from "path";
 import { isatty as isatty2 } from "tty";
 var MARK2 = "agent-construction-kit wrapper v1";
 var PROMPT = "Reply with the single word OK";
@@ -4083,21 +5267,21 @@ var WIN = process.platform === "win32";
 var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
 var isDir5 = (p) => {
   try {
-    return statSync11(p).isDirectory();
+    return statSync12(p).isDirectory();
   } catch {
     return false;
   }
 };
 var isFile4 = (p) => {
   try {
-    return statSync11(p).isFile();
+    return statSync12(p).isFile();
   } catch {
     return false;
   }
 };
 var present2 = (p) => {
   try {
-    lstatSync6(p);
+    lstatSync7(p);
     return true;
   } catch {
     return false;
@@ -4105,14 +5289,14 @@ var present2 = (p) => {
 };
 var isLink2 = (p) => {
   try {
-    return lstatSync6(p).isSymbolicLink();
+    return lstatSync7(p).isSymbolicLink();
   } catch {
     return false;
   }
 };
 var writable2 = (p) => {
   try {
-    accessSync5(p, constants5.W_OK);
+    accessSync5(p, constants6.W_OK);
     return true;
   } catch {
     return false;
@@ -4127,13 +5311,13 @@ var lines2 = (text) => {
   return l;
 };
 function head(p, max = 65536) {
-  const fd = openSync3(p, "r");
+  const fd = openSync4(p, "r");
   try {
-    const buf = Buffer.alloc(Math.min(max, Math.max(fstatSync(fd).size, 0)));
-    const n = readSync2(fd, buf, 0, buf.length, 0);
+    const buf = Buffer.alloc(Math.min(max, Math.max(fstatSync2(fd).size, 0)));
+    const n = readSync3(fd, buf, 0, buf.length, 0);
     return buf.subarray(0, n).toString("utf8");
   } finally {
-    closeSync3(fd);
+    closeSync4(fd);
   }
 }
 async function runWrappers(argv, ctx) {
@@ -4219,7 +5403,7 @@ class Wrappers {
   }
   usageErr(msg) {
     this.err(`ack-wrappers: ${msg}`);
-    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join5(this.root, "bin", "ack-wrappers")}).`);
+    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join6(this.root, "bin", "ack-wrappers")}).`);
     throw new Quit(2);
   }
   ostype() {
@@ -4243,7 +5427,7 @@ class Wrappers {
       return "";
     try {
       if (!WIN)
-        accessSync5(a, constants5.X_OK);
+        accessSync5(a, constants6.X_OK);
     } catch {
       return "";
     }
@@ -4262,7 +5446,7 @@ class Wrappers {
   }
   physical(d) {
     try {
-      return slashes2(realpathSync3(d));
+      return slashes2(realpathSync4(d));
     } catch {
       return null;
     }
@@ -4276,7 +5460,7 @@ class Wrappers {
     return this.isWindows ? d.toLowerCase() : d;
   }
   pathEntries() {
-    return (this.env["PATH"] ?? "").split(delimiter2);
+    return (this.env["PATH"] ?? "").split(delimiter3);
   }
   dirOnPath(dir) {
     const want = this.norm(dir);
@@ -4402,7 +5586,7 @@ class Wrappers {
         continue;
       let names;
       try {
-        names = readdirSync6(d);
+        names = readdirSync7(d);
       } catch {
         continue;
       }
@@ -4421,7 +5605,7 @@ class Wrappers {
     for (const d of this.pathEntries()) {
       if (d === "" || !isDir5(d))
         continue;
-      if (present2(join5(d, file))) {
+      if (present2(join6(d, file))) {
         const a = this.absdir(d);
         return a === "" ? null : a;
       }
@@ -4531,7 +5715,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return `${p} (not a regular file)`;
     let st;
     try {
-      st = statSync11(p);
+      st = statSync12(p);
     } catch {
       return p;
     }
@@ -4545,7 +5729,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   showForeign(p) {
     this.out(`foreign	${p}`);
     if (isLink2(p))
-      this.out(`symlink	${p}	${readlinkSync(p)}`);
+      this.out(`symlink	${p}	${readlinkSync2(p)}`);
     this.err(`ack-wrappers: ${this.foreignNote(p)} was not created by agent-construction-kit, so it was left alone.`);
   }
   foreignMsg(what, hint) {
@@ -4618,7 +5802,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       let ok = isDir5(data);
       if (ok) {
         try {
-          accessSync5(data, constants5.R_OK | (WIN ? 0 : constants5.X_OK));
+          accessSync5(data, constants6.R_OK | (WIN ? 0 : constants6.X_OK));
         } catch {
           ok = false;
         }
@@ -4628,7 +5812,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or fix its permissions.");
         throw new Quit(2);
       }
-      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync6(data).length > 0) {
+      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync7(data).length > 0) {
         this.err(`ack-wrappers: ${data} exists, is not empty and was not made by agent-construction-kit.`);
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or empty this one.");
         throw new Quit(2);
@@ -4645,7 +5829,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   }
   readPid(l) {
     try {
-      return (readFileSync10(`${l}/pid`, "utf8").split(`
+      return (readFileSync11(`${l}/pid`, "utf8").split(`
 `)[0] ?? "").replace(/\r$/, "");
     } catch {
       return "";
@@ -4660,7 +5844,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     }
     let got = "";
     try {
-      got = (readFileSync10(aside, "utf8").split(`
+      got = (readFileSync11(aside, "utf8").split(`
 `)[0] ?? "").replace(/\r$/, "");
     } catch {}
     if (got !== pid) {
@@ -4682,7 +5866,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       wait = 60;
     let n = 0;
     try {
-      mkdirSync3(dirname3(l), { recursive: true });
+      mkdirSync3(dirname4(l), { recursive: true });
     } catch {}
     for (;; ) {
       try {
@@ -4720,8 +5904,8 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   }
   extraCopies() {
     return [
-      [join5(this.root, "bootstrap"), "bootstrap"],
-      [join5(this.root, "dist", "ack.js"), "dist/ack.js"]
+      [join6(this.root, "bootstrap"), "bootstrap"],
+      [join6(this.root, "dist", "ack.js"), "dist/ack.js"]
     ];
   }
   syncShare(data) {
@@ -4737,7 +5921,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     writeFileSync3(`${data}/.ack-data`, `agent-construction-kit data directory; the kit overwrites its files here
 `);
     if (isDir5(`${data}/providers`)) {
-      for (const n of readdirSync6(`${data}/providers`)) {
+      for (const n of readdirSync7(`${data}/providers`)) {
         if (!(n.endsWith(".conf") || n.endsWith(".mcp.json")))
           continue;
         const f = `${data}/providers/${n}`;
@@ -4750,9 +5934,9 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       for (const [src, rel] of this.extraCopies()) {
         if (!present2(src))
           continue;
-        mkdirSync3(dirname3(`${data}/${rel}`), { recursive: true });
+        mkdirSync3(dirname4(`${data}/${rel}`), { recursive: true });
         if (!WIN)
-          chmodSync2(dirname3(`${data}/${rel}`), 493);
+          chmodSync2(dirname4(`${data}/${rel}`), 493);
         cpSync(src, `${data}/${rel}`, { recursive: true, force: true });
       }
     } catch {
@@ -4764,7 +5948,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       const walk = (rel) => {
         const dir = rel === "" ? srcBase : `${srcBase}/${rel}`;
         chmodSync2(rel === "" ? dstBase : `${dstBase}/${rel}`, 493);
-        for (const e of readdirSync6(dir, { withFileTypes: true })) {
+        for (const e of readdirSync7(dir, { withFileTypes: true })) {
           const r = rel === "" ? e.name : `${rel}/${e.name}`;
           if (e.isDirectory())
             walk(r);
@@ -4830,7 +6014,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   help() {
     let text;
     try {
-      text = readFileSync10(join5(this.root, "bin", "ack-wrappers"), "utf8");
+      text = readFileSync11(join6(this.root, "bin", "ack-wrappers"), "utf8");
     } catch {
       return 0;
     }
@@ -4887,7 +6071,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       }
       bashW = b;
     }
-    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join6(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const newWrapper = this.wrapperText(name, this.perm, data);
     const newCmd = this.isWindows ? this.cmdText(name, this.perm, bashW) : "";
     if (!this.opts.replace) {
@@ -5043,7 +6227,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     const p = this.pathProfile(dir);
     if (p.files === "" || !isFile4(p.files))
       return false;
-    return lines2(readFileSync10(p.files, "utf8")).includes(p.line);
+    return lines2(readFileSync11(p.files, "utf8")).includes(p.line);
   }
   cmdPathFix(args) {
     this.parse(args, "--dir");
@@ -5069,7 +6253,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return 0;
     }
     if (isFile4(f)) {
-      const have = lines2(readFileSync10(f, "utf8")).find((l) => /^export PATH=.*# agent-construction-kit$/.test(l));
+      const have = lines2(readFileSync11(f, "utf8")).find((l) => /^export PATH=.*# agent-construction-kit$/.test(l));
       if (have !== undefined) {
         if (have === line)
           this.out(`path	unchanged	${f}`);
@@ -5081,17 +6265,17 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     try {
       let prefix = "";
       if (isFile4(f)) {
-        const b = readFileSync10(f);
+        const b = readFileSync11(f);
         if (b.length > 0 && b[b.length - 1] !== 10)
           prefix = `
 `;
       }
-      const fd = openSync3(f, "a");
+      const fd = openSync4(f, "a");
       try {
         writeFileSync3(fd, `${prefix}${line}
 `);
       } finally {
-        closeSync3(fd);
+        closeSync4(fd);
       }
     } catch {
       this.err(`ack-wrappers: cannot write ${f}.`);
@@ -5149,7 +6333,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     const editor = this.env["EDITOR"] ?? "";
     const run = (cmd, args, inherit) => {
       const l = launchable(cmd, args, this.env);
-      const r = spawnSync9(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
+      const r = spawnSync10(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
       return r.status === 0;
     };
     if (editor !== "" && isatty2(0)) {
@@ -5260,9 +6444,9 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return 2;
     }
     try {
-      mkdirSync3(dirname3(f), { recursive: true });
+      mkdirSync3(dirname4(f), { recursive: true });
     } catch {
-      this.err(`ack-wrappers: cannot create ${dirname3(f)}.`);
+      this.err(`ack-wrappers: cannot create ${dirname4(f)}.`);
       this.err("ack-wrappers: check its permissions.");
       return 1;
     }
@@ -5270,7 +6454,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     let text = "";
     if (isFile4(f)) {
       try {
-        prev = readFileSync10(f, "utf8");
+        prev = readFileSync11(f, "utf8");
       } catch {
         return 1;
       }
@@ -5357,13 +6541,13 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       this.out(`test	missing	no wrapper installed at ${file} \u2014 run: ack-wrappers install ${name}`);
       return 1;
     }
-    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join6(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const outFile = `${this.tmp}/out`;
-    const fd = openSync3(outFile, "w");
+    const fd = openSync4(outFile, "w");
     const bash = onPath("bash", this.env);
     const [cmd, cargs] = bash !== "" ? [bash, [file, "-p", PROMPT]] : [file, ["-p", PROMPT]];
     const child = spawn3(cmd, cargs, { stdio: ["ignore", fd, fd], env: this.env });
-    closeSync3(fd);
+    closeSync4(fd);
     this.child = child;
     let exited = false;
     let wst = 0;
@@ -5400,7 +6584,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     if (rc !== 124)
       rc = wst;
     const ans = this.hostOf();
-    const body = readFileSync10(outFile, "utf8");
+    const body = readFileSync11(outFile, "utf8");
     const ls = lines2(body);
     let line = "";
     for (const l of ls) {
@@ -5551,7 +6735,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     for (const f of [`${this.share}/providers/${name}.conf`, `${this.cfg}/providers/${name}.conf`]) {
       if (!isFile4(f))
         continue;
-      for (const raw of lines2(readFileSync10(f, "utf8"))) {
+      for (const raw of lines2(readFileSync11(f, "utf8"))) {
         const line = trim(raw);
         if (line === "" || line.startsWith("#"))
           continue;
@@ -5658,7 +6842,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       this.out(`foreign	${f}`);
       let ours = false;
       try {
-        ours = isFile4(f) && readFileSync10(f, "utf8").includes('# Written by "ack-wrappers new-provider"');
+        ours = isFile4(f) && readFileSync11(f, "utf8").includes('# Written by "ack-wrappers new-provider"');
       } catch {}
       if (ours) {
         this.err(`ack-wrappers: a definition named ${name} exists already; pass --replace to overwrite it`);
@@ -5668,9 +6852,9 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return 3;
     }
     try {
-      mkdirSync3(dirname3(f), { recursive: true });
+      mkdirSync3(dirname4(f), { recursive: true });
     } catch {
-      this.err(`ack-wrappers: cannot create ${dirname3(f)}.`);
+      this.err(`ack-wrappers: cannot create ${dirname4(f)}.`);
       this.err("ack-wrappers: check its permissions.");
       return 1;
     }
@@ -5737,7 +6921,7 @@ AUTH_TOKEN=local
       if (bak !== "")
         renameSync(bak, f);
       this.err(`ack-wrappers: cannot write ${f}.`);
-      this.err(`ack-wrappers: check the permissions of ${dirname3(f)}.`);
+      this.err(`ack-wrappers: check the permissions of ${dirname4(f)}.`);
       return 1;
     }
     this.out(`conf	created	${name}	${f}`);
@@ -5748,7 +6932,7 @@ var maskKey = Wrappers.maskKey;
 var modelIds = Wrappers.modelIds;
 
 // src/ack.ts
-var root = dirname4(import.meta.dir);
+var root = dirname5(import.meta.dir);
 async function main3(argv) {
   const [command] = argv;
   if (command === "doctor")
@@ -5757,8 +6941,8 @@ async function main3(argv) {
     return runSurvey(argv.slice(1), root);
   const ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
-    const none = join6(mkdtempSync2(join6(tmpdir2(), "ack-lib-check-")), "none");
-    const lines = libCheck(join6(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
+    const none = join7(mkdtempSync2(join7(tmpdir2(), "ack-lib-check-")), "none");
+    const lines = libCheck(join7(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
     for (const l of lines)
       console.log(`${l.name}	${l.status}	${l.detail}`);
     return lines.some((l) => l.status !== "ok") ? 1 : 0;

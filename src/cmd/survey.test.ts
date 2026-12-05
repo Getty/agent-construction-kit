@@ -36,7 +36,9 @@ function run(sb: Sandbox, args: string[], extra: Record<string, string> = {}, no
   let err = "";
   const env = { ...sb.env({ PATH: `${sb.bin}:${process.env["PATH"] ?? ""}`, PWD: sb.root }), ...extra };
   const code = survey(args, env, { out: (t) => (out += t), err: (t) => (err += t) }, { helpFile: join(root, "bin", "ack-survey"), arg0: "ack-survey", now });
-  return { code, lines: out.split("\n").filter(Boolean).map((l) => l.split("\t")), err };
+  // the signals section has its own tests (signals.test.ts)
+  const section = new Set(["signals", "found", "root", "profile", "read", "readable", "signals-partial"]);
+  return { code, lines: out.split("\n").filter(Boolean).map((l) => l.split("\t")).filter((l) => !section.has(l[0]!)), err };
 }
 
 describe("survey", () => {

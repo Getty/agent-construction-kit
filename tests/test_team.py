@@ -926,8 +926,12 @@ class TeamTest(TeamBase):
             self.assertTrue(py.search(bad), bad)
         for fine in ("py-?*) n=1", "setup.py", "%spython%s"):
             self.assertFalse(py.search(fine), fine)
+        # share/signals.yaml is data, not a script: it names languages (python) as tags
+        data = ROOT / "share" / "signals.yaml"
         outside = []
         for p in files:
+            if p == data:
+                continue
             for n, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
                 code = line.strip()
                 if not code.startswith("#") and py.search(code):
