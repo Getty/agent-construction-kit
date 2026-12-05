@@ -489,8 +489,8 @@ signals:
     tag: credentials
     means: A file for credentials exists; it is never opened.
     sensitivity: secret
-  - paths: [.thunderbird]
-    windows: [AppData/Roaming/Thunderbird]
+  - paths: [.thunderbird, Library/Group Containers/UBF8T346G9.Office/Outlook]
+    windows: [AppData/Roaming/Thunderbird, AppData/Local/Microsoft/Outlook]
     kind: tool
     tag: mail
     means: A mail client keeps a profile here; it is never opened.
@@ -507,7 +507,7 @@ signals:
     tag: browser-profile
     means: A browser profile exists; it is never opened.
     sensitivity: secret
-  - paths: [.dropbox, Dropbox, .config/syncthing, .config/Nextcloud]
+  - paths: [.dropbox, Dropbox, .config/syncthing, .config/Nextcloud, OneDrive, "OneDrive - *", iCloudDrive, Library/Mobile Documents, Library/CloudStorage]
     kind: service
     tag: file-sync
     means: Files are synced to another machine or a cloud.

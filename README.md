@@ -15,8 +15,9 @@ services and on local models.
 You work with it through three commands; each asks one question at a time and does the work:
 
 - `/agent-setup` **builds or checks the team**, from two starts. In your home folder it
-  looks at what you work on and builds one admin folder that holds a card for this
-  computer, with a team in each area you work in ([Start in your home folder](#start-in-your-home-folder)).
+  looks at what you work on, talks it through with you and builds a team in each area you
+  confirm; for several areas it can add one admin folder that keeps track of them
+  ([Start in your home folder](#start-in-your-home-folder)).
   In a project folder it reads your project, asks what it cannot read, shows a short
   plan, and after your yes writes the agents, their skills, their rules and their board
   into the repository and checks them.
@@ -65,38 +66,43 @@ Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the brains
 much worse; install superpowers there yourself (`codex plugin add superpowers@openai-curated-remote`,
 `hermes plugins install obra/superpowers --enable`; both forms come from those tools'
 documentation and source, not run on a host). `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
-same. Then type `/agent-setup` in your home folder to set up the admin and the teams of
-all your areas of work, or in a project folder to build that one team; `/agent-machine`
-sets up the machine first.
+same. Then type `/agent-setup` in your home folder to set up a team for each area you
+work in, or in a project folder to build that one team. `/agent-machine`, before or
+after, sets up starters for other model services.
 
 ## Start in your home folder
 
-For someone who works on several things on one computer. One `/agent-setup` builds an admin
-that steers your areas and holds a card for this computer, and a checked team in each area
-you really work in.
+For someone who works on several things on one computer. One `/agent-setup` talks through
+what you do here and builds a checked team in each area you confirm. For two or more
+areas, or when you ask for it, it adds an `admin` folder that keeps the list of your
+teams, passes work between them and holds a card for this computer.
 
 1. Open a terminal and start Claude Code in your home folder: `cd`, then `claude`.
-2. Type `/agent-setup`. It asks once: "May I look at the folder names in your home
-   folder? I read names, whether files exist and the date of each repository's last
-   commit, never what is inside a file." Your yes covers `ack-survey`, the command that
-   looks, and it runs only after that yes; before it nothing of the home folder is read.
-   On a no it asks only questions, and you name the folders.
-3. Answer its questions, one at a time, each with its recommendation, in three blocks: the
-   work environment (how far the admin reaches: only this computer, or also a home
-   network or a lab); your work, paid or not, and the signs of it the look found, such as
-   servers you run or Perl releases; and whether you work for customers.
+2. Type `/agent-setup`. It says once that what it reads goes to the model service this
+   session runs on, and asks whether there is a folder it must never open. Then it asks:
+   "May I look at the folder names in your home folder? I read names, whether files exist
+   and the date of each repository's last commit, never what is inside a file." Your yes
+   covers `ack-survey`, the command that looks, and it runs only after that yes; before
+   it nothing of the home folder is read. On a no it asks only questions, and you name
+   the folders.
+3. It says what it saw, asks what you would most like help with, one question at a time,
+   and sums up what it understood. Only when you say that is right does it go on: which
+   folder each area lives in, whether you work for customers, and, with two or more
+   areas, whether you want the admin.
 4. It shows a plan with every folder on its own line and asks "Shall I build it?". Nothing
    is written until your yes.
-5. It builds the areas first, each with its team, then the admin with `AREAS`, the list
-   of the teams it steers, and its board, checks them, and saves one commit per folder.
-6. Type `/exit`, then `cd admin` and `claude`: Claude Code loads agents only when a
-   session starts.
+5. It builds the areas first, each with its team; then, where the plan holds one, the
+   admin with `AREAS`, the list of the teams it steers, and its board. It checks them and
+   saves one commit per folder.
+6. Type `/exit`, then `cd admin` (without an admin: the folder of your first area) and
+   `claude`: Claude Code loads agents only when a session starts.
 
-Afterwards, for a user with the web shop `harbor`:
+Afterwards, for a user with the web shop `harbor` and its servers:
 
 ```
 ~/
   dev/harbor-shop/                  the shop, now with a team of its own
+  harbor-admin/                     the shop's servers, with one agent
   admin/                            looks after this computer and steers the areas
     AREAS                           one row per area with a team: folder, kind, board
     BOARD.md                        the board: this computer first, then proposals
@@ -104,15 +110,15 @@ Afterwards, for a user with the web shop `harbor`:
     .claude/                        the admin's rules, skill and read-only scout
 ```
 
-Nothing is written into the home folder itself. The admin holds a card for this computer
-on Linux, macOS and Windows alike; subagents that look after the computer are still to come
-(see the [Roadmap](#roadmap)). If an admin already exists, no second one is built: start
-Claude in its folder (`cd admin`, then `claude`) and type `/agent-setup` there. The admin
-never edits, commits or pushes in an area: work for an area goes there as a card, and
-you start Claude in that folder to have it done. What the look noticed and the kit does
-not build yet becomes a card on the admin's board, so nothing is lost: from then on,
-start Claude in `admin`, and type `/agent-setup` there to
-add a team later.
+Nothing is written into the home folder itself. With one area there is no admin: its team
+is built as in a project folder. The admin holds a card for this computer on Linux, macOS
+and Windows alike; subagents that look after the computer are still to come (see the
+[Roadmap](#roadmap)). If an admin already exists, no second one is built: start Claude in
+its folder (`cd admin`, then `claude`) and type `/agent-setup` there. The admin never
+edits, commits or pushes in an area: work for an area goes there as a card, and you start
+Claude in that folder to have it done. What the look noticed and you did not confirm, or
+the kit does not build yet, becomes a card on the admin's board: from then on, start
+Claude in `admin`, and type `/agent-setup` there to add a team later.
 
 ## Your first team
 
@@ -121,12 +127,15 @@ add a team later.
    what will be made in it.
 2. Type `/agent-setup`. A sentence after it helps:
    `/agent-setup I have a small shop website here`.
-3. Answer its questions. It reads first (how the project is built, tested and released,
-   which conventions are written down, which repositories sit next to it) and asks only
-   what it could not read: at most seven questions, each with its recommendation.
+3. Answer its questions. It says once that what it reads goes to the model service this
+   session runs on, reads first (how the project is built, tested and released, which
+   conventions are written down, which repositories sit next to it), says what it
+   understood and asks only what it could not read, one question at a time; after seven
+   it offers the short way. "Only the bare minimum" is always an answer: then you get one
+   helper and a short `CLAUDE.md`, nothing else.
 4. It shows a short plan and asks "Shall I build it?". Nothing is written into the
-   project before that yes, except a git repository and a second copy of it, each with a
-   yes of its own.
+   project before that yes, except a history of the folder (a git repository) and a
+   second copy of it, each offered with a yes of its own; a no ends nothing.
 5. It builds the team, checks it, saves it as one commit and tells you how to use it.
 6. Type `/exit` and start `claude` in the same folder again: Claude Code loads agents
    only when a session starts.
@@ -147,15 +156,17 @@ Good to know:
 
 ## Talking comes first
 
-Before it plans anything, `/agent-setup` takes the time to understand you. It looks at what
-is there (with your yes for each source), says in plain words what it saw and what it
-guesses, and asks what you do here, what annoys you and what the AI should do for you, one
-question at a time. It builds on nothing until it has said "This is what I understood: ..."
-and you agreed. Then it checks a list of topics (a home lab, a game server, documents,
-software, and a few more) for ones that fit, may look for skills that help and says what
-each costs in context, brainstorms with you and shows a plan. Each stage ends with your
-yes, "only the bare minimum" is possible at any time, and nothing leaves the computer
-without your word. What it learns about your system stays in one place under your own
+Before it plans anything, `/agent-setup` takes the time to understand you. It says once
+that what it reads goes to the model service the session runs on, and asks which folders
+it must never open. Then it looks at what is there (with your yes for each source), says
+in plain words what it saw and what it guesses, and asks what you would most like help
+with, one question at a time. It builds on nothing until it has said "This is what I
+understood: ..." and you agreed. Then it checks a list of topics (a home lab, a game
+server, documents, software, and a few more) for ones that fit, may look for skills that
+help and says what each costs in context, brainstorms with you only where there is a real
+choice of structure, and shows a plan. Each stage ends with your yes, "only the bare
+minimum" is possible at any time, and nothing else leaves the computer without your word.
+What it learns about your system it keeps, with your yes, in one place under your own
 user, which you can read, change and delete; the projects it sets up never refer to it.
 The files are in `skills/agent-setup/references/`, the topic list is `share/activities.yaml`.
 
@@ -189,7 +200,7 @@ You have a repository, say a web shop called `harbor`, and you type:
 
 > **Claude:** The history of `harbor` exists only on this computer. You have an account
 > at GitHub as `sam`. I suggest a private copy of this project there. Shall I create it?
-> Nothing is uploaded without your word.
+> That sends only the project's name there; no file is uploaded without your word.
 >
 > **You:** yes
 >
@@ -479,12 +490,12 @@ What is proven, and what is not yet:
    more roles for work without code: a collector that fetches documents with the
    browser.
 4. The management hub: one admin that steers several teams from one folder, started from
-   the home folder. Done for the admin and the kinds built today (software, a family, a
-   folder without code). Still to come: the kinds `operations` (servers, a network or a
-   lab), `machine` (the admin's subagents for this computer; until then the admin holds a
-   card for it), `fleet` (packages released in a language), `content` (writing to
-   publish), `pipeline` (material that comes in to be processed) and `customers` (one
-   folder for each). Until then each is a card on the admin's board.
+   the home folder. Done for the admin and for software, a family and a folder without
+   code. An area whose topic has a card (servers, a network or a lab; writing to publish;
+   everyday Windows problems) is built from that card, with no real run yet. Still to
+   come: the admin's subagents for this computer (until then the admin holds a card for
+   it), `pipeline` (material that comes in to be processed) and a lead over several
+   projects on one topic. Until then each is a card on the admin's board.
 5. More boards: issue trackers.
 
 ## The commands
@@ -577,7 +588,8 @@ The commands sit in the plugin's `bin/` folder; Claude can run them for you.
    (on Windows with its `.cmd` file). A file the kit did not create stays.
 2. On Linux, if you set up the proxy's background service: `ack-proxy service remove`.
 3. Delete the kit's folders: `~/.local/share/agent-construction-kit` (the starters'
-   copy of the kit), `~/.local/state/agent-construction-kit` (the proxy log) and
+   copy of the kit), `~/.local/state/agent-construction-kit` (the proxy log, and in
+   `system/` the notes a setup kept with your yes) and
    `~/.config/agent-construction-kit` (your key files and your own providers; keep a
    copy of what you still need). `ACK_DATA_DIR`, `ACK_STATE_DIR` and `ACK_CONFIG_DIR`,
    or the `XDG_*_HOME` variables, move them elsewhere.

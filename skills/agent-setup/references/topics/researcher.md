@@ -3,8 +3,8 @@
 ## When it fits
 
 The user reads outside sources for the work: vendor pages, rules, markets, hardware,
-libraries. Signals: `browser-profile`, `ollama`, folders named `research` or `notes`.
-Ask: "What do you research, and how should a source be proved?"
+libraries. Signals: `ollama`, folders named `research` or `notes`. Ask: "What do you
+research, and how should a source be proved?"
 
 ## Structure
 
@@ -31,6 +31,6 @@ pages (the user logs in, nothing is bought or sent)?
 
 ## Freshness
 
-Propose no tool from memory: check it is maintained, its version and licence, the
-provider's current docs and a better or official replacement; say what you checked and
-when, and mark the unchecked. Propose no MCP hub; direct entries in the user scope.
+Propose no tool from memory: the freshness rule of the talk holds for every tool, and you
+look for a better or official replacement too. Propose no MCP hub; direct entries in the
+user scope.

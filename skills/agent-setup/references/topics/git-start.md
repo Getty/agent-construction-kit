@@ -2,20 +2,20 @@
 
 ## When it fits
 
-A folder with a team and no history is risky: agents change a lot. Signal: `ack-repo
-inspect` prints `git<TAB>missing`; the user has never used git. Ask in plain words:
-"Shall I keep a history of this folder, like undo for the whole folder? It stays on this
-computer."
+A folder with a team and no history is risky: agents change a lot. `ack-repo inspect`
+prints `git<TAB>missing`, or the user has never used git. The offer comes after the
+understanding, in plain words: "Shall I keep a history of this folder, like undo for the
+whole folder? It stays on this computer. I recommend yes." A no ends nothing: the light form.
 
 ## Structure
 
 Only with a yes, in this order: create the repository (`ack-repo init`), a `.gitignore` that
-keeps secrets and keys out for good, a first save of the user's own files (listed first),
-and, only on request, a second copy ([team-second-copy.md](../team-second-copy.md)). No
-fancy words for a user who is no developer: "save", "history", "undo", not "commit", "branch".
-Usage and commit style come from git skills of the user's skill sources, where such
-skills exist; check that first. A board that lives in git
-(karr) follows the repository.
+keeps keys, caches, media, archives and other large files out, a first save of the user's
+own files (listed first; other people's documents only after asking), and, only on request,
+a second copy ([team-second-copy.md](../team-second-copy.md)). Plain words for a user who
+is no developer: "save", "history", "undo", not "commit", "branch". Usage and commit style
+come from git skills of the user's skill sources, where they exist. A board that lives in
+git (karr) follows the repository.
 
 ## Questions to deepen
 

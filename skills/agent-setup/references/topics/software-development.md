@@ -30,4 +30,5 @@ commits do not.
 
 ## Freshness
 
-Name no tool or version from memory; check it is current as in [researcher.md](researcher.md).
+Tools and versions: first from the project's own files (lock file, CI), then from the
+current release page; never from memory.

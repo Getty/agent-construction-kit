@@ -90,10 +90,16 @@ class TuneSkillTest(unittest.TestCase):
         self.assertRegex(text, r"(?is)(?:current|actual).{0,120}"
                                r"(?:team|setup).{0,160}(?:revision|change|resolved)")
 
-    def test_tune_rechecks_projected_distribution_after_a_split(self):
+    def test_tune_projects_a_split_once_and_splits_no_split_further(self):
         text = self.skill()
-        self.assertRegex(text, r"(?is)(?:reassign|projected).{0,180}"
-                               r"(?:same|again).{0,100}(?:concentration|policy|threshold)")
+        # concentration picks the work to look at, not the size of the team; a proposed split is
+        # projected once and never run through the thresholds again (mutation: restore the loop)
+        self.assertRegex(text, r"(?is)shares select work to look at.{0,40}"
+                               r"(?:do not|never) set the size of the team")
+        self.assertRegex(text, r"(?is)reassign.{0,120}projected distribution once")
+        self.assertRegex(text, r"(?is)thresholds are not applied again.{0,60}"
+                               r"no split is split further")
+        self.assertNotRegex(text, r"(?is)apply the same (?:concentration )?(?:policy|thresholds) again")
         self.assertRegex(text, r"(?is)(?:moving|renam|reassign).{0,140}"
                                r"(?:hotspot|concentration).{0,140}"
                                r"(?:not|never).{0,100}(?:solved|resolved)")

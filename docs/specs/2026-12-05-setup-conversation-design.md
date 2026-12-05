@@ -1,8 +1,10 @@
 # The setup conversation: talk first, then build
 
-Status: DRAFT for discussion with the maintainer. Not built, not part of any skill text.
-Written 2026-12-05 alongside the change that makes superpowers required. The generic
-parts are open on purpose; section 8 lists what the maintainer still has to decide.
+Status: partially implemented. The procedure in force is
+`skills/agent-setup/references/setup-conversation.md`; where this draft differs (the place
+and files of the system knowledge, the number of stages, a `<topic>-admin`), the skill text
+holds. Written 2026-12-05 as a draft for discussion with the maintainer; section 8 lists
+what was open then.
 
 ## 1. What the maintainer wants (his words, in sense)
 

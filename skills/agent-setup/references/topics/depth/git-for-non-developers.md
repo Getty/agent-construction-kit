@@ -10,9 +10,10 @@ Agents change many files at once, so the history is the safety net.
 
 ## What never goes in
 
-Passwords, keys, tokens, `.env` files, other people's documents, big downloads. They go into
-`.gitignore` before the first save; if one was saved by mistake, say so at once: removing it
-from the history is a job for the user's decision, and the secret counts as leaked.
+Passwords, keys, tokens, `.env` files, caches, media, archives, databases and other large
+files: into `.gitignore` before the first save. Other people's documents only after asking.
+If a secret was saved by mistake, say so at once: removing it from the history is the user's
+decision, and the secret counts as leaked.
 
 ## A second copy
 

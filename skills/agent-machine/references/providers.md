@@ -17,9 +17,9 @@ a kit command.
 
 ### ack-doctor
 
-Exit 1 means a required line (`claude`, `git`, `marketplace:getty`,
-`plugin:skilletor`) is `missing`; otherwise 0. Exit 2 with no lines means the kit's own
-files are incomplete. Then offer to reinstall the kit
+Exit 1 means a required line (`claude`, `git`, `marketplace:getty`, `plugin:skilletor`,
+`plugin:superpowers`, `runtime:skilletor`) is `missing`; otherwise 0. Exit 2 with no lines
+means the kit's own files are incomplete. Then offer to reinstall the kit
 (`claude plugin uninstall agent-construction-kit@getty`, then
 `claude plugin install agent-construction-kit@getty`) and start over in a new Claude Code
 session. Statuses: `ok`, `missing`, `warn`, `info`.

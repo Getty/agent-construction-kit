@@ -2,19 +2,19 @@
 
 ## When it fits
 
-Only where the platform line says `windows`. If it does, say that a ready pattern exists
-(a main agent with specialist agents for everyday problems, here called the Windows agent)
-and ask whether the user wants it; never create it unasked. Ask: "What bothers you most on
-this computer: printer, office, browser, text from images, dictation?"
+Only where the platform line says `windows`. Say that a pattern exists (a main agent with
+one specialist per everyday problem, here called the Windows agent) and ask whether the user
+wants it; never create it unasked. Ask: "What bothers you most on this computer: printer,
+office, browser, text from images, dictation?"
 
 ## Structure
 
-A main agent in a folder with a start-menu shortcut: it coordinates, keeps its skills
-current and commits; changes to the machine only through the specialists. One specialist
-per chosen problem with a preloaded skill of verified facts (printer, office files,
-browser profile, text recognition); problems not chosen stay out. A watcher only on request:
-scheduled, small model, brakes in the script, confirmed by the human. Results go to a fixed
-folder, not into a repository.
+A main agent in a folder of its own: it coordinates and commits; changes to the machine only
+through the specialists. One specialist per chosen problem; problems not chosen stay out.
+The kit ships no skill of verified facts for any of them: each specialist starts with the
+card "collect and verify the facts for <problem>", and its skill is written from that
+finding. A start-menu shortcut and a scheduled watcher are later cards, only on request.
+Results go to a fixed folder.
 
 ## Rules to carry
 
@@ -28,7 +28,8 @@ Which problems, in which order? Where should results land? What may never be tou
 
 ## Freshness
 
-Check each tool and command against the current vendor documentation first.
+Every tool, command and setting: from the vendor's current documentation for this Windows
+version.
 
 ## Gates
 

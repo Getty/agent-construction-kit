@@ -2,7 +2,7 @@
 
 ## When it fits
 
-Signal: `browser-profile`, folders named `posts`, `drafts` or `content`. Do not read a
+The user says so; folders named `posts`, `drafts` or `content` hint at it. Never read a
 browser history or accounts. Ask: "On which platforms do you publish, and shall I only
 prepare or also read the numbers? I recommend preparing only."
 
@@ -24,8 +24,8 @@ Which tone and language? Which topics are off limits? Where do drafts and number
 
 ## Freshness
 
-Platform rules and interfaces change: check the platform's current terms and the tool as in
-[researcher.md](researcher.md) before proposing automation.
+Platform rules and interfaces change: read the platform's current terms before proposing
+any automation.
 
 ## Gates
 

@@ -56,24 +56,24 @@ Compare the supported distribution with the current team and its revisions. Look
 repeated corrections, missing skills or tools, inappropriate routing, avoidable manual work,
 retries, long hand-overs and failed recovery.
 
+The shares select work to look at; they do not set the size of the team:
+
 - 10% is an orientation target, not a demand for ten agents.
-- Around 20% needs an explicit justification or a useful narrowing opportunity.
-- At least 30% requires a concrete split proposal.
-- At least 40% makes that proposal urgent.
+- Around 20%: look for a justification or a useful narrowing opportunity.
+- At least 30%: look closely, and make a concrete split proposal where the records show a
+  recurring failure, knowledge gap, context conflict or bottleneck.
+- At least 40%: that look is urgent.
 - Never promise, guarantee or require a 20/20 balance.
 
 Find boundaries in recurring work type, deliverable, resource or authority. Shared skills are
-allowed: split responsibility and routing, not knowledge merely to make separate agents.
-When a supported share is at least 30%, give a specific split even if its expected
-redistribution remains uncertain; if no defensible boundary exists, name the unresolved
-decision and evidence instead of inventing roles. A threshold starts this look and a proposal;
-the share alone is no defect. Every split proposal names the observed failure, knowledge gap,
-context conflict or bottleneck it fixes, with its evidence, and the hand-over it costs. A split
-without such a finding only redistributes work: show it as that, never as an improvement.
-For every split, reassign observed assignments to proposed roles and calculate the projected
-distribution; apply the same concentration policy and thresholds again. Moving or renaming a
-hotspot is not a solved split. For a remaining concentrated hotspot, refine the proposal or
-state the unresolved decision and reason.
+allowed: split responsibility and routing, not knowledge merely to make separate agents. The
+share alone is no defect: every split proposal names the finding it fixes, with its evidence,
+and the hand-over it costs. No such finding, or no defensible boundary: no split; name the
+unresolved decision and its evidence instead of inventing roles. For a proposed split, reassign
+the observed assignments to the proposed roles and report the projected distribution once.
+Moving or renaming a hotspot is not a solved split: say so. A share that is still concentrated
+is reported as an unresolved decision with its reason; the thresholds are not applied again to
+the proposal, and no split is split further in the same review.
 
 ## Report, then stop
 

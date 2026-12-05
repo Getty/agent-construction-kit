@@ -2,8 +2,9 @@
 
 ## When it fits
 
-Signals: `file-sync`, `mail`; many `.docx .xlsx .odt .ods .pdf` files, counted by extension
-only, never opened. Ask: "Which documents do you write most, and where should results land?"
+Signals: `file-sync`, `mail`; the user names many documents (`.docx .xlsx .odt .ods .pdf`):
+no command counts them, and none is opened before the yes that names its kind. Ask: "Which
+documents do you write most, and where should results land?"
 
 ## Structure
 

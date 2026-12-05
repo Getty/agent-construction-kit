@@ -68,13 +68,13 @@ Fill the table from the `sibling` lines and from what each repository says of it
 ## The agent `<family>-coordinator`
 
 When the accepted family plan selects actual cross-repository card routing, this read-only
-capability exists only in the core repository. It decides where a card belongs; the main agent
-writes it.
+capability exists only in the core repository. It proposes where a card belongs; the main agent
+moves or writes the card and makes every `OWNERS` change.
 
 ```markdown
 ---
 name: <family>-coordinator
-description: "Family <family> only: reads the board and decides which repository owns each card, and passes cross-repository cards on. Never edits code or files."
+description: "Family <family> only: reads the board and reports which repository owns each card. Changes nothing: no file, no card, no git state."
 model: sonnet
 disallowedTools: Edit, Write, NotebookEdit
 skills:
@@ -82,10 +82,10 @@ skills:
   - kanban-issues-karr-coordination
 ---
 You are the <family>-coordinator for **the <family> family**. Read the board; for each
-card decide which repository owns it, by the skill `<family>-coordination`. With karr,
-pass a card that belongs elsewhere to that repository's board as that skill says. With
-the file board, report pairs "card, repository": the main agent writes the rows. Never
-edit code in any repository. Apply the skills above silently.
+card decide which repository owns it, by the skill `<family>-coordination`, and report
+"card, repository, reason" for each one that belongs elsewhere: the main agent passes it on.
+Read-only holds for every tool, shell and MCP included: you change no file, card, board
+or git state in any repository. Apply the skills above silently.
 ```
 
 With the file board, drop `kanban-issues-karr-coordination` from the list.

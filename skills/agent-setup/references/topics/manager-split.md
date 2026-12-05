@@ -2,14 +2,14 @@
 
 ## When it fits
 
-The user names several separate worlds of work: other access, other customers, another
+The user names two or more separate worlds of work: other access, other customers, another
 rhythm or language. One folder or one repository does not need it: one team there.
 Ask: "Do these areas have different people, access or rhythm?"
 
 ## Structure
 
-A centre (the admin, in the home folder), one lead per world with its own folder (examples
-of the shape: `<customer>-developer`, `<lab>-admin`), specialist agents below. Each lead
+A centre (the home admin, [team-home.md](../team-home.md)), one lead per world with its own
+folder (for example `<customer>-developer`, `<lab>-admin`), specialist agents below. Each lead
 holds the context of its world, not the details of its parts. Orders and reports pass as
 files or cards. Every role gets one sentence of reason; a role without one is dropped,
 because planned agents mostly never run. No split by phase (planner, coder, tester).

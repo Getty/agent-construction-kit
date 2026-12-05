@@ -789,6 +789,24 @@ describe("round three", () => {
     expect(opened).toEqual([]);
   });
 
+  test("Outlook is a mail client, OneDrive and iCloud are file sync: names only, nothing entered", () => {
+    const sb = sandbox();
+    put(sb, "AppData/Local/Microsoft/Outlook/mail.ost", MARK);
+    put(sb, "Library/Group Containers/UBF8T346G9.Office/Outlook/a.olk15", MARK);
+    for (const d of ["OneDrive", "OneDrive - Harbor", "iCloudDrive", "Library/Mobile Documents", "Library/CloudStorage"]) put(sb, `${d}/p/package.json`, MARK);
+    const win = analyze(sb, [], { platform: "windows" });
+    expect(win.r.signals.find((x) => x.rel === "AppData/Local/Microsoft/Outlook")).toMatchObject({ tag: "mail", sensitivity: "secret", size: null, mtime: null });
+    const mac = analyze(sb, [], { platform: "macos" });
+    expect(mac.r.signals.find((x) => x.rel === "AppData/Local/Microsoft/Outlook")).toBeUndefined(); // a Windows path is tested on Windows only
+    expect(mac.r.signals.find((x) => x.rel === "Library/Group Containers/UBF8T346G9.Office/Outlook")).toMatchObject({ tag: "mail", sensitivity: "secret" });
+    for (const rel of ["OneDrive", "OneDrive - Harbor", "iCloudDrive", "Library/Mobile Documents", "Library/CloudStorage"]) {
+      expect(win.r.signals.find((x) => x.rel === rel)).toMatchObject({ tag: "file-sync", sensitivity: "plain" });
+    }
+    expect(win.r.roots).toEqual([]); // a cloud folder is a signal by its name; no project is looked for inside
+    expect([...win.opened, ...mac.opened]).toEqual([]);
+    expect(JSON.stringify([win.r, mac.r])).not.toContain(MARK);
+  });
+
   test("the catalog parser sees a quoted key, a flow mapping, a merge key and an alias", () => {
     const entry = (extra: string) => `signals:\n  - paths: [.x]\n    kind: tool\n    tag: x\n    means: Says x.\n    sensitivity: plain\n${extra}projects: []\n`;
     expect(() => parseCatalog(entry('    "sensitivity": secret\n'))).toThrow("stands twice");

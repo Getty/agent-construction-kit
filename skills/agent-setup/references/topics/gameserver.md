@@ -2,38 +2,35 @@
 
 ## When it fits
 
-Signals: server binaries, SteamCMD, a game server image, `.ini` files, mod lists. Ask: "Do
-you run a game server for yourself and others? I recommend one folder per server."
+The user says so, or names its files: server binaries, SteamCMD, a game server image, mod
+lists. Ask: "Do you run a game server for yourself and others? I recommend one folder per
+server." A server at a hoster is another's service: noted, nothing is managed there.
 
 ## Structure
 
-One folder per server (`<game>-server`; an admin only if several servers or projects meet),
-with agents named by purpose:
-
-- `server` (operation): start; a clean stop in a fixed order (save, quit, back up, mirror
-  the live configuration into the repository); backup with a retention count; update only
-  while stopped; remote control (RCON) with the password from an ignored file, never in the
-  repository; change configuration only while the server is stopped (a running server
-  overwrites it on exit); a restart with players online only after asking.
-- `settings` (adviser, research): answers "how do I set X?" and "what does mod Y do?" with
-  browser and crawl access like [researcher.md](researcher.md) (vendor docs, wiki, mod
-  pages, mind the game version); proposes the change in the file, names the evidence,
-  changes it after the yes and writes a commit message that says what changed.
-- `players` (optional): answers players' questions (connection, mods, rules); read-only.
+One folder per server (`<game>-server`) with one agent, `server`; no admin. For the
+confirmed game, version and way of hosting it derives and checks how to save, stop, back up,
+configure and update. An example, not a rule for every game: save, quit, back up, mirror the
+live configuration into the folder; update and change configuration only while stopped.
+"How do I set X?" and "what does mod Y do?" are research jobs for the same agent (vendor
+documentation, wiki, mod pages, for the game version in use): it proposes the change with
+its evidence and changes the file after the yes. An agent that answers players' questions,
+read-only, only on request.
 
 ## Rules to carry
 
-Secrets (admin, server, RCON password) only in an ignored file or the user's key store;
-a backup before every change; one commit per setting; nothing leaves the machine (no push,
-no opened port) without a yes; the Windows variant (PowerShell) and the Linux variant
-(shell, systemd or Docker) are equal.
+First find where the game keeps its passwords (admin, server, remote control): a file that
+holds one is ignored or split off before the history begins. A backup before every change;
+a restart with players online only after asking; nothing leaves the machine (no push, no
+opened port) without a yes; Windows (PowerShell) and Linux (shell, systemd or Docker) are
+equal.
 
 ## Questions to deepen
 
 Which game and mods? How many players, when are they on? Where do backups go, and was a
-restore tried?
+restore tried? Who may interrupt the server?
 
 ## Freshness
 
-Setting names and mod ids change with game versions: check them against the game's current
-documentation before proposing.
+Setting names and mod ids change with game versions: take them from the game's current
+documentation, never from memory.

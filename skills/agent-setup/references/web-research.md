@@ -7,8 +7,8 @@ installs nothing itself: the agent adds the entries for the user, and only after
 ## Contents
 
 - When to offer it
-- The question first
 - Check before you propose
+- The question
 - Crawl4AI and Serper
 - Adding the servers
 - Without Crawl4AI
@@ -22,7 +22,16 @@ The work reads external pages in bulk or searches the web (price lists, authorit
 competitor sites, documentation without an API). One line in the plan announces it; the
 question below is the yes. No such work: no offer.
 
-## The question first
+## Check before you propose
+
+First look at what this session already has: the harness's own search and fetch, a server
+that searches or reads pages. Enough for the work: use it and ask nothing. Propose no tool
+from memory: check that it is still current: package maintained, current version and
+licence, the provider's current docs, a better or official replacement. Tell the user what
+you checked and when; mark what you could not check as not checked. A date in this file is
+when it was read, not a promise.
+
+## The question
 
 Ask: "This work reads outside web pages. May I set up a search service (Serper) and a page
 reader (Crawl4AI) for it? Both have free ways to start; prices and quotas are the providers'
@@ -31,13 +40,6 @@ under your account. I recommend yes." Only a yes sets anything up. A key is the 
 the user creates it; you never ask for it in chat, never write it into a file of the
 repository, an example, a card or a commit, and never print it. A missing variable: tell the
 user which one and stop there.
-
-## Check before you propose
-
-Propose no tool from memory. First check that it is still current: package maintained, current
-version and licence, the provider's current docs, a better or official replacement. Tell the
-user what you checked and when; mark what you could not check as not checked. A date in this
-file is when it was read, not a promise.
 
 ## Crawl4AI and Serper
 
@@ -60,9 +62,10 @@ arguments (`-e KEY=$KEY` puts it into the process list and the stored config). P
 here are decoration: `crawl4ai.example.lan`, `192.0.2.10`. Never write a real address or key.
 
 Crawl4AI server, run by the user (Docker; if `docker` or `openssl` is missing, say which and
-point to the vendor's install page, or take [Without Crawl4AI](#without-crawl4ai)). Put
-`CRAWL4AI_API_TOKEN=<64 hex characters>` into a file with mode `600` (POSIX:
-`openssl rand -hex 32`; PowerShell 7: `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`), then:
+point to the vendor's install page, or take [Without Crawl4AI](#without-crawl4ai)). The user
+makes the token and stores it: `CRAWL4AI_API_TOKEN=<64 hex characters>` in a file with mode `600` (POSIX:
+`openssl rand -hex 32`; PowerShell 7: `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`).
+You hand them these commands, never run them or read that file, and enter only its path:
 
 ```sh
 docker run -d -p 127.0.0.1:11235:11235 --name crawl4ai --shm-size=1g \
@@ -84,7 +87,7 @@ use the project scope, or turn the server off in `/mcp` (Claude Code), `enabled 
   a user-scope entry is read at start; the docs show `${VAR}` for `.mcp.json`):
 
   ```sh
-  claude mcp add-json --scope user serper '{"command":"npx","args":["-y","serper-search-scrape-mcp-server@latest"],"env":{"SERPER_API_KEY":"${SERPER_API_KEY}"}}'
+  claude mcp add-json --scope user serper '{"command":"npx","args":["-y","serper-search-scrape-mcp-server@0.1.2"],"env":{"SERPER_API_KEY":"${SERPER_API_KEY}"}}'
   claude mcp add-json --scope user c4ai '{"type":"sse","url":"http://crawl4ai.example.lan:11235/mcp/sse","headers":{"Authorization":"Bearer ${CRAWL4AI_API_TOKEN}"}}'
   ```
 
@@ -92,7 +95,7 @@ use the project scope, or turn the server off in `/mcp` (Claude Code), `enabled 
   the other forms store the value in clear text in `~/.claude.json`; the user decides.
 - **Codex** reads stdio and streamable HTTP only, so it does not reach Crawl4AI; say so: a
   stdio bridge of the user's choice, or no Crawl4AI. Serper: `codex mcp add serper -- npx -y
-  serper-search-scrape-mcp-server@latest` and `env_vars = ["SERPER_API_KEY"]` in its table.
+  serper-search-scrape-mcp-server@0.1.2` and `env_vars = ["SERPER_API_KEY"]` in its table.
 - **Hermes**: `mcp_servers:` with `env: {SERPER_API_KEY: "${SERPER_API_KEY}"}`; `${VAR}`
   resolves from the environment or `~/.hermes/.env` (seen in the Hermes source,
   `tools/mcp/transport.py` at `93c4506e`, not documented). Not checked: Crawl4AI there.

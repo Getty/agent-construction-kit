@@ -14,9 +14,8 @@ written by the AI from what the user says. A watcher agent (read-only) checks ne
 against the book and reports contradictions; it decides nothing. The book is a rule in a
 different form than a prompt rule, so the AI stays on track.
 
-A decision about the project itself (who may change what, approvals, style) is written into
-the project in the project's own words. Choices about the user's machine stay in the
-user-level knowledge ([system-knowledge.md](../system-knowledge.md)), never in the project.
+The book holds decisions about the project, in the project's own words; choices about the
+user's machine stay out of it.
 
 ## Questions to deepen
 

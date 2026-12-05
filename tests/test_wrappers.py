@@ -77,6 +77,20 @@ class WrappersTest(Sandbox):
         self.assertFalse((self.home / "claude-with").exists())
         self.assertFalse(self.wrapper("minimax").exists())
 
+    def test_notes_in_the_state_folder_do_not_stop_an_install(self):
+        # the setup keeps its notes in <stateDir>/system/ (system-knowledge.md): the guard of the
+        # data folder never meets them; the same notes in the data folder are refused
+        note = self.write(".local/state/agent-construction-kit/system/answers.yaml", "- {field: areas}\n")
+        r = self.aw("install", "minimax")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(note.read_text(), "- {field: areas}\n")
+        self.assertEqual(self.aw("uninstall", "minimax").returncode, 0)
+        other = self.write("other/system/answers.yaml", "- {field: areas}\n")
+        r = self.aw("install", "minimax", env={"ACK_DATA_DIR": str(self.home / "other")})
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertEqual(other.read_text(), "- {field: areas}\n")
+        self.assertFalse(self.wrapper("minimax").exists())
+
     def test_data_dir_above_home_is_refused(self):
         r = self.aw("install", "minimax", env={"ACK_DATA_DIR": str(self.root)})
         self.assertEqual(r.returncode, 2)

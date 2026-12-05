@@ -46,8 +46,8 @@ Claude Code a no means the kit cannot load: say so and stop. On Codex and Hermes
 go on without it: say honestly what is missing; the warning comes back on every run until it
 is installed. mattpocock-skills is an extra:
 offer it after, never instead of superpowers, and the build never waits for it. The rule
-"With superpowers" in the project rules is always written; it does not depend on a
-`plugin:superpowers` line.
+"With superpowers" in the project rules is written on Claude Code without looking at a
+`plugin:superpowers` line; on Codex or Hermes without superpowers it is left out.
 
 | Harness | Install | Check (read the JSON; the exit code is 0 also when it is absent). Not run on a host unless marked: the Codex and Hermes forms come from their documentation and source |
 |---|---|---|

@@ -205,8 +205,9 @@ class SkillTest(Sandbox):
 
     def test_the_machine_skill_leaves_out_a_survey_and_reads_the_preset_provider_line(self):
         flat = " ".join(read(MACHINE_SKILL).split())
-        self.assertIn("Not in this version: a survey of the machine (its computers and services). "
-                      "Asked for: say so in a sentence and go on with the machine setup.", flat)
+        self.assertIn("A look at what is on this computer (projects, services, other systems) belongs "
+                      "to `/agent-setup` typed in the home folder. Asked for: say so in a sentence "
+                      "and go on here.", flat)
         self.assertRegex(flat, r"take its `provider` line from its `## Answer sheet`.{0,200}"
                                r"Step 2 of machine\.md asks openly: start from the preset's "
                                r"providers \(offer those first\), then ask whether anything else "
@@ -283,10 +284,11 @@ class SkillTest(Sandbox):
                 self.assertIn(w, part[name], "SKILL.md %s lacks %r" % (name, w))
 
         has("intro", "I have a small shop website here",
-            "I have a homelab and want to develop things",
-            "In Step 2, before its questions", "ask which one this folder is for",
-            "ask what will be made here", "`/agent-machine`", "`## Answer sheet`",
+            "I have a homelab and want to develop things", "`/agent-machine`", "`## Answer sheet`",
             "`ack-doctor` is on PATH", "load every one yourself (Skill tool)")
+        # the open question of the understanding carries what the words after the command leave open
+        self.assertIn("In a folder among several areas: ask which one this folder is for; in an empty "
+                      "folder: ask what will be made here.", squash(read(REFS / "setup-conversation.md")))
         later = re.search(r"Not in this version: (.*?)\. ", part["intro"])
         self.assertIsNotNone(later, "the intro does not say what this version leaves out")
         self.assertIn("an issue tracker", later.group(1))
@@ -302,7 +304,9 @@ class SkillTest(Sandbox):
             "I recommend yes.", "all `ok`: skip this step")
         has("Step 2", "`ack-repo inspect`", "`ack-repo init`", "`ack-repo disk-remote`",
             "question 1 first. Then `ack-team check`", "never overwrite an agent file unasked",
-            "goes through Steps 3 and 4 first; then Steps 5 and 6", "hub mode",
+            "no scan, topics or brainstorming",
+            "A wanted change gets its plan and yes (Step 3, item 5), then Steps 4 to 6", "hub mode",
+            "Starting there selects no admin", "offers after the understanding",
             "references/team-home.md", "references/kind-admin.md")
         has("Step 3", "only a yes leads on")
         has("Step 5", "`ack-team check` until no line says `missing`")
@@ -916,7 +920,9 @@ class SkillTest(Sandbox):
             self.assertIn(words, analysis)
         copy = flat("team-second-copy.md")
         for words in ("I would update that copy after every saved change, without asking "
-                      "each time.", "a network drive", "Nothing is uploaded without your word."):
+                      "each time.", "a network drive",
+                      "That sends only the project's name there; no file is uploaded without your "
+                      "word."):
             self.assertIn(words, copy)
         self.assertNotIn("NAS", analysis + copy)
         for words in ("`/tasks/` and `/config.yml`", "with the e-mail of whoever made it"):
@@ -1229,7 +1235,8 @@ class SkillTest(Sandbox):
             self.assertNotIn("safe.directory", read(doc), doc.name)
         q1 = re.search(r" 1\. \*\*Repository\*\*(.*?) 2\. \*\*A second copy\*\*", analysis).group(1)
         inside = q1.partition("`inside` or `home`:")[2]
-        self.assertIn("I recommend yes.\" (No: stop.) Then `ack-repo init --own`", inside)
+        self.assertIn("I recommend yes.\" (No: the light form; its files then lie in `<top>`.) "
+                      "Then `ack-repo init --own`", inside)
         self.assertIn("Exit 2 of either init for the home folder: Step 2 of SKILL.md", inside)
         q2 = re.search(r" 2\. \*\*A second copy\*\*(.*?) 3\. \*\*A family\*\*", analysis).group(1)
         self.assertIn("only once `git` is `ok` or `created`", q2)
@@ -1270,8 +1277,11 @@ class SkillTest(Sandbox):
                 "inside a file.",
                 "I see 23 projects, 4 of them with a team, and signs of servers you run and of "
                 "Perl releases.",
-                "What do you do on this computer?",
                 "I also see signs of <a> and <b>. Do you work on those here?",
+                "After the confirmed picture",
+                "The admin, only with two or more confirmed areas or when the user asked for one "
+                "place for everything", "One area: no admin",
+                "`customers` is a boundary, not a kind",
                 "The parent is no area", "It is never built with another kind's rules",
                 "Shall I build it?", "harbor",
                 "Nothing is written into the home folder itself."):
@@ -1285,10 +1295,13 @@ class SkillTest(Sandbox):
             if not line.startswith("#"):
                 break
             printed |= set(re.findall(r'(?:^\s+|\s{2,}|")([a-z]+)<TAB>', line[1:]))
-        # the signals section (home analyzer) is documented in the header of bin/ack-survey;
-        # the skill text does not explain it yet, the setup conversation is still a draft
+        # the signals section (home analyzer): the header of bin/ack-survey names its lines, and
+        # the table "Survey line" of setup-conversation.md says what each one tells
+        # (mutation: drop a row there, or name a line the command does not print)
         signals_section = {"signals", "found", "root", "profile", "read", "readable", "hint", "suggest", "local", "hardware", "refused"}
         self.assertEqual(printed & signals_section, signals_section)
+        rows = tables(read(REFS / "setup-conversation.md"), "Survey line")
+        self.assertEqual({name for _, row in rows for name in spans(row[0])}, signals_section)
         printed -= signals_section
         self.assertEqual(printed, {"platform", "hub", "project", "family", "signal", "partial"})
         text = read(REFS / "team-home.md")
@@ -1315,15 +1328,27 @@ class SkillTest(Sandbox):
                     self.assertIn(key, ANSWER_KEYS, name)
                     self.assertNotIn("admin", pair, "%s: the admin in a committed header" % name)
 
-    def test_proposals_are_cards_never_teams(self):
+    def test_a_confirmed_topic_is_built_and_the_rest_becomes_proposals(self):
         admin = squash(read(REFS / "kind-admin.md"))
         for words in ("five most recently committed", "one card for all other teamless projects",
-                      "did not choose", "`ack-survey`"):
+                      "did not choose", "`ack-survey`", "one per sign the user did not confirm",
+                      "builds last, and only when the plan names one"):
             self.assertIn(words, admin)
         home = squash(read(REFS / "team-home.md"))
-        for kind in ("operations", "machine", "fleet", "content", "pipeline", "customers"):
-            self.assertRegex(home, r"`%s`[^.]*a card|a card[^.]*`%s`" % (kind, kind),
-                             "team-home.md: no card naming the kind %s" % kind)
+        # what the user confirmed and a card covers is built; a sign alone builds nothing;
+        # what has neither a card nor a kind is a proposal, never a team with borrowed rules
+        for words in ("A sign the user does not confirm is no area, only a proposal",
+                      "A confirmed topic that has a card is built from it",
+                      "Only an area with neither a card nor a built kind (`pipeline` today) becomes "
+                      "a proposal that names what is missing",
+                      "without one a line in the plan and the hand-over",
+                      "It is never built with another kind's rules: servers get no software team's "
+                      "rules", "never one team over all"):
+            self.assertIn(words, home)
+        built = home.partition("## What is built, what becomes a proposal")[2].partition(" ## ")[0]
+        for kind in ("operations", "content", "machine", "fleet", "pipeline"):
+            self.assertIn("`%s`" % kind, built, "team-home.md: the kind %s is not placed" % kind)
+        self.assertNotRegex(home, r"(?i)later kind")
 
     def test_the_admin_looks_after_this_computer(self):
         admin = squash(read(REFS / "kind-admin.md"))
@@ -1342,11 +1367,12 @@ class SkillTest(Sandbox):
         m = re.search(r"<!-- ack: ([^>]*?) -->", raw)
         self.assertIsNotNone(m, "kind-admin.md: no rules header")
         pairs = dict(p.partition("=")[::2] for p in m.group(1).split())
-        want = {"shape": "hub", "manager": "none", "committer": "main", "headless": "on"}
+        want = {"shape": "hub", "manager": "none", "committer": "main", "headless": "off"}
         self.assertEqual({k: pairs.get(k) for k in want}, want)
         for key, value in pairs.items():
             self.assertIn(value, values[key], "answer sheet: %s=%s" % (key, value))
-        for words in ("handed to <folder> c<M>", "headless=on", "the permission mode"):
+        for words in ("handed to <folder> c<M>", "the permission mode",
+                      "`headless=on` only when the plan names way 3"):
             self.assertIn(words, admin)
         for name in ("team-home.md", "kind-admin.md"):
             self.assertNotIn("from admin", squash(read(REFS / name)), name)
@@ -1424,7 +1450,7 @@ class SkillTest(Sandbox):
         for gone in ("hub", "issue tracker", "Who may commit", "in one table"):
             self.assertNotIn(gone, flat_example)
         for words in ("`BOARD.md`", "karr", "house rules",
-                      "Nothing is uploaded without your word.", "Shall I build it?"):
+                      "no file is uploaded without your word.", "Shall I build it?"):
             self.assertIn(words, flat_example)
         tree = [b for b in FENCE.findall(example) if "harbor/" in b]
         self.assertTrue(tree, "README: no file tree in the team example")

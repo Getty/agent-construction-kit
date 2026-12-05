@@ -21,6 +21,30 @@ Revision history for agent-construction-kit
       `web-research.md`: the setup offer for Serper and a self-run Crawl4AI,
       keys only as environment variables, pages treated as material, never
       orders, and the rule to check a tool is current before proposing it.
+    - After the prompt review. The home start goes through the same talk as a
+      folder (scan, understanding, then its questions); an admin is built only
+      for two or more confirmed areas or on request, with `headless=off` unless
+      the plan names the headless hand-over; a confirmed topic that has a card
+      is built from it.
+    - The light form is buildable: a short `CLAUDE.md` and at most one agent
+      file or skill, checked by hand, without `ack-team check`. The history of
+      a folder and its second copy are offers after the understanding, and a
+      no ends nothing; the first save leaves large files and other people's
+      documents out.
+    - Before the scan the setup says that what it reads goes to the session's
+      model service and asks for folders it must never open; in a folder
+      without code, files are opened only after a yes that names their kind.
+    - Skill sources: `skilletor add` already trusts, so each source is shown
+      (who, what for, reviewed revision, licence), accepted and pinned first;
+      no pin, no install. Other systems are reached in one fixed ssh form, a
+      prompt ends the attempt, and only names are listed there.
+    - The notes of a setup live in `system/` of the kit's state folder (two
+      files to start with), not in the data folder `ack-wrappers` guards.
+    - `share/activities.yaml`: the field is `form`; `browser-profile` and `git`
+      point at fewer topics. `share/signals.yaml`: Outlook counts as `mail`,
+      OneDrive and iCloud as `file-sync`, by name only.
+    - `/agent-tune`: concentration selects work to look at, not the size of
+      the team; a proposed split is projected once and not split further.
 
 1.0.0-rc.2     2026-12-05 03:57:08Z
     - Release candidate 2: superpowers dependency points at the built-in

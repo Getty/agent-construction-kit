@@ -6,14 +6,14 @@ Only the frame; the deeper files come with the homelab profile and are not writt
 
 Signals: `ssh`, `docker`, `kubernetes`, `tailscale`, `ansible`, host files, an `INDEX.md`.
 Ask: "What runs around the clock, and what would the family notice at once if it stopped?"
-Then the service question of [setup-conversation.md](../setup-conversation.md): own, other's
-or unclear, one service at a time.
+Then the services question of the talk: own, other's or unclear, one service at a time.
 
 ## Structure
 
-A folder for the lab (`<lab>-admin`, only when several projects or a lasting topic meet
-there), one agent per field with its own tool and its own damage (virtualisation, network,
-backup, containers), only for fields the scan or the user proves. Start documents: one
+A folder for the lab (`<lab>-admin`: a team for that topic, no admin over others), one agent
+per field with its own tool and its own damage (virtualisation, network, backup,
+containers), only for fields the scan or the user proves; one field: one agent. Start
+documents: one
 overview file (`INDEX.md`: hosts, services, where access lives, open points; "the machine is
 the truth"), one file per host with a change log. Examples use decoration names
 (`host-a`, `nas-b`) and addresses from `192.0.2.0/24` or `192.168.x.x`, never real ones.
@@ -32,5 +32,5 @@ concern other people (heating, a TV, someone else's mail)? A read-only access fo
 
 ## Freshness
 
-Tools and skills for a device: check them as in [researcher.md](researcher.md) before
-proposing; a device's manual wins over memory.
+Tools and skills for a device fall under the freshness rule of the talk; a device's manual
+wins over memory.

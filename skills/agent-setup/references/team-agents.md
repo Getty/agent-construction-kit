@@ -45,8 +45,9 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 - Use only `name` (file name without `.md`), `description`, `model`, `disallowedTools` and
   `skills`. Route on a specific description; never `allowed-tools` (ignored) or `tools:`
   (an allow-list that removes unlisted tools).
-- Only a read-only pattern gets `disallowedTools: Edit, Write, NotebookEdit`; it keeps Bash. The
-  researcher gets `Edit, NotebookEdit`: it writes its finding file.
+- Only a read-only pattern gets `disallowedTools: Edit, Write, NotebookEdit`; it keeps Bash to read and
+  run checks, and read-only holds for every tool, shell and MCP included: no file, card or git state
+  changes through it. The researcher gets `Edit, NotebookEdit`: it writes its finding file.
 - `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it
   starts the agent. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
   Claude Code skips an unknown name without a word.
@@ -140,8 +141,9 @@ skills:
 ---
 You are the <prefix>-reviewer for **<project>**. Read the card, the report, `git status`,
 `git diff HEAD` and new files; run `<check>` yourself: no passing run, no "ready". Report the
-verdict and each finding with file, line and reason, most important first. Never change a file;
-fixes go back to the worker. You start no agents. <card lines> Apply the skills above silently.
+verdict and each finding with file, line and reason, most important first. A test run may leave
+temporary artifacts (caches, build output); you change no tracked file, card or git state, through
+any tool: fixes go back to the worker. You start no agents. <card lines> Apply the skills above silently.
 ```
 
 ```markdown
@@ -168,7 +170,7 @@ in the project: the description drops "and the changelog entry", the body the ch
 ## Ownership and routing
 
 `OWNERS` is the single authoritative path map: [team-ownership.md](team-ownership.md). Descriptions
-name responsibility/incoming work, not copied paths. The main agent or coordinator maintains `OWNERS`;
+name responsibility/incoming work, not copied paths. The main agent maintains `OWNERS`; a coordinator only proposes routing;
 before assigning or reviewing, look up touched/planned paths in `OWNERS` (the longest matching path wins),
 fixing unknown ownership in `OWNERS` first. One card per result, not per owner. Configuration or docs need a selected
 owner rule in `OWNERS`, for a specialist or `main`. The main or coordinator never bypasses or overrides

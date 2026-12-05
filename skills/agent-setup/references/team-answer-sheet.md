@@ -67,11 +67,12 @@ on the kit's own initiative. Its author writes the section like this:
   rule `board-karr`, by name (`skilletor install <name>@<source> --project`); one plan line.
   A source without `=<address>` must already be in `skilletor source list`; otherwise ask
   the user for its address.
-- Trust: `skilletor add` trusts the source it adds. A source that only the project's
-  committed `.claude/skilletor.json` declares (a cloned project) is not trusted on this
-  machine: `skilletor sync` prints `trust: source "<name>" … — run: skilletor trust <name>`
-  and installs nothing from it. Trusting runs that source's code, like a plugin: name it
-  in the plan; after the yes `skilletor trust <name>`, then `skilletor sync`.
+- Trust: `skilletor add` trusts the source it adds, so every source, a preset's included,
+  is shown, accepted and pinned first ("Trust and freshness" in [skill-search.md](skill-search.md)).
+  A source that only the project's committed `.claude/skilletor.json` declares (a cloned
+  project) is not trusted on this machine: `skilletor sync` prints `trust: source "<name>"
+  … — run: skilletor trust <name>` and installs nothing from it. Trusting runs that source's
+  code, like a plugin: after the yes `skilletor trust <name>`, then `skilletor sync`.
 - A line `- <key> when <condition>: <value>` applies only when the condition is met:
   - `family`: `shape` is `family` (settle `shape` first; its own lines take no
     `family` or `hub`);
