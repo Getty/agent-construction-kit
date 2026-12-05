@@ -1,6 +1,10 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+
+1.0.0-rc.3     2026-12-05 17:47:01Z
+    - Beta release candidate for the getty-next marketplace; 1.0.0 follows
+      after the beta.
     - The setup talks first: `/agent-setup` Step 3 now runs a conversation (scan,
       then a mandatory understanding stage that ends with "This is what I
       understood" and the user's yes, topics, a search for skills, brainstorming,
@@ -45,6 +49,39 @@ Revision history for agent-construction-kit
       OneDrive and iCloud as `file-sync`, by name only.
     - `/agent-tune`: concentration selects work to look at, not the size of
       the team; a proposed split is projected once and not split further.
+    - After the live and persona runs (a smaller model, lay users): a
+      question ends the message and no tool call follows it; one question
+      per message, a consent too, in plain words; an answer that picks none
+      of the offered ways ("yes", "that's right") is asked back; the count of
+      questions stays silent. The model of the session is judged by its name
+      alone, with no web lookup, and a smaller one is a yes/no question.
+    - Nothing of the user's is listed, searched or read before the answer to
+      the question that says where it goes. In a folder and in the home
+      folder the survey is the whole scan: no `ls`, `find`, `Glob`, `Grep` or
+      second survey around it, what it does not name is asked, and the
+      mirror follows with no tool call between. A folder is called empty only
+      on a survey line; the home folder asks one consent with its exceptions,
+      and a locked folder goes as `--skip`. The survey's question and lines
+      moved from `team-home.md` into the scan; the home start draws the
+      picture first; the load table names each reference by its stage.
+    - Further sources (`--read`), other systems and commands outside the kit
+      wait for the confirmed understanding, each after its own question. The
+      router is named in that question in a homelab or when the network came
+      up, read only, its password staying with the user; the homelab card
+      asks about router and firewall and builds a network agent only with a
+      reachable, allowed router.
+    - "Nothing may leave": the next message says that the session itself
+      sends what it reads, offers three ways (non-confidential material only,
+      named folders, stop), and nothing touches the network until the answer.
+    - Memory, cores and free disk from the survey are said only where a step
+      needs them. `getty-next` counts as the marketplace.
+    - ack-survey: `entry` lines name each visible entry at the top of the
+      folder (dir, file or link, the files two levels deep and the commonest
+      endings), at most 40, then `entries-more`; also in `signals` and
+      `--json`. `--skip NAME` leaves a folder the user locked out of every
+      line.
+    - Starters re-rendered from agent-bun-runtime v0.3.0-rc.2: Bun installs
+      without unzip (Info-ZIP unzip, bsdtar or python3).
 
 1.0.0-rc.2     2026-12-05 03:57:08Z
     - Release candidate 2: superpowers dependency points at the built-in
