@@ -504,9 +504,17 @@ in the plugin's `bin/` folder:
   `share/signals.yaml`: shell, tools, languages, hosts, cloud, editors, AI agents, and
   project roots, with what each one tells. It checks whether a path exists and its size and
   date, and opens no file. Keys, tokens, `.env` files, password stores and browser
-  profiles are never opened, and never printed. Content is read only for a source you
-  said yes to (`--read ssh-hosts`, `git-remotes`, `project-names`, `history`), and then
-  only host names, project names and command names with their counts, no arguments.
+  profiles are never opened, and never printed. A path that passes through a symbolic link
+  is never opened either (a link on the way, a second hard link, a file that starts as a
+  key), and cloud-sync folders are not entered. Content is read only for a source you
+  said yes to (`--read ssh-hosts`, `git-remotes`, `project-names`, `history`,
+  `registry-keys`, `env-names`), and then only host names, project names, command names
+  with their counts and the names (never the values) of registry logins and provider key
+  variables; a command name must be a shell built-in or a program on your `PATH`. That a
+  publisher login exists (`.pypirc`, `.cargo/credentials`, `.gem/credentials`, `.pause`, ...)
+  is told by its name alone, without a yes; it gives a hint, not a verdict. The section also
+  offers a wrapper for each provider key variable it saw (it creates none), tells whether
+  Ollama is installed, and gives the memory, cores and free disk space as numbers.
   Nothing leaves the machine.
 
 - `ack-team` checks a finished team: every agent, every skill it names, the rules, the

@@ -908,9 +908,8 @@ class TeamTest(TeamBase):
             self.assertTrue(JSON_TOOL.search(bad), bad)
         for fine in ("echo nodes", "node-?*) n=1 ;;"):
             self.assertFalse(JSON_TOOL.search(fine), fine)
-        # share/signals.yaml is data, not a script: it names tools (python, node) as tags
         files = [p for top in ("bin", "share") for p in sorted((ROOT / top).rglob("*"))
-                 if p.is_file() and p.name != "signals.yaml"]
+                 if p.is_file()]
         self.assertTrue(any(p.name == "ack-team" for p in files))
         hits = []
         for p in files:
@@ -927,8 +926,12 @@ class TeamTest(TeamBase):
             self.assertTrue(py.search(bad), bad)
         for fine in ("py-?*) n=1", "setup.py", "%spython%s"):
             self.assertFalse(py.search(fine), fine)
+        # share/signals.yaml is data, not a script: it names languages (python) as tags
+        data = ROOT / "share" / "signals.yaml"
         outside = []
         for p in files:
+            if p == data:
+                continue
             for n, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
                 code = line.strip()
                 if not code.startswith("#") and py.search(code):

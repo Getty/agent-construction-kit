@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Sandbox } from "../lib/testlib.ts";
-import { parseCatalog, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
-import { commandName, historyCommands, projectName, remoteHost, remoteHosts, scan, signalJson, signalLines, sshHosts, type Platform } from "./signals.ts";
+import { checkDuplicateKeys, parseCatalog, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
+import { commandCheck, commandName, dateOf, historyCommands, projectName, registryKeys, remoteHost, remoteHosts, remoteOwner, scan, signalJson, signalLines, sshHosts, type Platform } from "./signals.ts";
 import { survey } from "./survey.ts";
 
 const root = join(import.meta.dir, "..", "..");
@@ -28,7 +28,12 @@ function dir(sb: Sandbox, rel: string): void {
   mkdirSync(join(sb.home, rel), { recursive: true });
 }
 
-function analyze(sb: Sandbox, read: Source[] = [], extra: { platform?: Platform; now?: () => number; waitSec?: number } = {}) {
+/** Programs on the sandbox PATH: the history reader prints only names that exist there. */
+function tools(sb: Sandbox, ...names: string[]): void {
+  for (const n of names) sb.write(`fakebin/${n}`, "#!/bin/sh\n", 0o755);
+}
+
+function analyze(sb: Sandbox, read: Source[] = [], extra: { platform?: Platform; now?: () => number; started?: number; waitSec?: number } = {}) {
   const opened: string[] = [];
   const r = scan({
     home: sb.home,
@@ -36,6 +41,8 @@ function analyze(sb: Sandbox, read: Source[] = [], extra: { platform?: Platform;
     platform: extra.platform ?? "linux",
     catalog,
     now: extra.now ?? Date.now,
+    started: extra.started,
+    path: sb.bin,
     waitSec: extra.waitSec ?? 30,
     read,
     onRead: (rel) => opened.push(rel),
@@ -114,7 +121,7 @@ describe("what is never read", () => {
     const { r, opened } = analyze(sb, [...SOURCES]);
     // nothing opened outside the lists of the sources
     for (const rel of opened) {
-      expect(rel).toMatch(/^(\.bash_history|\.ssh\/config|\.gitconfig|dev\/[a-z]+\/(\.git\/config|package\.json|Cargo\.toml))$/);
+      expect(rel).toMatch(/^(\.bash_history|\.ssh\/config|\.gitconfig|\.npmrc|\.docker\/config\.json|\.config\/gh\/hosts\.yml|dev\/[a-z]+\/(\.git\/config|package\.json|Cargo\.toml))$/);
     }
     expect(opened).toContain(".ssh/config");
     for (const secret of [".ssh/id_ed25519", ".ssh/id_ed25519.pub", ".env", ".env.local", ".secrets", ".aws/credentials", ".npmrc", ".netrc", ".docker/config.json", ".kube/config", ".config/gh", ".mozilla", ".gnupg", ".my-token"]) {
@@ -122,8 +129,11 @@ describe("what is never read", () => {
       expect(s?.sensitivity).toBe("secret");
       expect(s?.size).toBeNull();
       expect(s?.mtime).toBeNull();
-      expect(opened).not.toContain(secret);
+      // only the key names of three login files may be read, and only for registry-keys
+      if (![".npmrc", ".docker/config.json", ".config/gh"].includes(secret)) expect(opened).not.toContain(secret);
     }
+    const others = analyze(sb, SOURCES.filter((x) => x !== "registry-keys"));
+    for (const secret of [".npmrc", ".docker/config.json", ".config/gh/hosts.yml"]) expect(others.opened).not.toContain(secret);
     const text = signalLines(r, true).join("\n") + signalJson(r);
     expect(text).not.toContain(MARK);
     expect(text.toLowerCase()).not.toContain(MARK.toLowerCase());
@@ -140,7 +150,8 @@ describe("what is never read", () => {
     expect(opened).toEqual([]);
     expect(r.read).toEqual([]);
     const listed = Object.fromEntries(r.readable.map((x) => [x.source, x.files]));
-    expect(Object.keys(listed).sort()).toEqual([...SOURCES].sort());
+    expect(Object.keys(listed).sort()).toEqual(SOURCES.filter((x) => x !== "env-names").sort());
+    expect(listed["registry-keys"]).toEqual([".npmrc", ".docker/config.json", ".config/gh/hosts.yml"]);
     expect(listed["ssh-hosts"]).toEqual([".ssh/config"]);
     expect(listed["history"]).toEqual([".bash_history"]);
     expect(listed["git-remotes"]).toEqual([".gitconfig", "dev/app/.git/config"]);
@@ -151,6 +162,7 @@ describe("what is never read", () => {
   test("--read opens only the files of that source, and only harmless fields come out", () => {
     const sb = sandbox();
     secretHome(sb);
+    tools(sb, "ls", "git", "make", "mysql");
     const values = (src: Source) => analyze(sb, [src]);
     const ssh = values("ssh-hosts");
     expect(ssh.opened).toEqual([".ssh/config"]);
@@ -164,7 +176,7 @@ describe("what is never read", () => {
     expect(hist.r.read.map((x) => `${x.value}:${x.count}`)).toEqual(["export:1", "git:1", "ls:1", "make:1", "mysql:1"]);
     const git = values("git-remotes");
     expect(git.opened.sort()).toEqual([".gitconfig", "dev/app/.git/config"]);
-    expect(git.r.read.map((x) => x.value)).toEqual(["git.example.com", "github.com", "gitlab.example.org"]);
+    expect(git.r.read.map((x) => x.value)).toEqual(["git.example.com", "github.com", "gitlab.example.org", "owner:github.com/o", "owner:gitlab.example.org/o"]);
     const names = values("project-names");
     expect(names.opened.sort()).toEqual(["dev/app/package.json", "dev/lib/Cargo.toml"]);
     expect(names.r.read.map((x) => x.value)).toEqual(["my-app", "my-crate"]);
@@ -185,8 +197,11 @@ describe("what is never read", () => {
 
 describe("the readers", () => {
   test("history keeps the first word only and drops key-like words", () => {
-    expect(historyCommands(`ls -la\n: 1700000000:0;git commit -m x\nA=1 B=2 make\n#1700000001\n/usr/bin/curl http://u\n\n`, false)).toEqual(["ls", "git", "make", "curl"]);
-    expect(historyCommands("- cmd: docker ps\n  when: 1700000000\n- cmd: ghp_abcdefghijklmnop1234 x\n", true)).toEqual(["docker"]);
+    const any = () => true;
+    expect(historyCommands(`ls -la\n: 1700000000:0;git commit -m x\nA=1 B=2 make\n#1700000001\n/usr/bin/curl http://u\n\n`, false, any)).toEqual(["ls", "git", "make", "curl"]);
+    expect(historyCommands("- cmd: docker ps\n  when: 1700000000\n- cmd: ghp_abcdefghijklmnop1234 x\n", true, any)).toEqual(["docker"]);
+    // only names the machine knows: a typo or a pasted word is dropped
+    expect(historyCommands("ls\nxyzzy\n", false, (n) => n === "ls")).toEqual(["ls"]);
     expect(commandName("sk-abcdefghijklmnopqrstuvwxyz")).toBeNull();
     expect(commandName("abcdefghij0123456789ABCD")).toBeNull();
     expect(commandName("docker-compose")).toBe("docker-compose");
@@ -262,7 +277,8 @@ describe("what it finds", () => {
     expect(r.roots).toEqual([]);
     expect(r.partial).toBeNull();
     expect(signalLines(r, false)).toEqual([]);
-    expect(signalLines(r, true)).toEqual(["signals\t0\t0"]);
+    expect(signalLines(r, true).slice(0, 1)).toEqual(["signals\t0\t0"]);
+    expect(signalLines(r, true)[1]).toMatch(/^hardware\t\d+\t\d+\t(\d+|-)$/);
   });
 });
 
@@ -336,7 +352,7 @@ describe("through ack-survey", () => {
     expect(j.signals.map((s: { rel: string }) => s.rel)).toEqual([".ssh/config", ".bashrc"]);
     expect(j.roots[0].rel).toBe("dev/x");
     expect(j.profiles.languages).toEqual([{ name: "rust", count: 1 }]);
-    expect(j.readable.map((x: { source: string }) => x.source).sort()).toEqual(["project-names", "ssh-hosts"]);
+    expect(j.readable.map((x: { source: string }) => x.source).sort()).toEqual(["env-names", "project-names", "ssh-hosts"]);
     expect(j.read).toEqual([]);
   });
 
@@ -370,5 +386,366 @@ describe("through ack-survey", () => {
     expect(code).toBe(2);
     expect(err).toContain("share/signals.yaml is unusable");
     expect(err.trimEnd().split("\n").length).toBe(2);
+  });
+});
+
+describe("a path that is not what it says", () => {
+  test("a hard link to a secret is not read", () => {
+    if (!posix) return;
+    const sb = sandbox();
+    put(sb, "stash/x", `ls\n${MARK}\n`);
+    linkSync(join(sb.home, "stash/x"), join(sb.home, ".bash_history"));
+    tools(sb, "ls");
+    const { r, opened } = analyze(sb, ["history"]);
+    expect(opened).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain(MARK);
+    expect(r.read).toEqual([]);
+    expect(r.readable.map((x) => x.source)).not.toContain("history");
+  });
+
+  test("a link in the path in front of the file is not followed: .git -> .kube, fish -> vault", () => {
+    if (!posix) return;
+    const sb = sandbox();
+    put(sb, ".kube/config", `[remote "x"]\n\turl = https://${MARK}.example/o/r\n`);
+    put(sb, "dev/k/package.json", JSON.stringify({ name: "k" }));
+    symlinkSync(join(sb.home, ".kube"), join(sb.home, "dev/k/.git"));
+    put(sb, "vault/fish_history", `- cmd: ls\n- cmd: ${MARK}\n`);
+    mkdirSync(join(sb.home, ".local/share"), { recursive: true });
+    symlinkSync(join(sb.home, "vault"), join(sb.home, ".local/share/fish"));
+    tools(sb, "ls");
+    const { r, opened } = analyze(sb, [...SOURCES]);
+    expect(opened.filter((x) => x.includes(".git/config") || x.includes("fish"))).toEqual([]);
+    expect(r.roots.find((x) => x.rel === "dev/k")?.git).toBe(false);
+    expect(r.signals.find((x) => x.rel === ".local/share/fish/fish_history")?.type).toBe("link");
+    expect(JSON.stringify(r)).not.toContain(MARK);
+    for (const x of r.readable) for (const f of x.files) expect(f).not.toMatch(/\.git\/config|fish_history/);
+  });
+
+  test("a link to another folder as the home folder's own folder is no .git", () => {
+    if (!posix) return;
+    const sb = sandbox();
+    put(sb, "elsewhere/config", "x");
+    put(sb, "dev/p/Cargo.toml");
+    symlinkSync(join(sb.home, "elsewhere"), join(sb.home, "dev/p/.git"));
+    expect(analyze(sb).r.roots[0]?.git).toBe(false);
+    // a .git that is a file (a work tree of a submodule) is no folder either
+    put(sb, "dev/q/Cargo.toml");
+    put(sb, "dev/q/.git", "gitdir: ../x\n");
+    expect(analyze(sb).r.roots.find((x) => x.rel === "dev/q")?.git).toBe(false);
+  });
+
+  test("a file that starts as a key is refused", () => {
+    const sb = sandbox();
+    put(sb, ".bash_history", `-----BEGIN OPENSSH PRIVATE KEY-----\nls\n${MARK}\n`);
+    put(sb, ".ssh/config", `\n-----BEGIN ${MARK}-----\nHost h1\n`);
+    tools(sb, "ls");
+    const { r } = analyze(sb, ["history", "ssh-hosts"]);
+    expect(r.read).toEqual([]);
+  });
+
+  test("a PATH-less run prints only built-ins", () => {
+    const sb = sandbox();
+    put(sb, ".bash_history", "ls\ncd\nexport X=1\n");
+    const r = scan({ home: sb.home, shown: sb.home, platform: "linux", catalog, now: Date.now, waitSec: 30, read: ["history"], path: undefined });
+    expect(r.read.map((x) => x.value).sort()).toEqual(["cd", "export"]);
+  });
+});
+
+describe("the history reader on messy files", () => {
+  const ok = (names: string[]) => (n: string) => names.includes(n);
+  test("continuation lines, here-documents and zsh multi-line entries are skipped", () => {
+    const text = [
+      "ls -la",
+      `curl -d '{"k":"x"}' \\`,
+      `docker login -p ${MARK} \\`,
+      `docker pull x`,
+      "cat <<EOF > f",
+      `docker ${MARK}`,
+      "EOF",
+      "cat <<-'END'",
+      `\tdocker again`,
+      "\tEND",
+      "make",
+      `: 1700000000:0;git commit -m 'a' \\`,
+      `docker leaked`,
+      `: 1700000001:0;make all`,
+      "echo <<< here",
+      "docker ps",
+    ].join("\n");
+    const got = historyCommands(text, false, ok(["ls", "curl", "docker", "cat", "make", "git", "echo"]));
+    expect(got).toEqual(["ls", "curl", "cat", "cat", "make", "git", "make", "echo", "docker"]);
+  });
+
+  test("a word with a slash counts only as a path; a name that a tool starts with is no key", () => {
+    expect(commandName("a/b")).toBeNull();
+    expect(commandName("sk/ab")).toBeNull();
+    expect(commandName("./run.sh")).toBe("run.sh");
+    expect(commandName("~/bin/tool")).toBe("tool");
+    expect(commandName("/usr/bin/git")).toBe("git");
+    expect(commandName("\\ls")).toBe("ls");
+    expect(commandName("skilletor")).toBe("skilletor");
+    expect(commandName("pkill")).toBe("pkill");
+    expect(commandName("pk_live_abcdefghijkl")).toBeNull();
+    expect(commandName("sk-abc")).toBeNull();
+    expect(commandName("npm_abcdefghijkl")).toBeNull();
+  });
+
+  test("a name is on PATH only as an executable file", () => {
+    if (!posix) return;
+    const sb = sandbox();
+    tools(sb, "real");
+    sb.write("fakebin/plain", "x", 0o644);
+    const is = commandCheck(sb.bin, "linux");
+    expect(is("real")).toBe(true);
+    expect(is("plain")).toBe(false);
+    expect(is("nowhere")).toBe(false);
+    expect(is("cd")).toBe(true);
+    expect(commandCheck("fakebin:", "linux")("real")).toBe(false); // a relative folder is no PATH folder
+  });
+
+  test("reading from the middle of a long file drops the cut first line", () => {
+    const sb = sandbox();
+    const line = "mysql -pAAAA\n";
+    put(sb, ".bash_history", line.repeat(161400));
+    tools(sb, "mysql", "AAAA");
+    const r = analyze(sb, ["history"]).r;
+    expect(r.read.map((x) => x.value)).toEqual(["mysql"]);
+  });
+});
+
+describe("the limits hold", () => {
+  test("too many project roots, folders and names stop the walk with signals-partial", () => {
+    const sb = sandbox();
+    for (let i = 0; i < 520; i++) put(sb, `d${String(i).padStart(3, "0")}/package.json`, "{}");
+    const roots = analyze(sb).r;
+    expect(roots.roots.length).toBe(500);
+    expect(roots.partial?.reason).toBe("entries");
+    expect(signalLines(roots, false).at(-1)).toMatch(/^signals-partial\t\d+\tentries$/);
+  });
+
+  test("more than 4000 folders", () => {
+    const sb = sandbox();
+    for (let i = 0; i < 4100; i++) mkdirSync(join(sb.home, `e${i}`));
+    const r = analyze(sb).r;
+    expect(r.partial?.reason).toBe("entries");
+  });
+
+  test("more than 3000 names in one folder", () => {
+    const sb = sandbox();
+    for (let i = 0; i < 3100; i++) writeFileSync(join(sb.home, `f${i}`), "");
+    expect(analyze(sb).r.partial?.reason).toBe("entries");
+  });
+
+  test("one clock: a start long ago is already past the time bound", () => {
+    const sb = sandbox();
+    put(sb, "a/x/package.json");
+    const r = analyze(sb, [], { started: Date.now() - 60_000, waitSec: 5 }).r;
+    expect(r.partial?.reason).toBe("time");
+  });
+
+  test("cloud placeholder folders are not entered", () => {
+    const sb = sandbox();
+    for (const d of ["OneDrive", "OneDrive - Firma", "Dropbox", "iCloudDrive", "Google Drive"]) put(sb, `${d}/p/package.json`);
+    put(sb, "ok/p/package.json");
+    expect(analyze(sb).r.roots.map((x) => x.rel)).toEqual(["ok/p"]);
+  });
+
+  test("a modification time out of range is no error", () => {
+    expect(dateOf(Number.NaN)).toBeNull();
+    expect(dateOf(1e16)).toBeNull();
+    expect(dateOf(-1e14)).toBeNull();
+    expect(dateOf(1.7e12)).toBe("2023-11-14");
+    const sb = sandbox();
+    put(sb, ".bashrc");
+    utimesSync(join(sb.home, ".bashrc"), 1e11, 1e11); // the year 5138 is fine, 1e12 would be year 33658
+    utimesSync(join(sb.home, ".bashrc"), 1e12, 1e12);
+    const f = analyze(sb).r.signals.find((x) => x.rel === ".bashrc");
+    expect(f?.mtime).toBeNull();
+    expect(f?.size).toBe(2);
+  });
+});
+
+describe("the catalog, round two", () => {
+  test("a key twice in one entry is an error", () => {
+    const dup = "signals:\n  - paths: [.x]\n    kind: tool\n    tag: x\n    means: Says x.\n    sensitivity: plain\n    sensitivity: secret\nprojects: []\n";
+    expect(() => parseCatalog(dup)).toThrow("stands twice");
+    expect(() => checkDuplicateKeys("a: 1\nb:\n  c: 1\n  c: 2\n")).toThrow("line 4");
+    // the same key in two entries is fine
+    expect(() => checkDuplicateKeys("signals:\n  - kind: a\n    tag: b\n  - kind: c\n    tag: d\nprojects:\n  - file: x\n")).not.toThrow();
+    expect(() => parseCatalog(readFileSync(join(root, "share", "signals.yaml"), "utf8"))).not.toThrow();
+  });
+
+  test(".config/* gives folders only, minus the noise", () => {
+    const sb = sandbox();
+    put(sb, ".config/mimeapps.list");
+    dir(sb, ".config/toolx");
+    dir(sb, ".config/pulse");
+    const tags = analyze(sb).r.signals.filter((x) => x.rel.startsWith(".config/")).map((x) => x.rel);
+    expect(tags).toEqual([".config/toolx"]);
+  });
+
+  test("secrets of the registries and the agent are present only", () => {
+    const sb = sandbox();
+    for (const f of [".claude.json", ".terraformrc", ".dzil/config.ini", ".gem/credentials", ".m2/settings.xml", ".m2/settings-security.xml", ".gradle/gradle.properties", ".composer/auth.json", ".config/composer/auth.json", ".thunderbird/profiles.ini", ".pause", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials"]) put(sb, f, MARK);
+    const r = analyze(sb, [...SOURCES]);
+    const by = (rel: string) => r.r.signals.find((x) => x.rel === rel);
+    for (const rel of [".claude.json", ".terraformrc", ".dzil", ".gem/credentials", ".m2/settings.xml", ".m2/settings-security.xml", ".gradle/gradle.properties", ".composer/auth.json", ".config/composer/auth.json", ".thunderbird", ".pause", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials"]) {
+      expect(by(rel)?.sensitivity).toBe("secret");
+      expect(by(rel)?.size).toBeNull();
+    }
+    expect(r.opened).toEqual([]);
+    expect(JSON.stringify(r.r)).not.toContain(MARK);
+  });
+
+  test("git config in .config/git is a source file; the folder is not", () => {
+    const sb = sandbox();
+    put(sb, ".config/git/config", `[remote "o"]\n\turl = git@git.example.net:o/r.git\n`);
+    const r = analyze(sb, ["git-remotes"]);
+    expect(r.opened).toEqual([".config/git/config"]);
+    expect(r.r.read.map((x) => x.value)).toEqual(["git.example.net"]);
+    const dirSignal = r.r.signals.find((x) => x.rel === ".config/git");
+    expect(dirSignal?.read).toBeUndefined();
+  });
+
+  test("a raw slash or at-sign in the credentials of a remote names no host", () => {
+    expect(remoteHost(`https://bob:pa/ss@github.com/o/r`)).toBeNull();
+    expect(remoteHost(`bob:pa/ss@github.com:o/r.git`)).toBeNull();
+    expect(remoteHost(`https://bob:p@ss@github.com/o/r`)).toBe("github.com");
+    expect(remoteHost(`https://bob:pw@Example.com:8443/o/r.git`)).toBe("example.com");
+    expect(remoteHost(`git@github.com:o/r.git`)).toBe("github.com");
+    expect(remoteHost(`/srv/git/r.git`)).toBeNull();
+  });
+});
+
+describe("the decoy marker never shows", () => {
+  test("not in any output form, with every source allowed", () => {
+    const sb = sandbox();
+    put(sb, ".ssh/id_rsa", `-----BEGIN ${MARK}-----\n`);
+    put(sb, ".env", MARK);
+    put(sb, ".claude.json", MARK);
+    put(sb, ".dzil/config.ini", `password = ${MARK}\n`);
+    put(sb, ".npmrc", `//r/:_authToken=${MARK}\n`);
+    put(sb, ".bash_history", `ls\nexport T=${MARK}\n${MARK} x\nls \\\n  ${MARK}\n`);
+    put(sb, ".ssh/config", `Host h1\n  User ${MARK}\n`);
+    put(sb, ".gitconfig", `[url "https://u:${MARK}/x@github.com/"]\n`);
+    put(sb, "dev/a/package.json", JSON.stringify({ name: "a", x: MARK }));
+    put(sb, "dev/c/Cargo.toml", `[package]\nname = "c"\n[dependencies]\nx = "${MARK}"\n`);
+    tools(sb, "ls");
+    const args = ["--read", "history", "--read", "ssh-hosts", "--read", "git-remotes", "--read", "project-names"];
+    for (const a of [["signals", ...args], ["signals", "--json", ...args], args]) {
+      const r = run(sb, a);
+      expect(r.code).toBe(0);
+      expect((r.out + r.err).toLowerCase()).not.toContain(MARK.toLowerCase());
+    }
+  });
+});
+
+describe("publishers, owners, provider variables, hardware", () => {
+  test("a publisher's login is only present; the hint names the registries", () => {
+    const sb = sandbox();
+    for (const f of [".pypirc", ".cargo/credentials.toml", ".gem/credentials", ".pause", ".m2/settings.xml", ".config/gh/hosts.yml", ".config/glab-cli/config.yml"]) put(sb, f, MARK);
+    const { r, opened } = analyze(sb);
+    expect(opened).toEqual([]);
+    const hint = r.hints.find((h) => h.name === "publisher");
+    expect(hint?.evidence).toEqual(["cpan", "crates.io", "github", "gitlab", "maven", "pypi", "rubygems"]);
+    expect(r.hints.find((h) => h.name === "maintainer")).toBeUndefined(); // no checkouts
+    expect(signalLines(r, true).some((l) => l.startsWith("hint\tpublisher\t"))).toBe(true);
+    expect(JSON.stringify(r)).not.toContain(MARK);
+  });
+
+  test("many checkouts with a publisher login make a maintainer hint", () => {
+    const sb = sandbox();
+    put(sb, ".pypirc", MARK);
+    for (let i = 0; i < 5; i++) put(sb, `dev/r${i}/.git/config`, "");
+    const r = analyze(sb).r;
+    expect(r.hints.map((h) => h.name)).toEqual(["publisher", "maintainer"]);
+  });
+
+  test("registry-keys: the host names of the logins, never a value", () => {
+    const sb = sandbox();
+    put(sb, ".npmrc", `//registry.npmjs.org/:_authToken=${MARK}\n@scope:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${MARK}2\nemail=${MARK}@x.org\n`);
+    put(sb, ".docker/config.json", JSON.stringify({ auths: { "https://index.docker.io/v1/": { auth: MARK }, "ghcr.io": { auth: MARK } }, credsStore: MARK }));
+    put(sb, ".config/gh/hosts.yml", `github.com:\n    oauth_token: ${MARK}\n    user: ${MARK}\ngit.example.org:\n    oauth_token: ${MARK}\n`);
+    const { r, opened } = analyze(sb, ["registry-keys"]);
+    expect(opened.sort()).toEqual([".config/gh/hosts.yml", ".docker/config.json", ".npmrc"]);
+    expect(r.read.map((x) => x.value).sort()).toEqual(["docker:ghcr.io", "docker:index.docker.io", "gh:git.example.org", "gh:github.com", "npm:npm.pkg.github.com", "npm:registry.npmjs.org"]);
+    expect(JSON.stringify(r)).not.toContain(MARK);
+    expect(signalLines(r, true).join("\n")).not.toContain(MARK);
+    expect(r.hints.find((h) => h.name === "publisher")?.evidence).toContain("npm:registry.npmjs.org");
+  });
+
+  test("registry-keys: a broken or key-like file says nothing of its content", () => {
+    const sb = sandbox();
+    put(sb, ".docker/config.json", `{"auths": {"x": ${MARK}`);
+    put(sb, ".npmrc", `-----BEGIN ${MARK}-----\n//registry.npmjs.org/:_authToken=x\n`);
+    const { r } = analyze(sb, ["registry-keys"]);
+    expect(r.read).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain(MARK);
+    expect(registryKeys(".docker/config.json", `{"auths": ${MARK}}`)).toEqual([]);
+  });
+
+  test("a login file behind a link is not read", () => {
+    if (!posix) return;
+    const sb = sandbox();
+    put(sb, "vault/npmrc", `//registry.npmjs.org/:_authToken=${MARK}\n`);
+    symlinkSync(join(sb.home, "vault/npmrc"), join(sb.home, ".npmrc"));
+    const { r, opened } = analyze(sb, ["registry-keys"]);
+    expect(opened).toEqual([]);
+    expect(r.read).toEqual([]);
+  });
+
+  test("git-remotes also counts the owners per host, from the remote URLs without credentials", () => {
+    const sb = sandbox();
+    put(sb, "dev/a/.git/config", `[remote "o"]\n\turl = https://bob:${MARK}@github.com/Getty/a.git\n[remote "u"]\n\turl = git@github.com:Getty/a-fork.git\n`);
+    put(sb, "dev/b/.git/config", `[remote "o"]\n\turl = git@github.com:Getty/b.git\n`);
+    put(sb, "dev/c/.git/config", `[remote "o"]\n\turl = ssh://git@git.corp.example:2222/team/c.git\n`);
+    const r = analyze(sb, ["git-remotes"]).r;
+    expect(r.read.filter((x) => x.value.startsWith("owner:"))).toEqual([
+      { source: "git-remotes", value: "owner:github.com/Getty", count: 2 },
+      { source: "git-remotes", value: "owner:git.corp.example/team", count: 1 },
+    ]);
+    expect(r.profiles["hosts"]?.map((x) => x.name)).toEqual(["git.corp.example", "github.com"]);
+    expect(JSON.stringify(r)).not.toContain(MARK);
+    expect(remoteOwner("https://u:p/x@github.com/o/r")).toBeNull();
+    expect(remoteOwner("/srv/git/o/r")).toBeNull();
+  });
+
+  test("commercial: many checkouts on hosts that are no public forge, only after a yes", () => {
+    const sb = sandbox();
+    for (let i = 0; i < 5; i++) put(sb, `dev/p${i}/.git/config`, `[remote "o"]\n\turl = git@git.corp.example:team/p${i}.git\n`);
+    expect(analyze(sb).r.hints).toEqual([]);
+    const h = analyze(sb, ["git-remotes"]).r.hints.find((x) => x.name === "commercial");
+    expect(h?.evidence[0]).toContain("5 checkouts");
+  });
+
+  test("env-names: provider variable names from the environment and the start files, never a value; one offer per provider", () => {
+    const sb = sandbox();
+    put(sb, ".zshrc", `export ZAI_API_KEY=${MARK}\nOPENAI_API_KEY="${MARK}"\nexport PATH=${MARK}\n# ANTHROPIC_API_KEY=${MARK}\nset -gx OPENROUTER_API_KEY ${MARK}\nexport OTHER_SECRET=${MARK}\n`);
+    const env = { ZAI_API_KEY: MARK, GEMINI_API_KEY: MARK, MISTRAL_API_KEY: "", HOME: sb.home };
+    const r = scan({ home: sb.home, shown: sb.home, platform: "linux", catalog, now: Date.now, waitSec: 30, read: ["env-names"], path: sb.bin, env });
+    expect(r.read.map((x) => `${x.value}:${x.count}`)).toEqual(["ZAI_API_KEY:2", "GEMINI_API_KEY:1", "OPENAI_API_KEY:1", "OPENROUTER_API_KEY:1"]);
+    expect(r.suggestions.map((x) => x.provider)).toEqual(["zai", "openai", "openrouter"]);
+    expect(JSON.stringify(r)).not.toContain(MARK);
+    const lines = signalLines(r, true).join("\n");
+    expect(lines).not.toContain(MARK);
+    expect(lines).toContain("suggest\twrapper\tzai\tcreate a claude-with wrapper for zai?");
+    expect(lines).not.toContain("MISTRAL");
+    // without a yes the environment is not looked at, and the listing says what a yes would read
+    const none = scan({ home: sb.home, shown: sb.home, platform: "linux", catalog, now: Date.now, waitSec: 30, read: [], path: sb.bin, env });
+    expect(none.read).toEqual([]);
+    expect(none.suggestions).toEqual([]);
+    expect(none.readable.find((x) => x.source === "env-names")?.files).toEqual(["(environment)", ".zshrc"]);
+  });
+
+  test("ollama by folder and program, hardware as numbers", () => {
+    const sb = sandbox();
+    dir(sb, ".ollama");
+    tools(sb, "ollama");
+    const r = analyze(sb).r;
+    expect(r.local.ollama).toEqual({ folder: true, program: true });
+    expect(signalLines(r, true)).toContain("local\tollama\tfolder,program");
+    expect(r.hardware.ramGb).toBeGreaterThan(0);
+    expect(r.hardware.cores).toBeGreaterThan(0);
+    expect(r.hardware.freeDiskGb === null || r.hardware.freeDiskGb >= 0).toBe(true);
   });
 });

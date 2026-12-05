@@ -69,26 +69,68 @@
 #   readable<TAB>SOURCE<TAB>N<TAB>WHAT<TAB>FILES what --read SOURCE would read, so that a
 #                                                yes can be asked for it; N files, the first
 #                                                ones named
+#   hint<TAB>publisher|maintainer|commercial<TAB>EVIDENCE
+#                                                what the facts may mean, never a verdict, and
+#                                                what it rests on: publisher = a login file of a
+#                                                package registry or forge exists (.pypirc,
+#                                                .cargo/credentials*, .gem/credentials, .pause,
+#                                                .m2/settings*.xml, gh, glab; only that it
+#                                                exists, none is opened), maintainer = one and
+#                                                five or more git checkouts, commercial = five or
+#                                                more checkouts whose remote host is no public
+#                                                forge (only after --read git-remotes)
+#   suggest<TAB>wrapper<TAB>PROVIDER<TAB>TEXT    an offer only, nothing is created: a provider
+#                                                key variable is set (after --read env-names),
+#                                                so a claude-with wrapper could be made
+#   local<TAB>ollama<TAB>folder,program          Ollama is installed (~/.ollama, ollama on PATH)
+#   hardware<TAB>RAM_GB<TAB>CORES<TAB>FREE_GB|-  numbers only, to tell whether local models make
+#                                                sense: memory, cores, free space of the home
+#                                                disk (`ack-survey signals` alone only)
 #   signals-partial<TAB>SECONDS<TAB>time|entries the walk stopped at the time bound or at
 #                                                its limit of folders and names
 # By default no file is opened: only whether a path exists, what it is, its size and its
 # date. A secret (.ssh/id_*, .env*, .secrets, .aws/credentials, tokens, password stores,
 # browser profiles) is never opened and never printed, with or without --read; nothing
-# below AppData or Library is ever opened, and no symbolic link is followed. A source named
-# with --read (repeatable; ssh-hosts, git-remotes, project-names, history) opens only its
-# own files and prints only harmless values:
+# below AppData, Library or a cloud-sync folder (OneDrive, Dropbox, iCloud, Google Drive) is
+# ever opened. A file is opened only when its real path is the real home folder plus its
+# name, so a symbolic link at the end or in any folder on the way (.git -> .kube) is never
+# followed; it is opened without following a link (O_NOFOLLOW where the system has it), is
+# no second name of a file (more than one hard link: refused) and does not start with
+# -----BEGIN. A signal behind such a link is listed as a link, without size and date. A
+# source named with --read (repeatable; ssh-hosts, git-remotes, project-names, history,
+# registry-keys, env-names) opens only its own files and prints only harmless values:
 #   ssh-hosts      the Host names of .ssh/config; never a key, user or path
-#   git-remotes    the host names of the remotes in .gitconfig and PROJECT/.git/config;
-#                  never a path or a credential in the URL
+#   git-remotes    the host names of the remotes in .gitconfig, .config/git/config and
+#                  PROJECT/.git/config (a real .git folder only); never a path or a
+#                  credential in the URL; a URL whose credentials hold a / names no host;
+#                  also, per checkout, the owner of each remote as owner:HOST/OWNER with the
+#                  number of checkouts (credentials stripped)
+#   registry-keys  the one source that opens files of secret entries, for their key names
+#                  only: the registry host of each login in .npmrc (npm:HOST, from the key
+#                  //HOST/:_authToken), .docker/config.json (docker:HOST, from auths) and
+#                  .config/gh/hosts.yml (gh:HOST); every value is dropped at the read, none
+#                  appears in any output or error; the link and key rules above still hold
+#   env-names      which of the known provider key variables (ANTHROPIC_API_KEY, OPENAI_API_KEY,
+#                  ZAI_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, ...) are set
+#                  in the environment (non-empty) or in a shell start file (.bashrc, .zshrc,
+#                  .profile, fish config, ...): the name and how many places, never a value
 #   project-names  the name in package.json, Cargo.toml, go.mod, pyproject.toml, composer.json
-#   history        the first word of each line of the shell history (the last 2 MB), with
-#                  its count; never an argument, never a word that looks like a key
+#   history        the first word of each command in the shell history (the last 2 MB, the
+#                  cut first line dropped), with its count; never an argument, never a
+#                  word that looks like a key, and only a word that is a shell built-in or
+#                  an executable file on PATH; lines that continue one before (a trailing
+#                  \, zsh multi-line entries) and here-document bodies are skipped; a word
+#                  with a / counts only when it starts with /, ./ or ~/
 # The walk is the one above, with a limit of folders and names; mounts are not entered.
 # Nothing leaves the machine and no network is touched. --json belongs to signals alone and
 # prints one JSON document with the same parts (signals, roots, profiles, read, readable).
 # `signals` is the subcommand when it is the first argument; name a folder of that name ./signals.
 # ACK_SURVEY_WAIT bounds the signals walk too.
-# Exit codes: 0 ok, 2 usage error, DIR is no usable folder, or git is not on PATH.
+# Exit codes: 0 ok, 2 usage error (an unknown option or source, two folders, a bad
+# ACK_SURVEY_WAIT, no HOME), DIR is no usable folder, git is not on PATH (the plain survey),
+# or the signal catalog share/signals.yaml is unusable (reinstall the plugin). A file that
+# cannot be read, a folder without rights and a limit reached are no error: the section
+# says signals-partial instead.
 # On Git for Windows a folder is printed as git prints it (C:/Users/...), in every line.
 # Errors are two lines on stderr: "ack-survey: <what>" and "ack-survey: <what to do>".
 

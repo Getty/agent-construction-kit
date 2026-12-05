@@ -1276,7 +1276,7 @@ class SkillTest(Sandbox):
             printed |= set(re.findall(r'(?:^\s+|\s{2,}|")([a-z]+)<TAB>', line[1:]))
         # the signals section (home analyzer) is documented in the header of bin/ack-survey;
         # the skill text does not explain it yet, the setup conversation is still a draft
-        signals_section = {"signals", "found", "root", "profile", "read", "readable"}
+        signals_section = {"signals", "found", "root", "profile", "read", "readable", "hint", "suggest", "local", "hardware"}
         self.assertEqual(printed & signals_section, signals_section)
         printed -= signals_section
         self.assertEqual(printed, {"platform", "hub", "project", "family", "signal", "partial"})

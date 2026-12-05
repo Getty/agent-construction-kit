@@ -2,7 +2,7 @@
 // src/ack.ts
 import { mkdtempSync as mkdtempSync2 } from "fs";
 import { tmpdir as tmpdir2 } from "os";
-import { dirname as dirname5, join as join6 } from "path";
+import { dirname as dirname5, join as join7 } from "path";
 
 // src/cmd/team.ts
 import { accessSync as accessSync2, constants as constants2, existsSync as existsSync2, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, statSync as statSync6, writeSync } from "fs";
@@ -2208,18 +2208,18 @@ function runDoctor(root) {
 
 // src/cmd/survey.ts
 import { spawnSync as spawnSync6 } from "child_process";
-import { existsSync as existsSync3, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, statSync as statSync8 } from "fs";
-import { dirname as dirname2, join as join3 } from "path";
+import { existsSync as existsSync3, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, statSync as statSync9 } from "fs";
+import { dirname as dirname2, join as join4 } from "path";
 
 // src/cmd/signals-catalog.ts
 import { readFileSync as readFileSync7 } from "fs";
 var KINDS = ["tool", "language", "host", "service", "editor", "shell", "cloud", "vcs", "ai-agent"];
 var SENSITIVITIES = ["plain", "sensitive", "secret"];
-var SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history"];
+var SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history", "registry-keys", "env-names"];
 
 class CatalogError extends Error {
 }
-var ENTRY_KEYS = new Set(["paths", "windows", "kind", "tag", "means", "sensitivity", "read"]);
+var ENTRY_KEYS = new Set(["paths", "windows", "kind", "tag", "means", "sensitivity", "read", "registry", "only", "except"]);
 var MARKER_KEYS = new Set(["file", "kind", "tag", "means"]);
 function obj(v, where) {
   if (typeof v !== "object" || v === null || Array.isArray(v))
@@ -2261,7 +2261,34 @@ function pathList(v, key, where) {
     throw new CatalogError(`${where}: '${key}' is not a list`);
   return v.map((p) => checkPath(p, where));
 }
+function checkDuplicateKeys(text) {
+  const open = [];
+  text.split(`
+`).forEach((raw, i) => {
+    const line = raw.replace(/\r$/, "");
+    if (/^\s*(#|$)/.test(line))
+      return;
+    const m = /^( *)((?:- +)*)(?:([A-Za-z_][\w.-]*|"[^"]*"|'[^']*') *:(?: |$))?/.exec(line);
+    if (!m)
+      return;
+    const indent = m[1].length + m[2].length;
+    while (open.length && open[open.length - 1].indent >= (m[2] ? indent : indent + 1))
+      open.pop();
+    const key = m[3];
+    if (!key)
+      return;
+    let top = open[open.length - 1];
+    if (!top || top.indent !== indent) {
+      top = { indent, keys: new Set };
+      open.push(top);
+    }
+    if (top.keys.has(key))
+      throw new CatalogError(`line ${i + 1}: the key ${key} stands twice in one entry`);
+    top.keys.add(key);
+  });
+}
 function parseCatalog(text) {
+  checkDuplicateKeys(text);
   let doc;
   try {
     doc = Bun.YAML.parse(text);
@@ -2299,6 +2326,23 @@ function parseCatalog(text) {
       entry.read = oneOf(str(o, "read", where), SOURCES, "source", where);
       if (sensitivity === "secret")
         throw new CatalogError(`${where}: a secret entry has no read source`);
+    }
+    if (o["registry"] !== undefined) {
+      const reg = str(o, "registry", where);
+      if (!/^[a-z0-9][a-z0-9.-]*$/.test(reg))
+        throw new CatalogError(`${where}: 'registry' is a lower case name`);
+      entry.registry = reg;
+    }
+    if (o["only"] !== undefined) {
+      if (o["only"] !== "dir")
+        throw new CatalogError(`${where}: 'only' can only be 'dir'`);
+      entry.only = "dir";
+    }
+    if (o["except"] !== undefined) {
+      const ex = o["except"];
+      if (!Array.isArray(ex) || ex.some((x) => typeof x !== "string" || x === "" || x.includes("/")))
+        throw new CatalogError(`${where}: 'except' is a list of names`);
+      entry.except = ex;
     }
     if (tag.includes("{") && tag !== "{name}")
       throw new CatalogError(`${where}: only {name} may stand in a tag`);
@@ -2344,7 +2388,9 @@ function loadCatalog(file) {
 }
 
 // src/cmd/signals.ts
-import { closeSync as closeSync3, fstatSync, lstatSync as lstatSync3, openSync as openSync3, readdirSync as readdirSync4, readSync as readSync2 } from "fs";
+import { closeSync as closeSync3, constants as constants4, fstatSync, lstatSync as lstatSync3, openSync as openSync3, readdirSync as readdirSync4, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
+import { availableParallelism, totalmem } from "os";
+import { delimiter as delimiter2, join as join3 } from "path";
 var PROFILE_KEYS = {
   language: "languages",
   tool: "tools",
@@ -2360,9 +2406,35 @@ var WHAT = {
   history: "the command names (the first word of each line, never an argument) with how often each was used",
   "ssh-hosts": "the Host names, never a key, a user or a path",
   "git-remotes": "the host names of the git remotes, never a path or a credential",
-  "project-names": "the project names from the project files"
+  "project-names": "the project names from the project files",
+  "registry-keys": "the registry host names of the logins in .npmrc, .docker/config.json and gh/hosts.yml, never a token, user or password",
+  "env-names": "which provider key variables (names such as ZAI_API_KEY, never a value) are set in the environment or the shell start files"
 };
-var SKIP_DIRS = new Set(["node_modules", "__pycache__", "Library", "AppData", "Pictures", "Music", "Movies", "Videos", "Photos", "snap", "venv", "site-packages", "vendor", "target"]);
+var PROVIDER_VARS = {
+  ANTHROPIC_API_KEY: null,
+  OPENAI_API_KEY: "openai",
+  ZAI_API_KEY: "zai",
+  OPENROUTER_API_KEY: "openrouter",
+  GEMINI_API_KEY: null,
+  GOOGLE_API_KEY: null,
+  MISTRAL_API_KEY: null,
+  GROQ_API_KEY: null,
+  XAI_API_KEY: null,
+  TOGETHER_API_KEY: null,
+  COHERE_API_KEY: null,
+  DEEPSEEK_API_KEY: "deepseek",
+  FIREWORKS_API_KEY: "fireworks",
+  HF_TOKEN: "huggingface",
+  MOONSHOT_API_KEY: "kimi",
+  MINIMAX_API_KEY: "minimax",
+  NOVITA_API_KEY: "novita",
+  DASHSCOPE_API_KEY: "qwen",
+  SYNTHETIC_API_KEY: "synthetic",
+  OLLAMA_CLOUD_API_KEY: "ollama"
+};
+var PUBLIC_FORGES = new Set(["github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "git.sr.ht", "sourcehut.org", "dev.azure.com", "ssh.dev.azure.com", "gitea.com"]);
+var SKIP_DIRS = new Set(["node_modules", "__pycache__", "Library", "AppData", "Pictures", "Music", "Movies", "Videos", "Photos", "snap", "venv", "site-packages", "vendor", "target", "Dropbox", "Google Drive", "GoogleDrive", "Nextcloud", "pCloud Drive"]);
+var skipDir = (name) => SKIP_DIRS.has(name) || name.startsWith("OneDrive") || name.startsWith("iCloud");
 var MAX_DIRS = 4000;
 var MAX_NAMES = 3000;
 var MAX_ROOTS = 500;
@@ -2382,15 +2454,27 @@ function lstatOrNull(p) {
     return null;
   }
 }
-var NEVER_OPEN = /(^|\/)(id_[^/]*|\.env[^/]*|\.secrets?|[^/]*credentials[^/]*|\.netrc|\.pgpass|\.my\.cnf|[^/]*token[^/]*|[^/]*\.(pem|key|p12|pfx|kdbx)|\.gnupg|\.password-store|\.aws|\.azure|\.kube|\.docker|\.npmrc|\.pypirc|\.pause)(\/|$)/i;
+function dateOf(ms) {
+  if (!Number.isFinite(ms))
+    return null;
+  try {
+    const iso = new Date(ms).toISOString();
+    return /^\d{4}-/.test(iso) ? iso.slice(0, 10) : null;
+  } catch {
+    return null;
+  }
+}
+var NEVER_OPEN = /(^|\/)(id_[^/]*|\.env[^/]*|\.secrets?|[^/]*credentials[^/]*|\.netrc|\.pgpass|\.my\.cnf|[^/]*token[^/]*|[^/]*\.(pem|key|p12|pfx|kdbx)|\.gnupg|\.password-store|\.aws|\.azure|\.kube|\.docker|\.npmrc|\.pypirc|\.pause|\.claude\.json|\.terraformrc|\.dzil|\.thunderbird|auth\.json|gradle\.properties|settings[^/]*\.xml)(\/|$)/i;
 var SOURCE_FILES = {
   history: /^(\.bash_history|\.zsh_history|\.zhistory|\.local\/share\/fish\/fish_history)$/,
   "ssh-hosts": /^\.ssh\/config$/,
-  "git-remotes": /^(\.gitconfig|[^/]+\/\.git\/config|[^/]+\/[^/]+\/\.git\/config)$/,
-  "project-names": /^([^/]+\/){1,2}(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|composer\.json)$/
+  "git-remotes": /^(\.gitconfig|\.config\/git\/config|[^/]+\/\.git\/config|[^/]+\/[^/]+\/\.git\/config)$/,
+  "project-names": /^([^/]+\/){1,2}(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|composer\.json)$/,
+  "registry-keys": /^(\.npmrc|\.docker\/config\.json|\.config\/gh\/hosts\.yml)$/,
+  "env-names": /^(\.bashrc|\.bash_profile|\.bash_login|\.bash_aliases|\.profile|\.zshrc|\.zshenv|\.zprofile|\.config\/fish\/config\.fish)$/
 };
 function scan(o) {
-  const start = o.now();
+  const start = o.started ?? o.now();
   const expired = () => Math.floor((o.now() - start) / 1000) >= o.waitSec;
   let partial = null;
   let truncated = false;
@@ -2399,6 +2483,29 @@ function scan(o) {
   };
   const abs = (rel) => `${o.home}/${rel}`;
   const shownOf = (rel) => `${o.shown}/${rel}`;
+  const caseless = process.platform === "win32" || process.platform === "darwin";
+  const fold = (p) => {
+    const u = p.replace(/^\\\\\?\\/, "").replaceAll("\\", "/");
+    return caseless ? u.toLowerCase() : u;
+  };
+  let homeReal = null;
+  try {
+    homeReal = fold(realpathSync3.native(o.home)).replace(/\/$/, "");
+  } catch {
+    homeReal = null;
+  }
+  const realRel = (rel) => {
+    if (homeReal === null)
+      return null;
+    let real;
+    try {
+      real = fold(realpathSync3.native(abs(rel)));
+    } catch {
+      return null;
+    }
+    const want = fold(`${homeReal}/${rel}`);
+    return real === want ? real.slice(homeReal.length + 1) : null;
+  };
   const hits = new Map;
   const expand = (pattern) => {
     let cur = [""];
@@ -2458,7 +2565,11 @@ function scan(o) {
     const st = lstatOrNull(abs(rel));
     if (!st)
       continue;
-    const type = st.isSymbolicLink() ? "link" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other";
+    if (list.every((h) => h.entry.only === "dir") && !st.isDirectory())
+      continue;
+    if (list.every((h) => h.entry.except?.includes(rel.slice(rel.lastIndexOf("/") + 1))))
+      continue;
+    const type = st.isSymbolicLink() || realRel(rel) === null ? "link" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other";
     const secret = sensitivity === "secret";
     const tag = best.entry.tag === "{name}" ? rel.slice(rel.lastIndexOf("/") + 1).replace(/^\./, "").toLowerCase() : best.entry.tag;
     const f = {
@@ -2470,10 +2581,13 @@ function scan(o) {
       sensitivity,
       type,
       size: !secret && type === "file" ? st.size : null,
-      mtime: !secret && Number.isFinite(st.mtimeMs) ? new Date(st.mtimeMs).toISOString().slice(0, 10) : null
+      mtime: !secret && type !== "link" ? dateOf(st.mtimeMs) : null
     };
     if (best.entry.read && !secret)
       f.read = best.entry.read;
+    const reg = list.find((h) => h.entry.registry)?.entry.registry;
+    if (reg)
+      f.registry = reg;
     signals.push(f);
   }
   const kindOrder = (k) => KINDS.indexOf(k);
@@ -2482,6 +2596,7 @@ function scan(o) {
   const rootFiles = new Map;
   const markerRes = o.catalog.markers.map((m) => ({ m, re: m.file.includes("*") ? globRe(m.file) : null }));
   const homeDev = lstatOrNull(o.home)?.dev;
+  const gitDir = (ents) => ents.some((e) => e.name === ".git" && e.isDirectory());
   let dirs = 0;
   const inspect = (rel, depth) => {
     if (partial?.reason === "time")
@@ -2511,7 +2626,7 @@ function scan(o) {
       const tools = new Set;
       let any = false;
       for (const { m, re } of markerRes) {
-        const found = re ? ents.some((e) => re.test(e.name)) : names.has(m.file);
+        const found = re ? ents.some((e) => re.test(e.name)) : m.file === ".git" ? gitDir(ents) : names.has(m.file);
         if (!found)
           continue;
         any = true;
@@ -2521,14 +2636,14 @@ function scan(o) {
           tools.add(m.tag);
       }
       if (any) {
-        roots.push({ rel, path: shownOf(rel), languages: [...langs].sort(byteCmp), tools: [...tools].sort(byteCmp), git: names.has(".git") });
+        roots.push({ rel, path: shownOf(rel), languages: [...langs].sort(byteCmp), tools: [...tools].sort(byteCmp), git: gitDir(ents) });
         rootFiles.set(rel, names);
         return;
       }
     }
     if (depth >= 2)
       return;
-    const kids = ents.filter((e) => e.isDirectory() && plainName(e.name) && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name)).map((e) => e.name).sort(byteCmp);
+    const kids = ents.filter((e) => e.isDirectory() && plainName(e.name) && !e.name.startsWith(".") && !skipDir(e.name)).map((e) => e.name).sort(byteCmp);
     for (const n of kids) {
       const child = rel === "" ? n : `${rel}/${n}`;
       const st = lstatOrNull(abs(child));
@@ -2543,7 +2658,10 @@ function scan(o) {
   if (truncated)
     stop("entries");
   roots.sort((a, b) => byteCmp(a.rel, b.rel));
-  const fileOf = (rel) => lstatOrNull(abs(rel))?.isFile() === true;
+  const fileOf = (rel) => {
+    const st = lstatOrNull(abs(rel));
+    return st !== null && st.isFile() && st.nlink <= 1 && realRel(rel) !== null;
+  };
   const readableFiles = (source) => {
     const out = [];
     if (source === "history" || source === "ssh-hosts") {
@@ -2555,37 +2673,61 @@ function scan(o) {
         if (s.read === source && s.type === "file")
           out.push(s.rel);
       for (const r of roots)
-        if (r.git && fileOf(`${r.rel}/.git/config`))
+        if (r.git)
           out.push(`${r.rel}/.git/config`);
+    } else if (source === "registry-keys") {
+      out.push(".npmrc", ".docker/config.json", ".config/gh/hosts.yml");
+    } else if (source === "env-names") {
+      out.push(".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".config/fish/config.fish");
     } else {
       for (const r of roots) {
         const names = rootFiles.get(r.rel);
         for (const f of ["package.json", "Cargo.toml", "go.mod", "pyproject.toml", "composer.json"]) {
-          if (names?.has(f) && fileOf(`${r.rel}/${f}`))
+          if (names?.has(f))
             out.push(`${r.rel}/${f}`);
         }
       }
     }
-    return out.filter((rel) => SOURCE_FILES[source].test(rel) && !NEVER_OPEN.test(rel));
+    return out.filter((rel) => SOURCE_FILES[source].test(rel) && (source === "registry-keys" || !NEVER_OPEN.test(rel)) && fileOf(rel));
   };
   const secretRels = new Set(signals.filter((s) => s.sensitivity === "secret").map((s) => s.rel));
   const readText = (source, rel, max, tail) => {
-    if (!SOURCE_FILES[source].test(rel) || NEVER_OPEN.test(rel) || secretRels.has(rel))
+    const keysOnly = source === "registry-keys";
+    if (!SOURCE_FILES[source].test(rel) || !keysOnly && (NEVER_OPEN.test(rel) || secretRels.has(rel)))
       return null;
-    if (/^(AppData|Library)\//.test(rel) || rel.includes(".."))
+    if (/^(AppData|Library)\//.test(rel) || rel.includes("..") || rel.split("/").some(skipDir))
       return null;
-    const st = lstatOrNull(abs(rel));
-    if (!st || !st.isFile())
+    const real = realRel(rel);
+    if (real === null || !keysOnly && NEVER_OPEN.test(real))
+      return null;
+    let st;
+    try {
+      st = lstatSync3(abs(rel), { bigint: true });
+    } catch {
+      return null;
+    }
+    if (!st.isFile() || st.nlink > 1n)
       return null;
     o.onRead?.(rel);
     let fd;
     try {
-      fd = openSync3(abs(rel), "r");
-      const size = fstatSync(fd).size;
+      fd = openSync3(abs(rel), constants4.O_RDONLY | (constants4.O_NOFOLLOW ?? 0));
+      const fs = fstatSync(fd, { bigint: true });
+      if (!fs.isFile() || fs.nlink > 1n || fs.dev !== st.dev || fs.ino !== 0n && fs.ino !== st.ino)
+        return null;
+      const size = Number(fs.size);
       const len = Math.min(size, max);
       const buf = Buffer.alloc(len);
       const got = readSync2(fd, buf, 0, len, tail ? size - len : 0);
-      return buf.subarray(0, got).toString("utf8");
+      let text = buf.subarray(0, got).toString("utf8");
+      if (/^\uFEFF?\s*-----BEGIN/.test(text))
+        return null;
+      if (tail && size > len) {
+        const nl = text.indexOf(`
+`);
+        text = nl < 0 ? "" : text.slice(nl + 1);
+      }
+      return text;
     } catch {
       return null;
     } finally {
@@ -2593,6 +2735,8 @@ function scan(o) {
         closeSync3(fd);
     }
   };
+  const isCommand = commandCheck(o.path, o.platform);
+  let selfHosted = 0;
   const read = [];
   const bump = (m, k) => void m.set(k, (m.get(k) ?? 0) + 1);
   const emit = (source, m, cap) => {
@@ -2610,7 +2754,7 @@ function scan(o) {
         const text = readText(source, rel, MAX_HISTORY_BYTES, true);
         if (text === null)
           continue;
-        for (const w of historyCommands(text, rel.endsWith("fish_history")))
+        for (const w of historyCommands(text, rel.endsWith("fish_history"), isCommand))
           bump(m, w);
       }
       emit(source, m, 40);
@@ -2623,13 +2767,43 @@ function scan(o) {
       }
       emit(source, m, 100);
     } else if (source === "git-remotes") {
+      const owners = new Map;
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_FILE_BYTES, false);
+        if (text === null)
+          continue;
+        const hosts = new Set(remoteHosts(text));
+        for (const h of hosts)
+          bump(m, h);
+        if (rel.endsWith(".git/config")) {
+          for (const w of new Set(remoteOwners(text)))
+            bump(owners, w);
+          if ([...hosts].some((h) => !PUBLIC_FORGES.has(h)))
+            selfHosted++;
+        }
+      }
+      emit(source, m, 60);
+      for (const [value, count] of [...owners].sort((a, b) => b[1] - a[1] || byteCmp(a[0], b[0])).slice(0, 40))
+        read.push({ source, value: `owner:${value}`, count });
+    } else if (source === "registry-keys") {
       for (const rel of files) {
         const text = readText(source, rel, MAX_FILE_BYTES, false);
         if (text !== null)
-          for (const h of new Set(remoteHosts(text)))
+          for (const h of registryKeys(rel, text))
             bump(m, h);
       }
-      emit(source, m, 60);
+      emit(source, m, 40);
+    } else if (source === "env-names") {
+      for (const n of Object.keys(PROVIDER_VARS))
+        if (o.env?.[n])
+          bump(m, n);
+      for (const rel of files) {
+        const text = readText(source, rel, MAX_FILE_BYTES, false);
+        if (text !== null)
+          for (const n of new Set(rcVarNames(text)))
+            bump(m, n);
+      }
+      emit(source, m, 40);
     } else {
       for (const rel of files) {
         const text = readText(source, rel, MAX_FILE_BYTES, false);
@@ -2645,6 +2819,8 @@ function scan(o) {
     if (o.read.includes(source))
       continue;
     const files = readableFiles(source);
+    if (source === "env-names" && Object.keys(PROVIDER_VARS).some((n) => o.env?.[n]))
+      files.unshift("(environment)");
     if (files.length)
       readable.push({ source, what: WHAT[source], files });
   }
@@ -2665,21 +2841,164 @@ function scan(o) {
       add("vcs", "git");
   }
   for (const r of read) {
-    if (r.source === "ssh-hosts" || r.source === "git-remotes")
+    if (r.source === "ssh-hosts" || r.source === "git-remotes" && !r.value.startsWith("owner:"))
       add("host", r.value);
+    if (r.source === "registry-keys")
+      add("service", r.value);
   }
   const profiles = {};
   for (const kind of KINDS) {
     const m = tally.get(kind) ?? new Map;
     profiles[PROFILE_KEYS[kind]] = [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || byteCmp(a.name, b.name));
   }
-  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, partial };
+  const hints = [];
+  const registries = [...new Set([...signals.flatMap((s) => s.registry ? [s.registry] : []), ...read.filter((r) => r.source === "registry-keys" && /^(npm|gh):/.test(r.value)).map((r) => r.value)])].sort(byteCmp);
+  const checkouts = roots.filter((r) => r.git).length;
+  if (registries.length)
+    hints.push({ name: "publisher", evidence: registries });
+  if (registries.length && checkouts >= 5)
+    hints.push({ name: "maintainer", evidence: [...registries, `${checkouts} checkouts`] });
+  if (o.read.includes("git-remotes") && selfHosted >= 5) {
+    const owners = read.filter((r) => r.source === "git-remotes" && r.value.startsWith("owner:")).length;
+    hints.push({ name: "commercial", evidence: [`${selfHosted} checkouts on hosts that are no public forge`, `${owners} remote owners`] });
+  }
+  const suggestions = [];
+  for (const r of read) {
+    const provider = r.source === "env-names" ? PROVIDER_VARS[r.value] : null;
+    if (provider)
+      suggestions.push({ what: "wrapper", provider, because: r.value });
+  }
+  const local = { ollama: { folder: signals.some((x) => x.rel === ".ollama"), program: isCommand("ollama") } };
+  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, hardware: hardware(o.home), local, partial };
 }
-function historyCommands(text, fish) {
+var BUILTINS = new Set([
+  "alias",
+  "bg",
+  "bind",
+  "break",
+  "builtin",
+  "caller",
+  "cd",
+  "command",
+  "compgen",
+  "complete",
+  "continue",
+  "declare",
+  "dirs",
+  "disown",
+  "echo",
+  "enable",
+  "eval",
+  "exec",
+  "exit",
+  "export",
+  "false",
+  "fc",
+  "fg",
+  "getopts",
+  "hash",
+  "help",
+  "history",
+  "jobs",
+  "kill",
+  "let",
+  "local",
+  "logout",
+  "mapfile",
+  "popd",
+  "printf",
+  "pushd",
+  "pwd",
+  "read",
+  "readarray",
+  "readonly",
+  "return",
+  "set",
+  "shift",
+  "shopt",
+  "source",
+  "suspend",
+  "test",
+  "times",
+  "trap",
+  "true",
+  "type",
+  "typeset",
+  "ulimit",
+  "umask",
+  "unalias",
+  "unset",
+  "wait",
+  "autoload",
+  "bindkey",
+  "compdef",
+  "emulate",
+  "functions",
+  "print",
+  "rehash",
+  "setopt",
+  "unsetopt",
+  "vared",
+  "whence",
+  "where",
+  "zle",
+  "zmodload",
+  "zstyle",
+  "abbr",
+  "argparse",
+  "begin",
+  "contains",
+  "fish_add_path",
+  "funcsave",
+  "math",
+  "status",
+  "string",
+  "functions"
+]);
+function commandCheck(pathEnv, platform) {
+  const win = platform === "windows";
+  const dirs = (pathEnv ?? "").split(win ? ";" : delimiter2 === ";" ? ";" : ":").filter((d) => d !== "" && (d.startsWith("/") || /^[A-Za-z]:[\\/]/.test(d) || d.startsWith("\\\\")));
+  const exts = win ? ["", ".exe", ".cmd", ".bat", ".com", ".ps1"] : [""];
+  const cache = new Map;
+  return (name) => {
+    if (BUILTINS.has(name))
+      return true;
+    const hit = cache.get(name);
+    if (hit !== undefined)
+      return hit;
+    let ok = false;
+    outer:
+      for (const d of dirs) {
+        for (const e of exts) {
+          try {
+            const st = statSync8(join3(d, name + e));
+            if (st.isFile() && (win || (st.mode & 73) !== 0)) {
+              ok = true;
+              break outer;
+            }
+          } catch {}
+        }
+      }
+    cache.set(name, ok);
+    return ok;
+  };
+}
+function historyCommands(text, fish, isCommand) {
   const out = [];
+  let continued = false;
+  let heredoc = null;
   for (let line of text.split(`
 `)) {
     line = line.replace(/\r$/, "");
+    if (heredoc !== null) {
+      if (line.trim() === heredoc)
+        heredoc = null;
+      continue;
+    }
+    const wasContinued = continued;
+    continued = !fish && /\\$/.test(line);
+    if (wasContinued)
+      continue;
     if (fish) {
       if (!line.startsWith("- cmd: "))
         continue;
@@ -2689,13 +3008,16 @@ function historyCommands(text, fish) {
         continue;
       line = line.replace(/^: \d+:\d+;/, "");
     }
+    const doc = /(?<!<)<<-?\s*(?:"([^"]+)"|'([^']+)'|\\?([A-Za-z0-9_.-]+))/.exec(line);
+    if (doc)
+      heredoc = doc[1] ?? doc[2] ?? doc[3] ?? null;
     for (const tok of line.trim().split(/\s+/)) {
       if (tok === "")
         break;
       if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok))
         continue;
       const w = commandName(tok);
-      if (w)
+      if (w && isCommand(w))
         out.push(w);
       break;
     }
@@ -2703,10 +3025,12 @@ function historyCommands(text, fish) {
   return out;
 }
 function commandName(tok) {
+  if (/[\\/]/.test(tok.replace(/^\\(?=[^\\/])/, "")) && !/^(\/|\.\/|~\/|[A-Za-z]:[\\/]|\\\\)/.test(tok))
+    return null;
   const base = tok.replace(/^\\/, "").split(/[\\/]/).filter(Boolean).pop() ?? "";
   if (!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}$/.test(base))
     return null;
-  if (/^(sk|pk|ghp|gho|ghs|ghu|github_pat|xox[a-z]|AKIA|AIza|eyJ|glpat)/.test(base))
+  if (/^(sk|pk|rk)[-_]|^(ghp|gho|ghs|ghu|ghr|npm|hf|rp|dop)_|^github_pat_|^xox[a-z]-|^AKIA[0-9A-Z]{8}|^AIza[0-9A-Za-z_-]{10}|^eyJ|^glpat-|^pypi-/.test(base))
     return null;
   if (base.length >= 20 && /[0-9]/.test(base) && /[A-Za-z]/.test(base) && !/[-_.]/.test(base))
     return null;
@@ -2728,9 +3052,24 @@ function sshHosts(text) {
 }
 function remoteHost(url) {
   const u = url.trim().replace(/^"|"$/g, "");
-  let m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:[^@/]*@)?(\[[^\]]+\]|[^/:?#]+)/.exec(u);
-  if (!m)
-    m = /^(?:[^@/\s]*@)?([^:/\s]{2,}):(?!\/\/)/.exec(u);
+  let rest;
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(.*)$/.exec(u);
+  if (scheme) {
+    rest = scheme[1];
+  } else {
+    if (/^[/.~]/.test(u))
+      return null;
+    rest = u;
+  }
+  const slash = rest.indexOf("/");
+  if (slash >= 0 && rest.indexOf("@", slash) >= 0)
+    return null;
+  let m;
+  if (scheme) {
+    m = /^(?:[^/]*@)?(\[[^\]]+\]|[^/:?#]+)/.exec(rest);
+  } else {
+    m = /^(?:[^/]*@)?([^:/\s]{2,}):(?!\/\/)/.exec(rest);
+  }
   const h = m?.[1]?.toLowerCase();
   return h && /^[a-z0-9][a-z0-9.-]{0,99}$/.test(h) ? h : null;
 }
@@ -2745,6 +3084,84 @@ function remoteHosts(text) {
       out.push(h);
   }
   return out;
+}
+function registryKeys(rel, text) {
+  const out = new Set;
+  const host = (h) => {
+    const x = h.toLowerCase();
+    return /^[a-z0-9][a-z0-9.-]{0,99}$/.test(x) ? x : null;
+  };
+  if (rel === ".npmrc") {
+    for (const raw of text.split(`
+`)) {
+      const key = raw.trim().split("=")[0] ?? "";
+      const m = /^\/\/([A-Za-z0-9.-]+)(?::\d+)?\/[^:\s]*:(?:_authToken|_auth|_password|username|always-auth)$/.exec(key.trim());
+      const h = m ? host(m[1]) : null;
+      if (h)
+        out.add(`npm:${h}`);
+    }
+  } else if (rel === ".docker/config.json") {
+    try {
+      const auths = JSON.parse(text).auths;
+      if (typeof auths === "object" && auths !== null) {
+        for (const k of Object.keys(auths)) {
+          const h = /^(?:[a-z]+:\/\/)?([A-Za-z0-9.-]+)(?::\d+)?(?:\/|$)/.exec(k);
+          const x = h ? host(h[1]) : null;
+          if (x)
+            out.add(`docker:${x}`);
+        }
+      }
+    } catch {}
+  } else if (rel === ".config/gh/hosts.yml") {
+    for (const raw of text.split(`
+`)) {
+      const m = /^([A-Za-z0-9][A-Za-z0-9.-]{0,99}):\s*$/.exec(raw.replace(/\r$/, ""));
+      const h = m ? host(m[1]) : null;
+      if (h)
+        out.add(`gh:${h}`);
+    }
+  }
+  return [...out];
+}
+function rcVarNames(text) {
+  const out = [];
+  for (const raw of text.split(`
+`)) {
+    const m = /^\s*(?:export\s+|declare\s+-x\s+|set\s+(?:-[A-Za-z]+\s+)+)?([A-Z][A-Z0-9_]{2,40})(?==|\s|$)/.exec(raw);
+    if (m && Object.hasOwn(PROVIDER_VARS, m[1]))
+      out.push(m[1]);
+  }
+  return out;
+}
+function remoteOwner(url) {
+  const host = remoteHost(url);
+  if (!host)
+    return null;
+  const u = url.trim().replace(/^"|"$/g, "");
+  const m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/]*\/([^/]+)\//.exec(u) ?? /^[^/]*@[^:/]+:\/?([^/]+)\//.exec(u) ?? /^[^@/\s]+:\/?([^/]+)\//.exec(u);
+  const owner = m?.[1];
+  return owner && /^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$/.test(owner) ? `${host}/${owner}` : null;
+}
+function remoteOwners(text) {
+  const out = [];
+  for (const raw of text.split(`
+`)) {
+    const u = /^url\s*=\s*(.*)$/i.exec(raw.replace(/\r$/, "").trim());
+    const o = u ? remoteOwner(u[1]) : null;
+    if (o)
+      out.push(o);
+  }
+  return out;
+}
+function hardware(home) {
+  let free = null;
+  try {
+    const st = statfsSync(home);
+    free = Math.floor(Number(st.bavail) * Number(st.bsize) / 1024 ** 3);
+  } catch {
+    free = null;
+  }
+  return { ramGb: Math.round(totalmem() / 1024 ** 3), cores: availableParallelism(), freeDiskGb: free };
 }
 var NAME_OK = /^[@A-Za-z0-9._/-]{1,80}$/;
 function projectName(file, text) {
@@ -2795,6 +3212,14 @@ function signalLines(r, always) {
     out.push(["read", v.source, clean(v.value), String(v.count)].join(TAB2));
   for (const v of r.readable)
     out.push(["readable", v.source, String(v.files.length), v.what, v.files.slice(0, 8).map(clean).join(", ")].join(TAB2));
+  for (const h of r.hints)
+    out.push(["hint", h.name, h.evidence.map(clean).join(", ")].join(TAB2));
+  for (const g of r.suggestions)
+    out.push(["suggest", g.what, g.provider, `create a claude-with wrapper for ${g.provider}? (${g.because} is set)`].join(TAB2));
+  if (r.local.ollama.folder || r.local.ollama.program)
+    out.push(["local", "ollama", [r.local.ollama.folder ? "folder" : "", r.local.ollama.program ? "program" : ""].filter(Boolean).join(",")].join(TAB2));
+  if (always)
+    out.push(["hardware", String(r.hardware.ramGb), String(r.hardware.cores), r.hardware.freeDiskGb === null ? "-" : String(r.hardware.freeDiskGb)].join(TAB2));
   if (r.partial)
     out.push(["signals-partial", String(r.partial.seconds), r.partial.reason].join(TAB2));
   return out;
@@ -2821,7 +3246,7 @@ class Fail extends Error {
 var byteCmp2 = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function isDir3(p) {
   try {
-    return statSync8(p).isDirectory();
+    return statSync9(p).isDirectory();
   } catch {
     return false;
   }
@@ -2961,13 +3386,13 @@ function run(argvIn, env, io, opts, now, started) {
   const signals = () => {
     let catalog;
     try {
-      catalog = loadCatalog(join3(opts.shareDir ?? join3(dirname2(opts.helpFile), "..", "share"), "signals.yaml"));
+      catalog = loadCatalog(join4(opts.shareDir ?? join4(dirname2(opts.helpFile), "..", "share"), "signals.yaml"));
     } catch (e) {
       if (!(e instanceof CatalogError))
         throw e;
       throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
     }
-    return scan({ home: B, shown: S, platform, catalog, now, waitSec: Number(wait), read: readSources, onRead: opts.onRead });
+    return scan({ home: B, shown: S, platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead });
   };
   if (signalsOnly) {
     const r = signals();
@@ -3107,13 +3532,13 @@ function run(argvIn, env, io, opts, now, started) {
   return 0;
 }
 function runSurvey(args, root) {
-  const arg0 = process.env["ACK_ARG0"] || join3(root, "bin", "ack-survey");
-  return survey(args, process.env, stdio2, { helpFile: join3(root, "bin", "ack-survey"), arg0, shareDir: join3(root, "share") });
+  const arg0 = process.env["ACK_ARG0"] || join4(root, "bin", "ack-survey");
+  return survey(args, process.env, stdio2, { helpFile: join4(root, "bin", "ack-survey"), arg0, shareDir: join4(root, "share") });
 }
 
 // src/cmd/repo.ts
 import { spawnSync as spawnSync7 } from "child_process";
-import { accessSync as accessSync4, constants as constants4, existsSync as existsSync4, lstatSync as lstatSync5, readdirSync as readdirSync6, readFileSync as readFileSync9, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
+import { accessSync as accessSync4, constants as constants5, existsSync as existsSync4, lstatSync as lstatSync5, readdirSync as readdirSync6, readFileSync as readFileSync9, rmSync, statSync as statSync10, writeFileSync, writeSync as writeSync3 } from "fs";
 
 // src/cmd/repo-help.ts
 var REPO_HELP = [
@@ -3197,14 +3622,14 @@ class Exit2 extends Error {
 }
 function isDir4(p) {
   try {
-    return statSync9(p).isDirectory();
+    return statSync10(p).isDirectory();
   } catch {
     return false;
   }
 }
 function isFileAt(p) {
   try {
-    return statSync9(p).isFile();
+    return statSync10(p).isFile();
   } catch {
     return false;
   }
@@ -3672,7 +4097,7 @@ function cmdInit(r, args) {
 }
 function writable(p) {
   try {
-    accessSync4(p, constants4.W_OK);
+    accessSync4(p, constants5.W_OK);
     return true;
   } catch {
     return false;
@@ -3865,7 +4290,7 @@ function writeAll(fd, text) {
 }
 
 // src/cmd/claude-with.ts
-import { statSync as statSync10 } from "fs";
+import { statSync as statSync11 } from "fs";
 
 // src/lib/replace-process.ts
 import { dlopen, FFIType } from "bun:ffi";
@@ -3932,9 +4357,9 @@ async function spawnAndMirror(bin, args, env) {
 
 // src/cmd/console-io.ts
 import { existsSync as existsSync5, writeSync as writeSync4 } from "fs";
-import { join as join4 } from "path";
+import { join as join5 } from "path";
 function shareOf(root) {
-  return existsSync5(join4(root, "share", "providers")) ? join4(root, "share") : root;
+  return existsSync5(join5(root, "share", "providers")) ? join5(root, "share") : root;
 }
 function writeAll2(fd, text) {
   const buf = Buffer.from(text, "utf8");
@@ -4233,7 +4658,7 @@ async function main(argv, ctx) {
 }
 function warnReadable(ctx, keyfile) {
   try {
-    const mode = statSync10(keyfile).mode;
+    const mode = statSync11(keyfile).mode;
     if ((mode & 32) !== 0 || (mode & 4) !== 0) {
       ctx.io.err(`claude-with: warning: key file '${keyfile}' is readable by other users.
 `);
@@ -4593,7 +5018,7 @@ import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
   closeSync as closeSync4,
-  constants as constants5,
+  constants as constants6,
   cpSync,
   existsSync as existsSync6,
   fstatSync as fstatSync2,
@@ -4605,15 +5030,15 @@ import {
   readFileSync as readFileSync11,
   readSync as readSync3,
   readlinkSync,
-  realpathSync as realpathSync3,
+  realpathSync as realpathSync4,
   renameSync,
   rmSync as rmSync3,
   rmdirSync,
-  statSync as statSync11,
+  statSync as statSync12,
   writeFileSync as writeFileSync3
 } from "fs";
 import { tmpdir } from "os";
-import { delimiter as delimiter2, dirname as dirname4, join as join5 } from "path";
+import { delimiter as delimiter3, dirname as dirname4, join as join6 } from "path";
 import { isatty as isatty2 } from "tty";
 var MARK2 = "agent-construction-kit wrapper v1";
 var PROMPT = "Reply with the single word OK";
@@ -4621,14 +5046,14 @@ var WIN = process.platform === "win32";
 var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
 var isDir5 = (p) => {
   try {
-    return statSync11(p).isDirectory();
+    return statSync12(p).isDirectory();
   } catch {
     return false;
   }
 };
 var isFile4 = (p) => {
   try {
-    return statSync11(p).isFile();
+    return statSync12(p).isFile();
   } catch {
     return false;
   }
@@ -4650,7 +5075,7 @@ var isLink2 = (p) => {
 };
 var writable2 = (p) => {
   try {
-    accessSync5(p, constants5.W_OK);
+    accessSync5(p, constants6.W_OK);
     return true;
   } catch {
     return false;
@@ -4757,7 +5182,7 @@ class Wrappers {
   }
   usageErr(msg) {
     this.err(`ack-wrappers: ${msg}`);
-    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join5(this.root, "bin", "ack-wrappers")}).`);
+    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join6(this.root, "bin", "ack-wrappers")}).`);
     throw new Quit(2);
   }
   ostype() {
@@ -4781,7 +5206,7 @@ class Wrappers {
       return "";
     try {
       if (!WIN)
-        accessSync5(a, constants5.X_OK);
+        accessSync5(a, constants6.X_OK);
     } catch {
       return "";
     }
@@ -4800,7 +5225,7 @@ class Wrappers {
   }
   physical(d) {
     try {
-      return slashes2(realpathSync3(d));
+      return slashes2(realpathSync4(d));
     } catch {
       return null;
     }
@@ -4814,7 +5239,7 @@ class Wrappers {
     return this.isWindows ? d.toLowerCase() : d;
   }
   pathEntries() {
-    return (this.env["PATH"] ?? "").split(delimiter2);
+    return (this.env["PATH"] ?? "").split(delimiter3);
   }
   dirOnPath(dir) {
     const want = this.norm(dir);
@@ -4959,7 +5384,7 @@ class Wrappers {
     for (const d of this.pathEntries()) {
       if (d === "" || !isDir5(d))
         continue;
-      if (present2(join5(d, file))) {
+      if (present2(join6(d, file))) {
         const a = this.absdir(d);
         return a === "" ? null : a;
       }
@@ -5069,7 +5494,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return `${p} (not a regular file)`;
     let st;
     try {
-      st = statSync11(p);
+      st = statSync12(p);
     } catch {
       return p;
     }
@@ -5156,7 +5581,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       let ok = isDir5(data);
       if (ok) {
         try {
-          accessSync5(data, constants5.R_OK | (WIN ? 0 : constants5.X_OK));
+          accessSync5(data, constants6.R_OK | (WIN ? 0 : constants6.X_OK));
         } catch {
           ok = false;
         }
@@ -5258,8 +5683,8 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   }
   extraCopies() {
     return [
-      [join5(this.root, "bootstrap"), "bootstrap"],
-      [join5(this.root, "dist", "ack.js"), "dist/ack.js"]
+      [join6(this.root, "bootstrap"), "bootstrap"],
+      [join6(this.root, "dist", "ack.js"), "dist/ack.js"]
     ];
   }
   syncShare(data) {
@@ -5368,7 +5793,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   help() {
     let text;
     try {
-      text = readFileSync11(join5(this.root, "bin", "ack-wrappers"), "utf8");
+      text = readFileSync11(join6(this.root, "bin", "ack-wrappers"), "utf8");
     } catch {
       return 0;
     }
@@ -5425,7 +5850,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       }
       bashW = b;
     }
-    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join6(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const newWrapper = this.wrapperText(name, this.perm, data);
     const newCmd = this.isWindows ? this.cmdText(name, this.perm, bashW) : "";
     if (!this.opts.replace) {
@@ -5895,7 +6320,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       this.out(`test	missing	no wrapper installed at ${file} \u2014 run: ack-wrappers install ${name}`);
       return 1;
     }
-    this.tmp = mkdtempSync(join5(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join6(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const outFile = `${this.tmp}/out`;
     const fd = openSync4(outFile, "w");
     const bash = onPath("bash", this.env);
@@ -6267,8 +6692,8 @@ async function main3(argv) {
     return runSurvey(argv.slice(1), root);
   const ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
-    const none = join6(mkdtempSync2(join6(tmpdir2(), "ack-lib-check-")), "none");
-    const lines = libCheck(join6(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
+    const none = join7(mkdtempSync2(join7(tmpdir2(), "ack-lib-check-")), "none");
+    const lines = libCheck(join7(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
     for (const l of lines)
       console.log(`${l.name}	${l.status}	${l.detail}`);
     return lines.some((l) => l.status !== "ok") ? 1 : 0;

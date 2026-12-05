@@ -15,6 +15,10 @@
 #     plain      the name says nothing private
 #     sensitive  the content may be private: read only after a yes for the entry's source
 #     secret     the content may be a key or a token: never opened, never printed
+#   registry   the registry or forge the file is the login of (pypi, crates.io, rubygems, cpan,
+#              maven, github, gitlab): that it exists says this user publishes there
+#   only       dir: a match that is not a folder is no signal (for a wildcard such as .config/*)
+#   except     names (last part of the matched path) that are no signal: the noise of a wildcard
 #   read       the source a yes opens (ssh-hosts, git-remotes, project-names, history);
 #              never on a secret entry
 #
@@ -89,12 +93,17 @@ signals:
     sensitivity: sensitive
 
   # ---- version control
-  - paths: [.gitconfig, .config/git]
+  - paths: [.gitconfig, .config/git/config]
     kind: vcs
     tag: git
     means: Git is configured for this user, so code is versioned here.
     sensitivity: sensitive
     read: git-remotes
+  - paths: [.config/git]
+    kind: vcs
+    tag: git
+    means: Git has a configuration folder for this user.
+    sensitivity: sensitive
   - paths: [.gitignore_global, .gitattributes_global, .gitmessage]
     kind: vcs
     tag: git
@@ -105,10 +114,17 @@ signals:
     tag: git
     means: Git stores credentials for remote hosts.
     sensitivity: secret
-  - paths: [.config/gh, .config/glab-cli]
+  - paths: [.config/gh]
+    registry: github
     kind: service
     tag: git-hosting-cli
-    means: The command line of GitHub or GitLab is set up, so a hosted forge is used.
+    means: The command line of GitHub is set up, so a hosted forge is used.
+    sensitivity: secret
+  - paths: [.config/glab-cli]
+    registry: gitlab
+    kind: service
+    tag: git-hosting-cli
+    means: The command line of GitLab is set up, so a hosted forge is used.
     sensitivity: secret
   - paths: [.hgrc, .config/hg]
     kind: vcs
@@ -127,7 +143,8 @@ signals:
     tag: rust
     means: A Rust toolchain is installed, so this user writes or builds Rust.
     sensitivity: plain
-  - paths: [.cargo/credentials, .cargo/credentials.toml]
+  - paths: [.cargo/credentials*]
+    registry: crates.io
     kind: service
     tag: crates-io
     means: A token for publishing Rust crates is stored.
@@ -158,6 +175,7 @@ signals:
     means: A Python toolchain or environment manager is installed, so this user runs Python.
     sensitivity: plain
   - paths: [.pypirc]
+    registry: pypi
     kind: service
     tag: pypi
     means: A token for publishing Python packages is stored.
@@ -170,9 +188,10 @@ signals:
   - paths: [.dzil]
     kind: tool
     tag: dist-zilla
-    means: Dist::Zilla is configured, so Perl distributions are released.
-    sensitivity: sensitive
+    means: Dist::Zilla is configured, so Perl distributions are released; its config.ini may hold a login.
+    sensitivity: secret
   - paths: [.pause]
+    registry: cpan
     kind: service
     tag: pause
     means: A PAUSE account for uploading to CPAN is stored.
@@ -182,16 +201,38 @@ signals:
     tag: go
     means: Go is installed or has a workspace, so this user writes Go.
     sensitivity: plain
+  - paths: [.gem/credentials]
+    registry: rubygems
+    kind: service
+    tag: rubygems
+    means: A token for publishing Ruby gems is stored.
+    sensitivity: secret
   - paths: [.rbenv, .rvm, .gem, .bundle]
     kind: language
     tag: ruby
     means: A Ruby toolchain is installed, so this user runs Ruby.
     sensitivity: plain
+  - paths: [.m2/settings*.xml]
+    registry: maven
+    kind: service
+    tag: maven-registry
+    means: A Maven login for a repository may be stored.
+    sensitivity: secret
+  - paths: [.gradle/gradle.properties]
+    kind: service
+    tag: maven-registry
+    means: A Maven or Gradle login for a repository may be stored.
+    sensitivity: secret
   - paths: [.sdkman, .m2, .gradle, .jenv]
     kind: language
     tag: java
     means: A JVM toolchain or build cache exists, so this user builds Java or Kotlin.
     sensitivity: plain
+  - paths: [.composer/auth.json, .config/composer/auth.json]
+    kind: service
+    tag: composer-registry
+    means: A Composer login for a package registry may be stored.
+    sensitivity: secret
   - paths: [.composer, .config/composer]
     kind: language
     tag: php
@@ -274,7 +315,12 @@ signals:
     tag: gcloud
     means: Google Cloud sessions are stored.
     sensitivity: secret
-  - paths: [.terraform.d, .terraformrc, .config/opentofu]
+  - paths: [.terraformrc]
+    kind: cloud
+    tag: terraform
+    means: The Terraform configuration may hold a registry token.
+    sensitivity: secret
+  - paths: [.terraform.d, .config/opentofu]
     kind: cloud
     tag: terraform
     means: Terraform or OpenTofu is used to describe infrastructure.
@@ -324,11 +370,16 @@ signals:
     sensitivity: sensitive
 
   # ---- AI agents
-  - paths: [.claude, .claude.json]
+  - paths: [.claude]
     kind: ai-agent
     tag: claude
     means: Claude Code is used on this machine.
     sensitivity: sensitive
+  - paths: [.claude.json]
+    kind: ai-agent
+    tag: claude
+    means: Claude Code keeps its account and project state here.
+    sensitivity: secret
   - paths: [.claude/.credentials.json]
     kind: ai-agent
     tag: claude
@@ -354,6 +405,11 @@ signals:
     tag: hermes
     means: Hermes Agent stores keys.
     sensitivity: secret
+  - paths: [.ollama]
+    kind: tool
+    tag: ollama
+    means: Ollama is installed, so local models can run on this machine.
+    sensitivity: plain
   - paths: [.gemini, .config/opencode, .continue, .aider.conf.yml, .aider]
     kind: ai-agent
     tag: other-agent
@@ -428,7 +484,7 @@ signals:
     tag: credentials
     means: A file for credentials exists; it is never opened.
     sensitivity: secret
-  - paths: [.gnupg, .password-store, .local/share/keyrings, .config/1Password, .config/Bitwarden, .config/KeePassXC, Library/Keychains]
+  - paths: [.thunderbird, .gnupg, .password-store, .local/share/keyrings, .config/1Password, .config/Bitwarden, .config/KeePassXC, Library/Keychains]
     windows: [AppData/Roaming/Bitwarden, AppData/Local/1Password]
     kind: service
     tag: password-store
@@ -446,6 +502,8 @@ signals:
     means: Files are synced to another machine or a cloud.
     sensitivity: plain
   - paths: [.config/*]
+    only: dir
+    except: [pulse, dconf, ibus, fontconfig, gtk-2.0, gtk-3.0, gtk-4.0, enchant, menus, autostart, session, systemd, xdg-desktop-portal, dbus-1, goa-1.0, pipewire, wireplumber, procps, evolution, user-tmpfiles.d, environment.d, xdg-terminals, glib-2.0, Trolltech, trash, cinnamon, mate, xfce4, kde, plasma-workspace, pavucontrol, nautilus, update-notifier, ibus-typing-booster, gnome-session, gnome-initial-setup, monitors]
     kind: tool
     tag: "{name}"
     means: A tool keeps its configuration here, so it is installed and was used.

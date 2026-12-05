@@ -196,7 +196,7 @@ function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: ()
       if (!(e instanceof CatalogError)) throw e;
       throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
     }
-    return scan({ home: B, shown: S, platform: platform as Platform, catalog, now, waitSec: Number(wait), read: readSources, onRead: opts.onRead });
+    return scan({ home: B, shown: S, platform: platform as Platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead });
   };
   if (signalsOnly) {
     const r = signals();

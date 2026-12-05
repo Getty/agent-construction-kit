@@ -9,7 +9,17 @@ Revision history for agent-construction-kit
       tokens, .env files, password stores and browser profiles are never
       opened or printed; the content of a source (ssh-hosts, git-remotes,
       project-names, history) is read only after --read names it, and only
-      host names, project names and command names with counts come out.
+      host names, project names and command names with counts come out. No
+      path through a symbolic link, no file with a second hard link and no file
+      that starts as a key is opened; history shows only built-ins and programs
+      on PATH and skips continuation lines and here-documents; a duplicate key
+      in the catalog is an error. New: hints (publisher, maintainer,
+      commercial) from the existence of registry logins and from the git
+      checkouts, --read registry-keys (registry host names of .npmrc,
+      .docker/config.json and gh/hosts.yml, never a value), --read env-names
+      (provider key variable names, with an offer of a claude-with wrapper per
+      provider), the owners of git remotes, whether Ollama is installed, and
+      memory, cores and free disk space.
     - Agents name their skills in a top-level skills: list, which Claude Code
       loads when it starts the agent; the team build writes it so, and the
       briefing plugin is no longer a dependency. ack-team check reads that
