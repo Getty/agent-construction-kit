@@ -28,7 +28,7 @@ Run the tests: `python3 -m unittest discover -s tests -v`; with Bun: `bun run ch
 Start Claude in this folder. The session you talk to hands the work to the right agent.
 
 - `ack-scout`: reads and reports, changes nothing.
-- `ack-worker-scripts`: changes the code under `bin/` and `share/`.
+- `ack-worker-scripts`: changes the code under `src/`, `bin/` and `share/`, and rebuilds `dist/`.
 - `ack-worker-skill`: changes the procedure under `skills/` and `README.md`.
 - `ack-test-writer`: writes the tests.
 - `ack-reviewer`: checks finished work and runs the tests, changes nothing.

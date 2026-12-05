@@ -38,7 +38,11 @@ session. Statuses: `ok`, `missing`, `warn`, `info`.
 | `tool:claude-code-proxy` | `info` | not installed; needed only for OpenAI (step 3 of [machine.md](machine.md)) |
 | `tool:claude-code-proxy` | `ok` | installed; "(not on PATH)" after its path is fine, the kit finds it there |
 | `tool:uvx` | `info` | needed only for MiniMax's extra tools (below) |
-| `tool:curl` | `warn` | the proxy check and the local-model search need curl; offer to install it with the system's package manager |
+| `tool:download` | `ok` | `curl` or `wget` is there; the getty-bun starter downloads Bun with it (no such line on Windows) |
+| `tool:download` | `missing` | neither is installed and Bun is not either: the kit cannot load Bun; offer curl from the system's package manager |
+| `tool:download` | `warn` | neither is installed, but Bun is: only a hint, a Bun update could not be downloaded |
+| `plugin:superpowers` | `missing`, `warn` | Claude Code: required; `missing` is exit 1 (machine.md, "superpowers"); `warn` "disabled": the kit does not load until it is enabled |
+| `plugin:superpowers:codex`, `plugin:superpowers:hermes` | `warn` | only when that harness is installed: superpowers is missing or not enabled; the brainstorming runs much worse; offer the install, exit stays 0; `info` means the harness is not installed |
 | `tool:karr` | `info` | not used for machine setup |
 | `kit-data` | `info` | nothing installed yet; the first `install` creates it |
 | `kit-data` | `warn` | the starters run an older copy of the kit's files than the plugin has (it updated since); take one `wrapper:<name>` line with status `ok` and run `install <name> --permissions <mode>` with the permissions it shows, which refreshes the copy for every starter (no such line: nothing runs the copy; leave it) |
@@ -141,8 +145,8 @@ service need a key under that variable (then `key-edit` as usual; without it the
 definition is a local model that needs none).
 
 `probe-local` asks ports 11434, 1234, 8000 and 8080 on this machine and prints
-`local<TAB><url><TAB><model>` per model. No line: no server found. "curl is not
-installed" on stderr: it could not look.
+`local<TAB><url><TAB><model>` per model. No line: no server found. The probe needs no
+curl: it asks over HTTP itself.
 
 `ack-wrappers uninstall <name>` removes a starter the kit made (`wrapper<TAB>removed<TAB>...`);
 for a foreign file it exits 3 and leaves it alone. `ack-wrappers dir` prints

@@ -58,9 +58,11 @@ dependencies. Claude Code installs superpowers, a plugin of another marketplace
 (`claude-plugins-official`), only when the marketplace that lists the kit allows it
 (`allowCrossMarketplaceDependenciesOn`) or you have installed it yourself; if the kit does
 not load, run `claude plugin install superpowers@claude-plugins-official` and then
-`/reload-plugins`. On Codex and Hermes nothing enforces it: install superpowers there
-yourself (`codex plugin add superpowers@openai-curated-remote`,
-`hermes plugins install obra/superpowers --enable`). `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
+`/reload-plugins`. Without superpowers the kit does not load on Claude Code. On Codex and
+Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the brainstorming runs
+much worse; install superpowers there yourself (`codex plugin add superpowers@openai-curated-remote`,
+`hermes plugins install obra/superpowers --enable`; both forms come from those tools'
+documentation and source, not run on a host). `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
 same. Then type `/agent-setup` in your home folder to set up the admin and the teams of
 all your areas of work, or in a project folder to build that one team; `/agent-machine`
 sets up the machine first.

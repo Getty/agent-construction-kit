@@ -409,7 +409,7 @@ function isExecutable(p) {
   }
 }
 function onPath(name, env = process.env) {
-  const exts = process.platform === "win32" ? ["", ".exe"] : [""];
+  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".ps1"] : [""];
   for (const dir of (env["PATH"] ?? "").split(delimiter)) {
     if (dir === "")
       continue;
@@ -1818,7 +1818,7 @@ function libCheck(share, env) {
 
 // src/cmd/doctor.ts
 import { spawnSync as spawnSync5 } from "child_process";
-import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync7 } from "fs";
+import { accessSync as accessSync3, constants as constants3, readdirSync as readdirSync4, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync7 } from "fs";
 import { join as join2 } from "path";
 
 // src/cmd/sysio.ts
@@ -1979,6 +1979,27 @@ function readTabs(line, n) {
   }
   out.push(rest.replace(/\t+$/, ""));
   return out;
+}
+function bunSlotPresent(root, env) {
+  let pin = "";
+  try {
+    pin = String(JSON.parse(readFileSync6(join2(root, "package.json"), "utf8")).gettyBun?.bunVersion ?? "");
+  } catch {}
+  const base = join2(env["GETTY_HOME"] || join2(homeOf(env), ".getty"), "runtimes", "bun");
+  const hasBin = (dir) => {
+    try {
+      return readdirSync4(dir).some((t) => isReadable(join2(dir, t, "bin", process.platform === "win32" ? "bun.exe" : "bun")));
+    } catch {
+      return false;
+    }
+  };
+  if (pin !== "")
+    return hasBin(join2(base, pin));
+  try {
+    return readdirSync4(base).some((v) => hasBin(join2(base, v)));
+  } catch {
+    return false;
+  }
 }
 var firstLine = (s) => s.split(`
 `)[0];
@@ -2206,7 +2227,7 @@ ack-doctor: reinstall agent-construction-kit.
     if (s.state === "enabled") {
       emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
     } else if (s.state === "disabled") {
-      emit("plugin:superpowers", "warn", "superpowers is installed but disabled; run: claude plugin enable superpowers");
+      emit("plugin:superpowers", "warn", "superpowers is installed but disabled, and the kit does not load while it is disabled; run: claude plugin enable superpowers");
     } else {
       emit("plugin:superpowers", "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; run: ${install}`, true);
     }
@@ -2239,7 +2260,7 @@ ack-doctor: reinstall agent-construction-kit.
     const r = await bounded(15, b, h.args, env);
     const list = r.code === 0 ? h.parse(r.out) : null;
     if (list === null) {
-      emit(name, "warn", `${NOASK.replace("claude", h.bin)}, so this required line is not counted as missing${AGAIN}`);
+      emit(name, "warn", `${NOASK.replace("claude", h.bin)}${AGAIN}`);
       continue;
     }
     const mine = list.filter((e) => e.name === "superpowers");
@@ -2248,7 +2269,7 @@ ack-doctor: reinstall agent-construction-kit.
     else if (mine.length > 0)
       emit(name, "warn", `superpowers is installed but not enabled; run: ${h.enable}`);
     else
-      emit(name, "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; run: ${h.install}`, true);
+      emit(name, "warn", `superpowers is not installed; without it the brainstorming runs much worse in ${h.id}; run: ${h.install}`);
   }
   pluginLine("mattpocock-skills", false);
   const toolLine = (n, missingDetail, missingStatus) => {
@@ -2258,6 +2279,18 @@ ack-doctor: reinstall agent-construction-kit.
     else
       emit(`tool:${n}`, missingStatus, missingDetail);
   };
+  const downloadLine = () => {
+    if (process.platform === "win32")
+      return;
+    const p = onPath("curl", env) || onPath("wget", env);
+    if (p !== "") {
+      emit("tool:download", "ok", p);
+    } else if (bunSlotPresent(opts.root, env)) {
+      emit("tool:download", "warn", "neither curl nor wget is installed; Bun is installed, but a Bun update could not be downloaded; install curl with the system's package manager");
+    } else {
+      emit("tool:download", "missing", "Bun cannot be downloaded: neither curl nor wget is installed and Bun is not installed yet; install curl with the system's package manager and run this again", true);
+    }
+  };
   toolLine("karr", "not installed (optional)", "info");
   const proxy = findProxy(env);
   if (proxy !== null)
@@ -2265,7 +2298,7 @@ ack-doctor: reinstall agent-construction-kit.
   else
     emit("tool:claude-code-proxy", "info", "not installed (optional)");
   toolLine("uvx", "needed only for the MiniMax MCP server", "info");
-  toolLine("curl", "not installed; the proxy check needs it", "warn");
+  downloadLine();
   const data = paths.dataDir;
   if (isReadable(`${data}/VERSION`)) {
     let have = "";
@@ -2309,7 +2342,7 @@ function runDoctor(root) {
 
 // src/cmd/survey.ts
 import { spawnSync as spawnSync6 } from "child_process";
-import { existsSync as existsSync3, lstatSync as lstatSync3, readdirSync as readdirSync4, readFileSync as readFileSync7, statSync as statSync8 } from "fs";
+import { existsSync as existsSync3, lstatSync as lstatSync3, readdirSync as readdirSync5, readFileSync as readFileSync7, statSync as statSync8 } from "fs";
 import { join as join3 } from "path";
 var TAB2 = "\t";
 
@@ -2349,7 +2382,7 @@ function existsOrLink(p) {
 }
 function entries(dir) {
   try {
-    return readdirSync4(dir).filter((n) => !n.startsWith(".")).sort(byteCmp);
+    return readdirSync5(dir).filter((n) => !n.startsWith(".")).sort(byteCmp);
   } catch {
     return [];
   }
@@ -2575,7 +2608,7 @@ function runSurvey(args, root) {
 
 // src/cmd/repo.ts
 import { spawnSync as spawnSync7 } from "child_process";
-import { accessSync as accessSync4, constants as constants4, existsSync as existsSync4, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
+import { accessSync as accessSync4, constants as constants4, existsSync as existsSync4, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync8, rmSync, statSync as statSync9, writeFileSync, writeSync as writeSync3 } from "fs";
 
 // src/cmd/repo-help.ts
 var REPO_HELP = [
@@ -2682,7 +2715,7 @@ function lexists(p) {
 var byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function glob(dir) {
   try {
-    return readdirSync5(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
+    return readdirSync6(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
   } catch {
     return [];
   }
@@ -2795,7 +2828,7 @@ function countTests(dir) {
   const walk = (d, depth) => {
     let entries;
     try {
-      entries = readdirSync5(d, { withFileTypes: true });
+      entries = readdirSync6(d, { withFileTypes: true });
     } catch {
       return;
     }
@@ -4063,7 +4096,7 @@ import {
   mkdirSync as mkdirSync3,
   mkdtempSync,
   openSync as openSync3,
-  readdirSync as readdirSync6,
+  readdirSync as readdirSync7,
   readFileSync as readFileSync10,
   readSync as readSync2,
   readlinkSync,
@@ -4074,6 +4107,7 @@ import {
   statSync as statSync11,
   writeFileSync as writeFileSync3
 } from "fs";
+import { request as httpRequest } from "http";
 import { tmpdir } from "os";
 import { delimiter as delimiter2, dirname as dirname3, join as join5 } from "path";
 import { isatty as isatty2 } from "tty";
@@ -4402,7 +4436,7 @@ class Wrappers {
         continue;
       let names;
       try {
-        names = readdirSync6(d);
+        names = readdirSync7(d);
       } catch {
         continue;
       }
@@ -4628,7 +4662,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or fix its permissions.");
         throw new Quit(2);
       }
-      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync6(data).length > 0) {
+      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync7(data).length > 0) {
         this.err(`ack-wrappers: ${data} exists, is not empty and was not made by agent-construction-kit.`);
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or empty this one.");
         throw new Quit(2);
@@ -4737,7 +4771,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     writeFileSync3(`${data}/.ack-data`, `agent-construction-kit data directory; the kit overwrites its files here
 `);
     if (isDir5(`${data}/providers`)) {
-      for (const n of readdirSync6(`${data}/providers`)) {
+      for (const n of readdirSync7(`${data}/providers`)) {
         if (!(n.endsWith(".conf") || n.endsWith(".mcp.json")))
           continue;
         const f = `${data}/providers/${n}`;
@@ -4764,7 +4798,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       const walk = (rel) => {
         const dir = rel === "" ? srcBase : `${srcBase}/${rel}`;
         chmodSync2(rel === "" ? dstBase : `${dstBase}/${rel}`, 493);
-        for (const e of readdirSync6(dir, { withFileTypes: true })) {
+        for (const e of readdirSync7(dir, { withFileTypes: true })) {
           const r = rel === "" ? e.name : `${rel}/${e.name}`;
           if (e.isDirectory())
             walk(r);
@@ -5491,22 +5525,37 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       ids = [...flat.matchAll(/"id" *: *"([^"]*)"/g)].map((m) => m[1]);
     return ids.length > 0 ? ids : null;
   }
-  static async fetchBody(url) {
-    const saved = [process.env["NO_PROXY"], process.env["no_proxy"]];
-    process.env["NO_PROXY"] = process.env["no_proxy"] = "*";
-    try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(2000) });
-      return await r.text();
-    } catch {
-      return null;
-    } finally {
-      for (const [k, v] of [["NO_PROXY", saved[0]], ["no_proxy", saved[1]]]) {
-        if (v === undefined)
-          delete process.env[k];
-        else
-          process.env[k] = v;
-      }
-    }
+  static fetchBody(url) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (r) => {
+        if (!settled) {
+          settled = true;
+          resolve(r);
+        }
+      };
+      const timer = setTimeout(() => {
+        req.destroy();
+        finish(null);
+      }, 2000);
+      const req = httpRequest(url, { method: "GET", agent: false }, (res) => {
+        const parts = [];
+        res.on("data", (c) => parts.push(c));
+        res.on("end", () => {
+          clearTimeout(timer);
+          finish(Buffer.concat(parts).toString("utf8"));
+        });
+        res.on("error", () => {
+          clearTimeout(timer);
+          finish(null);
+        });
+      });
+      req.on("error", () => {
+        clearTimeout(timer);
+        finish(null);
+      });
+      req.end();
+    });
   }
   async cmdProbeLocal(args) {
     this.parse(args, "");

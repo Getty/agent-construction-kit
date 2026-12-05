@@ -10,10 +10,16 @@ A Claude Code plugin that sets up a machine and a repository for agent teams
 
 ## Layout
 
-- `bin/`: the commands `ack-doctor`, `ack-wrappers`, `ack-proxy`, `ack-repo`, `ack-team`.
-  Each starts with a comment header: usage, the lines it prints, its exit codes.
-- `share/lib.sh`: functions the commands source (`. "$SHARE/lib.sh"`); no JSON reading;
-  `share/claude-with`: the launcher behind every `claude_with_<name>`
+- `src/` (TypeScript on getty-bun, `src/cmd/*.ts` one per command, `src/lib/` shared, `*.test.ts`
+  Bun tests) is bundled to `dist/ack.js` (`bun run build`; `bun run check-dist` fails when it is
+  stale); `bootstrap/getty-bun.sh` and `.ps1` are the starters that run it; `package.json`
+  pins Bun (`gettyBun.bunVersion`).
+- `bin/`: the commands `ack-doctor`, `ack-wrappers`, `ack-proxy`, `ack-repo`, `ack-team`,
+  `ack-survey`: bash shims that start `dist/ack.js`. Each starts with a comment header: usage,
+  the lines it prints, its exit codes.
+- `share/lib.sh`: the bash original of the library; no shim sources it any more, the tests
+  use it as the oracle of `src/lib` and `ack-wrappers install` copies it into the starters' data
+  folder; `share/claude-with`: the launcher behind every `claude_with_<name>`
   starter; `share/providers/*.conf`: one provider definition each.
 - `skills/agent-setup`, `skills/agent-machine`, `skills/agent-tune`: the three commands
   (SKILL.md each, `disable-model-invocation`); `references/*.md`: opened only when a step
@@ -33,6 +39,8 @@ line names, statuses and exit codes, and the references document each.
 
 ## Tests
 
+- Bun side: `bun run check` (typecheck, `bun test --timeout=30000 ./src/`, `check-dist`,
+  `check-starters`); needs `bun install --frozen-lockfile` once, with the pinned Bun.
 - All: `python3 -m unittest discover -s tests -v` (`CLAUDE.md`). CI calls `python`, not
   `python3`, since Windows has no `python3` name (`ci.yml`).
 - One file: `python3 -m unittest discover -s tests -p 'test_team.py' -v`.

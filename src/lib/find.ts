@@ -24,9 +24,9 @@ export function isExecutable(p: string): boolean {
   }
 }
 
-/** `type -P NAME`: the first executable file called NAME on PATH (NAME.exe on Windows), or "". */
+/** `type -P NAME`: the first executable file called NAME on PATH (NAME, NAME.exe, NAME.cmd, NAME.ps1 on Windows), or "". */
 export function onPath(name: string, env: Env = process.env): string {
-  const exts = process.platform === "win32" ? ["", ".exe"] : [""];
+  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".ps1"] : [""];
   for (const dir of (env["PATH"] ?? "").split(delimiter)) {
     if (dir === "") continue;
     for (const ext of exts) {

@@ -33,6 +33,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { isatty } from "node:tty";
@@ -758,7 +759,7 @@ class Wrappers {
         else chmodSync(`${data}/${rel}`, head(`${data}/${rel}`, 2).startsWith("#!") ? 0o755 : 0o644);
       }
     }
-    // ack-doctor compares this with the plugin's share/ to tell that a refresh is due
+    // ack-doctor compares this with the plugin's files (share/, bootstrap/, dist/) to tell that a refresh is due
     rmSync(`${data}/.ack-sum`, { force: true });
     const sum = kitSum(this.root);
     if (sum !== null) writeFileSync(`${data}/.ack-sum`, `${sum}\n`);
@@ -1430,22 +1431,38 @@ class Wrappers {
     return ids.length > 0 ? ids : null;
   }
 
-  /** GET url over HTTP without any proxy (the way `curl --noproxy '*'` did): the body, or null when nothing answers within 2 s. */
-  private static async fetchBody(url: string): Promise<string | null> {
-    // Bun's fetch follows HTTP_PROXY even for 127.0.0.1; NO_PROXY=* switches that off for this call
-    const saved = [process.env["NO_PROXY"], process.env["no_proxy"]];
-    process.env["NO_PROXY"] = process.env["no_proxy"] = "*";
-    try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(2000) });
-      return await r.text();
-    } catch {
-      return null;
-    } finally {
-      for (const [k, v] of [["NO_PROXY", saved[0]], ["no_proxy", saved[1]]] as const) {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
-      }
-    }
+  /** GET url over HTTP without any proxy (node:http uses none; the way `curl --noproxy '*'` did): the body, or null when nothing answers within 2 s. */
+  private static fetchBody(url: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (r: string | null) => {
+        if (!settled) {
+          settled = true;
+          resolve(r);
+        }
+      };
+      const timer = setTimeout(() => {
+        req.destroy();
+        finish(null);
+      }, 2000);
+      const req = httpRequest(url, { method: "GET", agent: false }, (res) => {
+        const parts: Buffer[] = [];
+        res.on("data", (c: Buffer) => parts.push(c));
+        res.on("end", () => {
+          clearTimeout(timer);
+          finish(Buffer.concat(parts).toString("utf8"));
+        });
+        res.on("error", () => {
+          clearTimeout(timer);
+          finish(null);
+        });
+      });
+      req.on("error", () => {
+        clearTimeout(timer);
+        finish(null);
+      });
+      req.end();
+    });
   }
 
   private async cmdProbeLocal(args: string[]): Promise<number> {

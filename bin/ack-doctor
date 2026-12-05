@@ -5,7 +5,12 @@
 # It installs nothing and starts no proxy. It asks claude, git and skilletor
 # for their version or lists; skilletor's launcher, without Node.js, may then fetch and
 # cache its pinned binary, and each bounded call keeps its output in a temporary
-# directory that it removes.
+# directory that it removes. Where codex or hermes is installed it also asks it for its
+# plugin list (`codex plugin list --json`, `hermes plugins list --json`, 15 s each).
+# superpowers: plugin:superpowers (Claude Code) is required, missing is exit 1;
+# plugin:superpowers:codex and :hermes only warn, never change the exit code.
+# tool:download (Linux and macOS): curl or wget, which the getty-bun starter needs to
+# download Bun; missing (exit 1) only when Bun is not installed either.
 
 # The command itself is src/cmd/doctor.ts, bundled into dist/ack.js and run by the
 # getty-bun starter; this file stays the entry point and the header above describes it.

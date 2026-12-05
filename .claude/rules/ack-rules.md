@@ -6,13 +6,13 @@
 | Work | Agent |
 |---|---|
 | finding out where something is, how it works | `ack-scout` |
-| code under `bin/` and `share/` | `ack-worker-scripts` |
+| code under `src/`, `bin/` and `share/`, and the rebuilt `dist/` | `ack-worker-scripts` |
 | the procedure under `skills/`, and `README.md` | `ack-worker-skill` |
 | tests under `tests/` | `ack-test-writer` |
 | checking finished work | `ack-reviewer` |
 | commits, changelog (`Changes`), release check | `ack-release-manager` |
 
-Behaviour-relevant here: `bin/`, `share/`, `skills/`, `README.md`, `tests/`; a change there
+Behaviour-relevant here: `src/`, `dist/`, `bin/`, `share/`, `bootstrap/`, `skills/`, `README.md`, `tests/`; a change there
 goes to its agent, which is briefed. `README.md` counts because `tests/test_skill.py` checks it.
 
 ## What the main agent does itself
@@ -78,6 +78,9 @@ can write there; none is wired to the AI, the user brings single entries in as c
 - No script overwrites a file it did not create unless `--replace` is given; with it, the
   original is saved as `<name>.bak-YYYY-MM-DD`, since the user's own starters and
   definitions sit in the same folders.
+- `ACK_PROBE_PORTS` (comma separated ports) is a test hook of `ack-wrappers probe-local`: it
+  replaces the ports 11434, 1234, 8000 and 8080, so a test can start a fake server on a free
+  port. No user sets it.
 - Tests use a sandbox HOME and dummy keys (`Sandbox` in `tests/helpers.py`), never the
   real home or real keys, since the commands write starters, key files and shell
   profiles below HOME.

@@ -1,6 +1,21 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+    - superpowers is required: the kit declares it as a dependency of the
+      plugin (on Claude Code the kit does not load without it), ack-doctor
+      reports it on Claude Code as plugin:superpowers (missing is exit 1) and
+      on Codex and Hermes as plugin:superpowers:codex and :hermes, which only
+      warn (exit 0) that the brainstorming runs much worse; the setup offers
+      the install and goes on without it after a no. The team the kit builds
+      starts from a worker and a reviewer that use superpowers. Marketplace
+      note: Claude Code installs a dependency from another marketplace only
+      when the marketplace allows it (allowCrossMarketplaceDependenciesOn).
+    - ack-doctor: tool:curl is now tool:download (curl or wget, the tools of
+      the getty-bun starter; none on Windows); probe-local asks over HTTP
+      itself and needs no curl; on Windows a program is also found as .cmd
+      or .ps1. After this upgrade every existing install reports kit-data
+      warn once, since the starters' copy now covers bootstrap/ and dist/ as
+      well: running ack-wrappers install once again refreshes it.
     - Agents name their skills in a top-level skills: list, which Claude Code
       loads when it starts the agent; the team build writes it so, and the
       briefing plugin is no longer a dependency. ack-team check reads that

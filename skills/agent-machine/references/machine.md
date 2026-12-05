@@ -25,6 +25,8 @@ and offer the optional ones each in its own message (other statuses:
 | `git` | macOS: `xcode-select --install`. Linux: the user runs `sudo apt install git` (or their system's equivalent) in a terminal window, as it asks for their password |
 | `claude` | not on PATH: Claude Code's installer, below the table |
 | `plugin:superpowers` (required) | `claude plugin install superpowers@claude-plugins-official`: planning, brainstorming, test-first work, review; see "superpowers" below |
+| `plugin:superpowers:codex`, `plugin:superpowers:hermes` (only when that harness is installed; a warning) | no stop, exit 0: `codex plugin add superpowers@openai-curated-remote` / `hermes plugins install obra/superpowers --enable`, after a yes |
+| `tool:download` (Linux and macOS; Windows has no such line) | missing: neither `curl` nor `wget`, and Bun is not installed, so the kit cannot load Bun; the user installs curl with the system's package manager (`sudo apt install curl`, on macOS curl is there). Bun already installed: only a hint |
 | `plugin:mattpocock-skills` (optional) | `claude plugin install mattpocock-skills@claude-plugins-official`: a few extra skills for design words; the team builds without it |
 
 Claude Code's installer: `curl -fsSL https://claude.ai/install.sh | bash`; on Windows
@@ -35,15 +37,20 @@ run an old copy): `install` one starter a `wrapper:` line shows, with its permis
 
 ## superpowers
 
-Building a team and brainstorming need the plugin superpowers; without it neither runs.
+Building a team and brainstorming need the plugin superpowers. There is no reduced version
+of the kit's own: on Claude Code it is a hard requirement (`plugin.json` `dependencies`, and
+`ack-doctor` says `missing`, exit 1); on Codex and Hermes `ack-doctor` only warns, loudly
+("without it the brainstorming runs much worse"), with the install command, exit 0.
 Offer it with its purpose ("The team is planned and checked with a free add-on for Claude
-Code, superpowers. May I install it? I recommend yes."), install it only after a yes; on a
-no, say that the team cannot be built without it and stop. mattpocock-skills is an extra:
+Code, superpowers. May I install it? I recommend yes."), install it only after a yes. On
+Claude Code a no means the kit cannot load: say so and stop. On Codex and Hermes a no means
+go on without it: say honestly what is missing; the warning comes back on every run until it
+is installed. mattpocock-skills is an extra:
 offer it after, never instead of superpowers, and the build never waits for it. The rule
 "With superpowers" in the project rules is always written; it does not depend on a
 `plugin:superpowers` line.
 
-| Harness | Install | Check (read the JSON; the exit code is 0 also when it is absent) |
+| Harness | Install | Check (read the JSON; the exit code is 0 also when it is absent). Not run on a host unless marked: the Codex and Hermes forms come from their documentation and source |
 |---|---|---|
 | Claude Code | `claude plugin install superpowers@claude-plugins-official`, then `/reload-plugins` | `claude plugin list --json`: an `id` starting `superpowers@`, `enabled` true |
 | Codex | `codex plugin add superpowers@openai-curated-remote`, or the app, Plugins | `codex plugin list --json`: `installed[]` with `name` `superpowers`, `enabled` true; Codex has no dependency field, so nothing enforces it |
@@ -61,8 +68,9 @@ that lists the kit allows it (`allowCrossMarketplaceDependenciesOn` holds
 `claude-plugins-official`), or the user has already installed superpowers in the same
 scope. Tell the user in one sentence when this matters: "Claude Code only installs a
 plugin from another source with this allowance; if the kit does not load, install
-superpowers first, then reload." A kit that loads without superpowers (disabled, removed):
-`claude plugin enable superpowers`, or the install line above.
+superpowers first, then reload." Without superpowers (disabled or removed) the kit does not
+load: `claude plugin enable superpowers`, or the install line above; the `warn`
+line `plugin:superpowers` says "disabled".
 
 ## Skilletor
 

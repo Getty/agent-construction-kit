@@ -1,27 +1,28 @@
 # The setup conversation: talk first, then build
 
 Status: DRAFT for discussion with the maintainer. Not built, not part of any skill text.
-Written 2026-12-05 for card `superpowers-required-skill` (hub: agent-developer). The generic
+Written 2026-12-05 alongside the change that makes superpowers required. The generic
 parts are open on purpose; section 8 lists what the maintainer still has to decide.
 
 ## 1. What the maintainer wants (his words, in sense)
 
 `/agent-setup` and `/agent-machine` start with talking. The AI first analyses the situation
-and collects factors, then asks the user for their thoughts. In the home folder (`~/`) the
+and collects factors, then asks the user for their thoughts. In the user's home folder the
 machine setup applies; in a folder, the repository. It reads what is there: files, the shell
-history in the home folder, and the hosts in `~/.ssh/config`, the latter only after an
+history in the home folder, and the hosts in the SSH client's config file, the latter only after an
 explicit question whether it may use them to see what the user does on other hosts. After
 that comes brainstorming (`superpowers:brainstorming`, on Hermes explicitly by
-`skill_view("superpowers:brainstorming")`) with the model of the hubs: the user's tasks
+`skill_view("superpowers:brainstorming")`) with the model of a hub folder (one coordinating agent over groups of agents): the user's tasks
 (developer or not) are spread over clever groups of agents, for example a
-`sunriser-developer` as its own Claude Code agent with subagents for customer and project.
+`<customer>-developer` as its own Claude Code agent with subagents for the customer's work
+and for each of its projects.
 The goal is one large plan that the user approves and the team carries out.
 
 ## 2. Phases
 
 | # | Phase | What happens | Ends with |
 |---|---|---|---|
-| 0 | Gate | Step 0 as today: the model of this session must be Opus or Fable class; `ack-doctor` has no `missing` required line (superpowers included, see the required-skill card). | go / stop |
+| 0 | Gate | Step 0 as today: the model of this session must be Opus or Fable class; `ack-doctor` has no `missing` required line (superpowers included on Claude Code). | go / stop |
 | 1 | Recognize | Where was the command typed: home folder, admin folder, a folder with a repository, an empty folder, a desktop or drive. `ack-repo inspect` and `ack-survey` already say this (`home`, `git`, `shape=hub`). Home: machine mode first (`/agent-machine` content), then the home start. Folder: the repository. | one sentence to the user: what I think this is |
 | 2 | Collect, with consent per source | Read what the sources of section 3 give, one consent per source. Output: a list of factors (what the user does, where, with what, how often), each with its source. No file contents beyond what the consent names. | the factor list, shown to the user in plain words |
 | 3 | Ask | The AI asks for the user's thoughts, one question per message, each with a recommendation ("What do you do on this computer?" stays the opening). Anything the sources could not tell. The user may correct or strike any factor. | confirmed factors |
@@ -39,7 +40,7 @@ Brainstorming and the plan stay with the main agent because they need the user (
 | Folder names in `~/`, repository dates | names, existence, last commit date | one yes, as today (`ack-survey`) | decided on 2026-11-19; unchanged |
 | Files of the folder (README, manifests, CI, ADRs, `git log`) | contents | none beyond the yes to analyse this folder; `ack-repo inspect` reads only | as `team-analysis.md` today |
 | Shell history in `~/` | command names and first words, grouped by count and tool; no arguments, no lines with key-like words | explicit yes for this source, saying what is taken | new; history can hold keys and passwords typed inline, so redaction is part of the design, not an option |
-| `~/.ssh/config` | only `Host` names and `HostName` values; never `IdentityFile` paths' contents, never key files | explicit yes, with the stated purpose: "to see what you do on other hosts" | new; reading the config does not connect anywhere |
+| SSH client config (`~/.ssh/config`) | only `Host` names and `HostName` values; never `IdentityFile` paths' contents, never key files | explicit yes, with the stated purpose: "to see what you do on other hosts" | new; reading the config does not connect anywhere |
 | What the user does on those hosts | nothing is read there | a separate yes per host, if ever | out of the first version: no connection leaves this machine unasked (open question 3) |
 | Accounts known to `gh`, `glab`, `.gitconfig` | account names and hosts (`ack-repo inspect` `account` lines) | as today | unchanged |
 
@@ -55,7 +56,7 @@ answer and the factor list simply lacks it.
 Carries over:
 
 - Home start and folder start are two equal entries of `/agent-setup`; home mode needs the
-  admin folder, which holds no card for itself in `~/`.
+  admin folder, which holds no card for itself in the home folder.
 - One plan, one yes; areas without real work become proposal cards, not teams; the user may
   strike any line; nothing is written into the home folder itself.
 - The admin hands work to an area team by a card (base), card plus message to a running
@@ -78,12 +79,12 @@ Conflicts (decisions for the maintainer):
    contradiction, but `team-home.md` question order and its tests change.
 4. **Size of the result.** Today: the admin plus every confirmed area with real work. New:
    a group model with agents and subagents per group. The "area team" of the old design is
-   one team per folder; a group may span several folders (a `sunriser-developer` covers
-   customer and project). `OWNERS` then needs a rule for a group that owns paths in several
+   one team per folder; a group may span several folders (a `<customer>-developer` covers
+   its customer and its project). `OWNERS` then needs a rule for a group that owns paths in several
    repositories (today `OWNERS` is per repository).
 5. **"Not in this version: a survey of the machine"** (`agent-machine` SKILL.md) contradicts
    machine mode first in the home folder; it goes when the machine survey is built.
-6. **Budget.** `SKILL.md` at most 120 lines (`agent-setup` has 119), every team reference
+6. **Budget.** `SKILL.md` at most 120 lines (`agent-setup` has 120, the limit), every team reference
    below 200 lines (`team-analysis.md` and others sit at 199). The phases need a new
    reference (`setup-conversation.md`) and the existing ones give lines back.
 7. **Brainstorming's own flow.** `superpowers:brainstorming` ends in a written spec and
@@ -92,24 +93,22 @@ Conflicts (decisions for the maintainer):
 
 ## 5. Grouping: where to split, where not
 
-Evidence, from the hub (`docs/specs/agentflow-einheit.md`, "Agent-Teams neu denken") and
-the `controlling` findings of 2026-12-01 (`urteile-dev-sitzungen`, `nacharbeit-nach-review`).
-All of it is measured on the maintainer's own Claude Code history, not on other users:
+Evidence, from measurements of one maintainer's own Claude Code history (a single user's
+work, not a sample of users):
 
-- 242 of 490 agents never ran; in repositories with sessions 141 of 383. An agent that is
-  planned and not needed is the common failure, not a missing agent.
-- 72.8 % of output tokens sit in subagents; `general-purpose` ran 136 times, 94 of them in
-  `skills`. A named team in place of `general-purpose` is the suggestion there.
+- About half of the agents that teams had defined never ran. An agent that is planned and
+  not needed is the common failure, not a missing agent.
+- Most output tokens sit in subagents, and a large share of the subagent runs used the
+  catch-all `general-purpose`. A named team in place of `general-purpose` is the suggestion.
 - Rework after review is a property of the work, not of the form: "the worker should run the
-  reviewer's checks first" is not supported (`nacharbeit-nach-review`).
-- 60 repositories under `~/dev` have no session, 35 of them a team.
-- `controlling` has no finding yet on "where to split, where not"; the card is open on its
-  board (hub spec, 2026-12-02). Everything below is derived from the kit's present rules,
-  not measured.
+  reviewer's checks first" is not supported by that history.
+- Many repositories have no session at all, some of them with a team.
+- There is no measurement yet on "where to split, where not". Everything below is derived
+  from the kit's present rules, not measured.
 
 Rules, as a draft:
 
-1. **Core is worker and reviewer** (hub decision 2026-12-04). Everything else is an addition
+1. **Core is worker and reviewer** (decision 2026-12-04). Everything else is an addition
    with a stated reason: test-writer only when tests are a separate assignment, scout only
    for a bounded investigation, release-manager only when selected as committer.
 2. **Split only at a boundary that helps**: a different context (what must be known), a
@@ -140,7 +139,8 @@ A rule counts as a rule only once `controlling` can measure it; until then each 
   back.
 - A new read-only source in `ack-survey` or a sibling (history summary, ssh host names),
   with redaction; that is `bin/` and `src/` work, not skill work.
-- `ack-doctor`: superpowers `missing` is an error (other worker), which gates phase 0.
+- `ack-doctor`: superpowers `missing` is an error on Claude Code and gates phase 0; on Codex and
+  Hermes it is a warning only (both done).
 - Tests: wording tests in `tests/test_skill.py` for the consent sentences; a test that
   nothing in the history summary can contain a key-like line.
 
@@ -159,13 +159,13 @@ kit's own rule forbids.
 3. May the AI ever look at what the user does on another host (a connection, read-only)? The
    old design says no; the wish says "see what the user does on other hosts", which could
    also mean the history on this machine (`ssh <host>` lines). Which one?
-4. Is a group (`sunriser-developer`) one folder, like a hub, or may it span several
+4. Is a group (`<customer>-developer`) one folder, like a hub, or may it span several
    repositories? If it spans, how is ownership written (`OWNERS` per repository today)?
 5. Is the plan of phase 5 the plan of `superpowers:writing-plans`, or the kit's own
    short plan built from the brainstorming spec?
-6. Codex and Hermes: does `/agent-setup` run there at all (the doctor lines read
-   `claude plugin list` only)? Or does this design describe Claude Code and only name the
-   skill call for the others?
+6. Codex and Hermes: the doctor now also reads their plugin lists, and only warns when
+   superpowers is missing there. Does `/agent-setup` itself run there at all, or does this
+   design describe Claude Code and only name the skill call for the others?
 7. Does the machine mode always come first in the home folder, or only when `ack-doctor`
    finds something to fix?
 8. How large may the first plan be before the user is asked to take part of it out (the old

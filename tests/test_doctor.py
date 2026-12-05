@@ -92,15 +92,16 @@ class DoctorTest(Sandbox):
         self.assertIn("plugin:superpowers\tmissing\t", r.stdout)
         self.assertIn("run: claude plugin install superpowers@claude-plugins-official\n", r.stdout)
 
-    def test_superpowers_in_codex_and_hermes_is_checked_when_they_are_installed(self):
+    def test_superpowers_missing_in_codex_is_a_warning_and_hermes_is_checked_when_they_are_installed(self):
         self.good()
         self.fake("codex", "#!/usr/bin/env bash\n"
                   '[ "$*" = "plugin list --json" ] && echo \'{"installed":[{"name":"briefing","enabled":true}],"available":[]}\'\n')
         self.fake("hermes", "#!/usr/bin/env bash\n"
                   '[ "$*" = "plugins list --json" ] && echo \'[{"name":"superpowers","status":"enabled"}]\'\n')
         r = self.doc()
-        self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("plugin:superpowers:codex\tmissing\t", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout)    # a warning on Codex and Hermes, never a stop
+        self.assertIn("plugin:superpowers:codex\twarn\t", r.stdout)
+        self.assertIn("brainstorming runs much worse in codex", r.stdout)
         self.assertIn("codex plugin add superpowers@openai-curated-remote", r.stdout)
         self.assertIn("plugin:superpowers:hermes\tok\t", r.stdout)
 
@@ -573,7 +574,8 @@ class RuntimeTest(Sandbox):
         entries = []
         if state in ("enabled", "disabled"):
             entries.append((name + "@getty", "user", state))
-        self.write("plugins.txt", plugin_blocks(*entries))
+        # superpowers stays installed: the exit code is the plugin's under test alone
+        self.write("plugins.txt", plugin_blocks(*entries, (SP, "user", "enabled")))
         if state == "unknown":
             self.write("claude-fails", "")     # the plugin list cannot be asked
 

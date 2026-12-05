@@ -22,6 +22,7 @@ SCRIPTS = sorted(p for p in (ROOT / "bin").iterdir() if p.is_file()) + \
 REFS = SKILL_DIR / "references"
 MACHINE_REFS = MACHINE_DIR / "references"
 MACHINE = MACHINE_REFS / "machine.md"
+PROVIDERS = MACHINE_REFS / "providers.md"
 TEAM_REFS = ("team-analysis.md", "team-answer-sheet.md", "team-agents.md", "team-rules.md",
              "team-board.md", "team-family.md", "team-second-copy.md", "team-without-code.md",
              "using-the-team.md", "team-home.md", "kind-admin.md")
@@ -312,7 +313,7 @@ class SkillTest(Sandbox):
         required = set(re.findall(r'\bemit\("([a-z:]+)", "missing", [^\n]*, true\);', doctor))
         required |= {"plugin:" + n for n in re.findall(r'^\s*pluginLine\("(\S+)", true\);',
                                                        doctor, re.M)}
-        self.assertEqual(len(required), 5, sorted(required))
+        self.assertEqual(len(required), 6, sorted(required))
         for name in sorted(required):
             self.assertIn("`%s`" % name, part["Step 1"], "Step 1 does not name `%s`" % name)
 
@@ -397,6 +398,10 @@ class SkillTest(Sandbox):
     def doctor_name_ok(self, name, doctor):
         if re.search(r'\bemit\(["`]%s["`]' % placeholder_re(name), doctor):
             return True
+        if re.fullmatch(r"plugin:superpowers:[a-z]+", name):   # templated: `plugin:superpowers:${h.id}`
+            harness = name.rsplit(":", 1)[1]
+            return bool(re.search(r"`plugin:superpowers:\$\{h\.id\}`", doctor)
+                        and re.search(r'^\s*id: "%s",\n\s*bin: ' % harness, doctor, re.M))
         group, sep, item = name.partition(":")      # plugin:skilletor via pluginLine("skilletor"
         return bool(sep and "<" not in item
                     and re.search(r'\bemit\(`%s:\$' % re.escape(group), doctor)
@@ -1484,6 +1489,21 @@ class SkillTest(Sandbox):
         self.assertIn("skilletor", deps)
         self.assertIn({"name": "superpowers", "marketplace": "claude-plugins-official"}, deps)
         self.assertNotIn("version", manifest)
+
+    def test_every_superpowers_and_download_line_of_the_doctor_is_documented(self):
+        # the Codex and Hermes lines are templated in doctor.ts (`plugin:superpowers:${id}`),
+        # so the line-name scan above cannot see them: read the harness ids instead
+        doctor = read(ROOT / "src" / "cmd" / "doctor.ts")
+        ids = re.findall(r'^\s*id: "([a-z]+)",\n\s*bin: ', doctor, re.M)
+        self.assertEqual(sorted(ids), ["codex", "hermes"])
+        step1 = squash(re.search(r"^## Step 1:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
+        for name in ["plugin:superpowers:" + i for i in ids] + ["tool:download"]:
+            for where, text in (("Step 1", step1), ("machine.md", squash(read(MACHINE))),
+                                ("providers.md", squash(read(PROVIDERS)))):
+                self.assertIn("`%s`" % name, text, "%s does not name `%s`" % (where, name))
+        # Codex and Hermes only warn: the doctor never marks those lines required
+        self.assertNotRegex(doctor, r'emit\(name, "missing"')
+        self.assertNotIn("tool:curl", doctor + read(PROVIDERS) + read(MACHINE))
 
     def test_superpowers_is_required_and_mattpocock_skills_an_extra(self):
         machine = squash(read(MACHINE))
