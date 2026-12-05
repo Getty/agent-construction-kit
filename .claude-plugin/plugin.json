@@ -9,6 +9,6 @@
   "license": "Artistic-2.0",
   "dependencies": [
     "skilletor",
-    { "name": "superpowers", "marketplace": "claude-plugins-official" }
+    { "name": "superpowers", "marketplace": "anthropic-plugin-directory" }
   ]
 }

@@ -409,7 +409,7 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
     emit("plugin:superpowers", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
   } else {
     const s = pluginState(entries, "superpowers");
-    const install = "claude plugin install superpowers@claude-plugins-official";
+    const install = "claude plugin install superpowers";
     if (s.state === "enabled") {
       emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
     } else if (s.state === "disabled") {

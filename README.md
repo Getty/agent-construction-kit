@@ -55,11 +55,11 @@ One install brings the plugins an agent team builds on: this kit, skilletor, whi
 installs skills and rules into a project and keeps them current, and superpowers, which
 the kit needs to plan, brainstorm and check a team. The kit declares both as
 dependencies. Claude Code installs superpowers, a plugin of another marketplace
-(`claude-plugins-official`), only when the marketplace that lists the kit allows it
+(the built-in `anthropic-plugin-directory`), only when the marketplace that lists the kit allows it
 (`allowCrossMarketplaceDependenciesOn`) or you have installed it yourself; if the kit does
-not load, run `claude plugin install superpowers@claude-plugins-official` and then
+not load, run `claude plugin install superpowers` and then
 `/reload-plugins`. Until 1.0 the kit is listed only in the `getty-next` marketplace, which
-sets `allowCrossMarketplaceDependenciesOn` for `claude-plugins-official`; the `getty`
+sets `allowCrossMarketplaceDependenciesOn` for `anthropic-plugin-directory`; the `getty`
 marketplace does not. Without superpowers the kit does not load on Claude Code. On Codex and
 Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the brainstorming runs
 much worse; install superpowers there yourself (`codex plugin add superpowers@openai-curated-remote`,

@@ -1488,12 +1488,12 @@ class SkillTest(Sandbox):
 
     # ---- superpowers is required
 
-    def test_the_manifest_declares_superpowers_from_the_official_marketplace(self):
+    def test_the_manifest_declares_superpowers_from_the_built_in_marketplace(self):
         import json
         manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
         deps = manifest["dependencies"]
         self.assertIn("skilletor", deps)
-        self.assertIn({"name": "superpowers", "marketplace": "claude-plugins-official"}, deps)
+        self.assertIn({"name": "superpowers", "marketplace": "anthropic-plugin-directory"}, deps)
         self.assertNotIn("version", manifest)
 
     def test_every_superpowers_line_of_the_doctor_is_documented(self):
@@ -1516,7 +1516,7 @@ class SkillTest(Sandbox):
         machine = squash(read(MACHINE))
         for words in ("`plugin:superpowers` (required)", "`plugin:mattpocock-skills` (optional)",
                       "allowCrossMarketplaceDependenciesOn",
-                      "claude plugin install superpowers@claude-plugins-official",
+                      "claude plugin install superpowers", "anthropic-plugin-directory",
                       "codex plugin add superpowers@openai-curated-remote",
                       "hermes plugins install obra/superpowers --enable",
                       'skill_view("superpowers:brainstorming")', "install it only after a yes"):
