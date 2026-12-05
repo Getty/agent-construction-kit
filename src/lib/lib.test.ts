@@ -2,10 +2,11 @@
 // share/lib.sh answered for every input (tests/fixtures/lib/gen.sh writes it). Each record is
 // one test; a difference is a behaviour change of the port.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ACK_CLEAR_VARS, ACK_KNOWN_KEYS, AckError, exportName, isWord, kebab, keyRead, loadProvider, providerNames, shareSum, stripUrl, trim, validPort } from "./index.ts";
+import { ACK_CLEAR_VARS, ACK_KNOWN_KEYS, AckError, exportName, isWord, kebab, keyRead, kitSum, loadProvider, providerNames, shareSum, stripUrl, trim, validPort } from "./index.ts";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures/lib").replaceAll("\\", "/");
 
@@ -45,6 +46,39 @@ describe("share sum", () => {
     expect(shareSum(`${FIX}/nonexistent`)).toBeNull();
   });
   test("the shipped providers", () => expect(shareSum(join(FIX, "../../../share/providers"))).toBe(tree("shipped-providers").want));
+});
+
+describe("kit sum", () => {
+  const kit = (files: Record<string, string>) => {
+    const root = mkdtempSync(join(tmpdir(), "ack-kitsum-"));
+    for (const [f, t] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, f)), { recursive: true });
+      writeFileSync(join(root, f), t);
+    }
+    return root;
+  };
+  const base = { "share/VERSION": "1\n", "bootstrap/getty-bun.sh": "#!/bin/sh\n", "dist/ack.js": "// bundle\n" };
+  test("covers share/, bootstrap/ and dist/, but not other folders or dotfiles", () => {
+    const dirs: string[] = [];
+    try {
+      const sum = (files: Record<string, string>) => {
+        const r = kit(files);
+        dirs.push(r);
+        return kitSum(r);
+      };
+      const want = sum(base);
+      expect(want).toMatch(/^\d+ \d+$/);
+      expect(sum({ ...base })).toBe(want);
+      expect(sum({ ...base, "share/VERSION": "2\n" })).not.toBe(want);
+      expect(sum({ ...base, "bootstrap/getty-bun.sh": "#!/bin/sh\n# x\n" })).not.toBe(want);
+      expect(sum({ ...base, "dist/ack.js": "// other\n" })).not.toBe(want);
+      expect(sum({ ...base, "src/x.ts": "x", "share/.hidden": "x" })).toBe(want);
+      expect(sum({ "share/VERSION": "1\n" })).not.toBe(want);
+      expect(sum({ "bootstrap/getty-bun.sh": "x" })).toBeNull();
+    } finally {
+      for (const d of dirs) rmSync(d, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("key read", () => {

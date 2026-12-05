@@ -503,24 +503,37 @@ function sameDir(a, b, env = process.env) {
   return pa === pb;
 }
 function shareSum(dir) {
+  return sumOf([["", dir]], true);
+}
+function kitSum(root) {
+  return sumOf([["share/", `${root}/share`], ["bootstrap/", `${root}/bootstrap`], ["dist/", `${root}/dist`]], false);
+}
+function sumOf(dirs, plain) {
   const files = [];
-  const walk = (rel) => {
+  const walk = (base, dir, rel) => {
     for (const e of readdirSync2(`${dir}/${rel}`, { withFileTypes: true })) {
       const r = `${rel}/${e.name}`;
       if (e.isDirectory())
-        walk(r);
+        walk(base, dir, r);
       else if (e.isFile() && !e.name.startsWith("."))
-        files.push(r);
+        files.push([plain ? r : `${base}${r.slice(2)}`, `${dir}/${r}`]);
     }
   };
   try {
-    walk(".");
+    dirs.forEach(([base, dir], i) => {
+      try {
+        walk(base, dir, ".");
+      } catch (e) {
+        if (plain || i === 0 || e.code !== "ENOENT")
+          throw e;
+      }
+    });
     const cmp = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
-    files.sort(cmp);
+    files.sort((x, y) => cmp(x[0], y[0]));
     const parts = [];
-    for (const f of files) {
-      const [crc, size] = cksum(readFileSync3(`${dir}/${f}`));
-      parts.push(Buffer.from(`${f} ${crc} ${size}
+    for (const [name, path] of files) {
+      const [crc, size] = cksum(readFileSync3(path));
+      parts.push(Buffer.from(`${name} ${crc} ${size}
 `));
     }
     const [crc, size] = cksum(Buffer.concat(parts));
@@ -1902,6 +1915,41 @@ function pluginState(entries, name) {
   }
   return { state: on ? "enabled" : seen ? "disabled" : "absent", scope: on && !wide ? "project" : "all" };
 }
+function jsonOf(text) {
+  const t = text.replaceAll("\r", "");
+  for (const cand of [t, t.slice(Math.max(0, t.search(/[[{]/)))]) {
+    try {
+      return JSON.parse(cand);
+    } catch {}
+  }
+  return null;
+}
+function parseCodexPlugins(text) {
+  const j = jsonOf(text);
+  if (j === null || typeof j !== "object" || !Array.isArray(j.installed))
+    return null;
+  const out = [];
+  for (const e of j.installed) {
+    if (e === null || typeof e !== "object")
+      continue;
+    const id = typeof e["name"] === "string" ? e["name"] : typeof e["pluginId"] === "string" ? e["pluginId"].split("@")[0] : "";
+    if (id !== "")
+      out.push({ name: id, enabled: e["enabled"] === true });
+  }
+  return out;
+}
+function parseHermesPlugins(text) {
+  const j = jsonOf(text);
+  if (!Array.isArray(j))
+    return null;
+  const out = [];
+  for (const e of j) {
+    if (e === null || typeof e !== "object" || typeof e["name"] !== "string")
+      continue;
+    out.push({ name: e["name"].split("/").pop(), enabled: e["status"] === "enabled" });
+  }
+  return out;
+}
 function missingProgram(text) {
   let t = text;
   const a = " is required but was not found";
@@ -2148,7 +2196,60 @@ ack-doctor: reinstall agent-construction-kit.
     }
   };
   pluginLine("skilletor", true);
-  pluginLine("superpowers", false);
+  if (claude === "") {
+    emit("plugin:superpowers", "info", "claude is not installed, so superpowers is not checked for it");
+  } else if (!askedP) {
+    emit("plugin:superpowers", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
+  } else {
+    const s = pluginState(entries, "superpowers");
+    const install = "claude plugin install superpowers@claude-plugins-official";
+    if (s.state === "enabled") {
+      emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
+    } else if (s.state === "disabled") {
+      emit("plugin:superpowers", "warn", "superpowers is installed but disabled; run: claude plugin enable superpowers");
+    } else {
+      emit("plugin:superpowers", "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; run: ${install}`, true);
+    }
+  }
+  const others = [
+    {
+      id: "codex",
+      bin: "codex",
+      args: ["plugin", "list", "--json"],
+      parse: parseCodexPlugins,
+      install: "codex plugin add superpowers@openai-curated-remote (or search superpowers in /plugins)",
+      enable: "enable superpowers in /plugins"
+    },
+    {
+      id: "hermes",
+      bin: "hermes",
+      args: ["plugins", "list", "--json"],
+      parse: parseHermesPlugins,
+      install: "hermes plugins install obra/superpowers --enable",
+      enable: "hermes plugins enable superpowers"
+    }
+  ];
+  for (const h of others) {
+    const name = `plugin:superpowers:${h.id}`;
+    const b = onPath(h.bin, env);
+    if (b === "") {
+      emit(name, "info", `${h.bin} is not installed, so superpowers is not checked for it`);
+      continue;
+    }
+    const r = await bounded(15, b, h.args, env);
+    const list = r.code === 0 ? h.parse(r.out) : null;
+    if (list === null) {
+      emit(name, "warn", `${NOASK.replace("claude", h.bin)}, so this required line is not counted as missing${AGAIN}`);
+      continue;
+    }
+    const mine = list.filter((e) => e.name === "superpowers");
+    if (mine.some((e) => e.enabled))
+      emit(name, "ok", "superpowers is installed and enabled");
+    else if (mine.length > 0)
+      emit(name, "warn", `superpowers is installed but not enabled; run: ${h.enable}`);
+    else
+      emit(name, "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; run: ${h.install}`, true);
+  }
   pluginLine("mattpocock-skills", false);
   const toolLine = (n, missingDetail, missingStatus) => {
     const p = onPath(n, env);
@@ -2164,7 +2265,7 @@ ack-doctor: reinstall agent-construction-kit.
   else
     emit("tool:claude-code-proxy", "info", "not installed (optional)");
   toolLine("uvx", "needed only for the MiniMax MCP server", "info");
-  toolLine("curl", "not installed; the proxy check and the local-model probe need it", "warn");
+  toolLine("curl", "not installed; the proxy check needs it", "warn");
   const data = paths.dataDir;
   if (isReadable(`${data}/VERSION`)) {
     let have = "";
@@ -2179,7 +2280,7 @@ ack-doctor: reinstall agent-construction-kit.
     })();
     if (same)
       emit("kit-data", "ok", `the plugin's own files in ${data}`);
-    else if (shareSum(share) === have && have !== "")
+    else if (kitSum(opts.root) === have && have !== "")
       emit("kit-data", "ok", `up to date in ${data}`);
     else
       emit("kit-data", "warn", `the starters' copy in ${data} is older than the plugin; the setup can refresh it`);
@@ -4685,7 +4786,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       }
     }
     rmSync3(`${data}/.ack-sum`, { force: true });
-    const sum = shareSum(this.share);
+    const sum = kitSum(this.root);
     if (sum !== null)
       writeFileSync3(`${data}/.ack-sum`, `${sum}
 `);
@@ -5390,21 +5491,34 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       ids = [...flat.matchAll(/"id" *: *"([^"]*)"/g)].map((m) => m[1]);
     return ids.length > 0 ? ids : null;
   }
-  cmdProbeLocal(args) {
+  static async fetchBody(url) {
+    const saved = [process.env["NO_PROXY"], process.env["no_proxy"]];
+    process.env["NO_PROXY"] = process.env["no_proxy"] = "*";
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return await r.text();
+    } catch {
+      return null;
+    } finally {
+      for (const [k, v] of [["NO_PROXY", saved[0]], ["no_proxy", saved[1]]]) {
+        if (v === undefined)
+          delete process.env[k];
+        else
+          process.env[k] = v;
+      }
+    }
+  }
+  async cmdProbeLocal(args) {
     this.parse(args, "");
     if (this.opts.args.length !== 0)
       this.usageErr("probe-local takes no arguments.");
-    if (onPath("curl", this.env) === "") {
-      this.err("ack-wrappers: curl is not installed, so local servers cannot be probed; install curl and try again.");
-      return 0;
-    }
-    for (const port of [11434, 1234, 8000, 8080]) {
+    const ports = (this.env["ACK_PROBE_PORTS"] ?? "").split(",").filter((p) => validPort(p));
+    for (const port of ports.length > 0 ? ports : ["11434", "1234", "8000", "8080"]) {
       const url = `http://127.0.0.1:${port}`;
-      const cl = launchable("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], this.env);
-      const r = spawnSync9(cl.cmd, cl.args, { env: this.env, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
-      if (r.status !== 0)
+      const body = await Wrappers.fetchBody(`${url}/v1/models`);
+      if (body === null)
         continue;
-      const ids = Wrappers.modelIds(r.stdout.replace(/\n+$/, ""));
+      const ids = Wrappers.modelIds(body.replace(/\n+$/, ""));
       if (ids === null)
         continue;
       const seen = new Set;

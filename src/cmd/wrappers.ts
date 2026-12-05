@@ -44,10 +44,10 @@ import {
   homeOf,
   isWord,
   keyRead,
+  kitSum,
   loadProvider,
   onPath,
   providerNames,
-  shareSum,
   stripUrl,
   trim,
   validPort,
@@ -760,7 +760,7 @@ class Wrappers {
     }
     // ack-doctor compares this with the plugin's share/ to tell that a refresh is due
     rmSync(`${data}/.ack-sum`, { force: true });
-    const sum = shareSum(this.share);
+    const sum = kitSum(this.root);
     if (sum !== null) writeFileSync(`${data}/.ack-sum`, `${sum}\n`);
   }
 
@@ -1430,19 +1430,34 @@ class Wrappers {
     return ids.length > 0 ? ids : null;
   }
 
-  private cmdProbeLocal(args: string[]): number {
+  /** GET url over HTTP without any proxy (the way `curl --noproxy '*'` did): the body, or null when nothing answers within 2 s. */
+  private static async fetchBody(url: string): Promise<string | null> {
+    // Bun's fetch follows HTTP_PROXY even for 127.0.0.1; NO_PROXY=* switches that off for this call
+    const saved = [process.env["NO_PROXY"], process.env["no_proxy"]];
+    process.env["NO_PROXY"] = process.env["no_proxy"] = "*";
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return await r.text();
+    } catch {
+      return null;
+    } finally {
+      for (const [k, v] of [["NO_PROXY", saved[0]], ["no_proxy", saved[1]]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }
+
+  private async cmdProbeLocal(args: string[]): Promise<number> {
     this.parse(args, "");
     if (this.opts.args.length !== 0) this.usageErr("probe-local takes no arguments.");
-    if (onPath("curl", this.env) === "") {
-      this.err("ack-wrappers: curl is not installed, so local servers cannot be probed; install curl and try again.");
-      return 0;
-    }
-    for (const port of [11434, 1234, 8000, 8080]) {
+    // ACK_PROBE_PORTS (comma separated) replaces the usual servers' ports; the tests use it
+    const ports = (this.env["ACK_PROBE_PORTS"] ?? "").split(",").filter((p) => validPort(p));
+    for (const port of ports.length > 0 ? ports : ["11434", "1234", "8000", "8080"]) {
       const url = `http://127.0.0.1:${port}`;
-      const cl = launchable("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], this.env);
-      const r = spawnSync(cl.cmd, cl.args, { env: this.env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
-      if (r.status !== 0) continue;
-      const ids = Wrappers.modelIds(r.stdout.replace(/\n+$/, ""));
+      const body = await Wrappers.fetchBody(`${url}/v1/models`);
+      if (body === null) continue;
+      const ids = Wrappers.modelIds(body.replace(/\n+$/, ""));
       if (ids === null) continue;
       const seen = new Set<string>();
       for (const id of ids) {

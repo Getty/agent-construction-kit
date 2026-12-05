@@ -67,22 +67,42 @@ export function sameDir(a: string, b: string, env: Env = process.env): boolean {
  * and BSD tools: "CRC SIZE". null when DIR cannot be read.
  */
 export function shareSum(dir: string): string | null {
-  const files: string[] = [];
-  const walk = (rel: string): void => {
+  return sumOf([["", dir]], true);
+}
+
+/**
+ * kit_sum: the checksum `.ack-sum` holds: names and contents of the files of the plugin's
+ * share/, bootstrap/ and dist/ (names carry the folder, dotfiles aside), in the "CRC SIZE" form of
+ * shareSum. share/ must be readable (null otherwise); bootstrap/ and dist/ count as empty when
+ * they are not there, so a plugin without them still has a sum.
+ */
+export function kitSum(root: string): string | null {
+  return sumOf([["share/", `${root}/share`], ["bootstrap/", `${root}/bootstrap`], ["dist/", `${root}/dist`]], false);
+}
+
+function sumOf(dirs: [string, string][], plain: boolean): string | null {
+  const files: [string, string][] = [];
+  const walk = (base: string, dir: string, rel: string): void => {
     for (const e of readdirSync(`${dir}/${rel}`, { withFileTypes: true })) {
       const r = `${rel}/${e.name}`;
-      if (e.isDirectory()) walk(r);
-      else if (e.isFile() && !e.name.startsWith(".")) files.push(r);
+      if (e.isDirectory()) walk(base, dir, r);
+      else if (e.isFile() && !e.name.startsWith(".")) files.push([plain ? r : `${base}${r.slice(2)}`, `${dir}/${r}`]);
     }
   };
   try {
-    walk(".");
+    dirs.forEach(([base, dir], i) => {
+      try {
+        walk(base, dir, ".");
+      } catch (e) {
+        if (plain || i === 0 || (e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+    });
     const cmp = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
-    files.sort(cmp);
+    files.sort((x, y) => cmp(x[0], y[0]));
     const parts: Buffer[] = [];
-    for (const f of files) {
-      const [crc, size] = cksum(readFileSync(`${dir}/${f}`));
-      parts.push(Buffer.from(`${f} ${crc} ${size}\n`));
+    for (const [name, path] of files) {
+      const [crc, size] = cksum(readFileSync(path));
+      parts.push(Buffer.from(`${name} ${crc} ${size}\n`));
     }
     const [crc, size] = cksum(Buffer.concat(parts));
     return `${crc} ${size}`;
