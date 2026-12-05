@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, linkSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Sandbox } from "../lib/testlib.ts";
 import { checkDuplicateKeys, parseCatalog, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
-import { commandCheck, commandName, dateOf, historyCommands, projectName, registryKeys, remoteHost, remoteHosts, remoteOwner, scan, signalJson, signalLines, sshHosts, type Platform } from "./signals.ts";
+import { touchableDirs, commandCheck, commandName, dateOf, historyCommands, projectName, registryKeys, remoteHost, remoteHosts, remoteOwner, scan, type ScanOpts, signalJson, signalLines, sshHosts, type Platform } from "./signals.ts";
+import { probeOllama } from "./signals-ollama.ts";
 import { survey } from "./survey.ts";
 
 const root = join(import.meta.dir, "..", "..");
@@ -33,7 +34,7 @@ function tools(sb: Sandbox, ...names: string[]): void {
   for (const n of names) sb.write(`fakebin/${n}`, "#!/bin/sh\n", 0o755);
 }
 
-function analyze(sb: Sandbox, read: Source[] = [], extra: { platform?: Platform; now?: () => number; started?: number; waitSec?: number } = {}) {
+function analyze(sb: Sandbox, read: Source[] = [], extra: { platform?: Platform; now?: () => number; started?: number; waitSec?: number; more?: Partial<ScanOpts> } = {}) {
   const opened: string[] = [];
   const r = scan({
     home: sb.home,
@@ -46,6 +47,7 @@ function analyze(sb: Sandbox, read: Source[] = [], extra: { platform?: Platform;
     waitSec: extra.waitSec ?? 30,
     read,
     onRead: (rel) => opened.push(rel),
+    ...extra.more,
   });
   return { r, opened };
 }
@@ -150,7 +152,7 @@ describe("what is never read", () => {
     expect(opened).toEqual([]);
     expect(r.read).toEqual([]);
     const listed = Object.fromEntries(r.readable.map((x) => [x.source, x.files]));
-    expect(Object.keys(listed).sort()).toEqual(SOURCES.filter((x) => x !== "env-names").sort());
+    expect(Object.keys(listed).sort()).toEqual(SOURCES.filter((x) => x !== "env-names" && x !== "ollama").sort());
     expect(listed["registry-keys"]).toEqual([".npmrc", ".docker/config.json", ".config/gh/hosts.yml"]);
     expect(listed["ssh-hosts"]).toEqual([".ssh/config"]);
     expect(listed["history"]).toEqual([".bash_history"]);
@@ -545,7 +547,7 @@ describe("the limits hold", () => {
 
   test("cloud placeholder folders are not entered", () => {
     const sb = sandbox();
-    for (const d of ["OneDrive", "OneDrive - Firma", "Dropbox", "iCloudDrive", "Google Drive"]) put(sb, `${d}/p/package.json`);
+    for (const d of ["OneDrive", "OneDrive - Firma", "Dropbox", "iCloudDrive", "Google Drive", "Box", "Creative Cloud Files", "MEGA", "Proton Drive", "pCloud"]) put(sb, `${d}/p/package.json`);
     put(sb, "ok/p/package.json");
     expect(analyze(sb).r.roots.map((x) => x.rel)).toEqual(["ok/p"]);
   });
@@ -647,7 +649,8 @@ describe("publishers, owners, provider variables, hardware", () => {
     const { r, opened } = analyze(sb);
     expect(opened).toEqual([]);
     const hint = r.hints.find((h) => h.name === "publisher");
-    expect(hint?.evidence).toEqual(["cpan", "crates.io", "github", "gitlab", "maven", "pypi", "rubygems"]);
+    expect(hint?.evidence).toEqual(["cpan", "crates.io", "maven", "pypi", "rubygems"]); // gh and glab are tools, not logins
+    expect(r.hints.find((h) => h.name === "forge-cli")?.evidence).toEqual(["github", "gitlab"]);
     expect(r.hints.find((h) => h.name === "maintainer")).toBeUndefined(); // no checkouts
     expect(signalLines(r, true).some((l) => l.startsWith("hint\tpublisher\t"))).toBe(true);
     expect(JSON.stringify(r)).not.toContain(MARK);
@@ -725,6 +728,10 @@ describe("publishers, owners, provider variables, hardware", () => {
     const r = scan({ home: sb.home, shown: sb.home, platform: "linux", catalog, now: Date.now, waitSec: 30, read: ["env-names"], path: sb.bin, env });
     expect(r.read.map((x) => `${x.value}:${x.count}`)).toEqual(["ZAI_API_KEY:2", "GEMINI_API_KEY:1", "OPENAI_API_KEY:1", "OPENROUTER_API_KEY:1"]);
     expect(r.suggestions.map((x) => x.provider)).toEqual(["zai", "openai", "openrouter"]);
+    // OPENAI_API_KEY is no reason for a key wrapper: the kit's openai provider is the proxy with a ChatGPT login
+    expect(r.suggestions.map((x) => x.what)).toEqual(["wrapper", "note", "wrapper"]);
+    expect(signalLines(r, true).join("\n")).not.toContain("wrapper for openai");
+    expect(signalLines(r, true).join("\n")).toContain("suggest\tnote\topenai\tOpenAI: the kit's way is the proxy");
     expect(JSON.stringify(r)).not.toContain(MARK);
     const lines = signalLines(r, true).join("\n");
     expect(lines).not.toContain(MARK);
@@ -747,5 +754,186 @@ describe("publishers, owners, provider variables, hardware", () => {
     expect(r.hardware.ramGb).toBeGreaterThan(0);
     expect(r.hardware.cores).toBeGreaterThan(0);
     expect(r.hardware.freeDiskGb === null || r.hardware.freeDiskGb >= 0).toBe(true);
+  });
+});
+
+describe("round three", () => {
+  test("a login's forge command line is a tool; gh is a login only when registry-keys names a host", () => {
+    const sb = sandbox();
+    put(sb, ".config/gh/hosts.yml", `github.com:\n    oauth_token: ${MARK}\n`);
+    const alone = analyze(sb).r;
+    expect(alone.hints.find((h) => h.name === "publisher")).toBeUndefined();
+    expect(alone.hints.find((h) => h.name === "forge-cli")?.evidence).toEqual(["github"]);
+    const read = analyze(sb, ["registry-keys"]).r;
+    expect(read.hints.find((h) => h.name === "publisher")?.evidence).toEqual(["gh:github.com"]);
+    expect(read.hints.find((h) => h.name === "forge-cli")).toBeUndefined();
+    expect(JSON.stringify(read)).not.toContain(MARK);
+  });
+
+  test(".thunderbird is a mail client, secret", () => {
+    const sb = sandbox();
+    put(sb, ".thunderbird/profiles.ini", MARK);
+    const { r, opened } = analyze(sb);
+    const f = r.signals.find((x) => x.rel === ".thunderbird");
+    expect(f).toMatchObject({ tag: "mail", sensitivity: "secret", size: null, mtime: null });
+    expect(opened).toEqual([]);
+  });
+
+  test("the catalog parser sees a quoted key, a flow mapping, a merge key and an alias", () => {
+    const entry = (extra: string) => `signals:\n  - paths: [.x]\n    kind: tool\n    tag: x\n    means: Says x.\n    sensitivity: plain\n${extra}projects: []\n`;
+    expect(() => parseCatalog(entry('    "sensitivity": secret\n'))).toThrow("stands twice");
+    expect(() => parseCatalog(entry("    'sensitivity': secret\n"))).toThrow("stands twice");
+    expect(() => parseCatalog(entry('    "sens\\u0069tivity": secret\n'))).toThrow("plain key");
+    expect(() => parseCatalog(entry("  - {paths: [.y], kind: tool, tag: y, means: Says y., sensitivity: plain, sensitivity: secret}\n"))).toThrow("flow mapping");
+    expect(() => parseCatalog(entry("    except: {a: 1}\n"))).toThrow("flow mapping");
+    expect(() => parseCatalog(entry("    <<: *base\n"))).toThrow("flow mapping");
+    expect(() => parseCatalog(entry("    ? sensitivity\n"))).toThrow("flow mapping");
+    // a flow list and a quoted brace in a value are fine
+    expect(parseCatalog(entry("").replace("tag: x", 'tag: "x"')).entries.length).toBe(1);
+  });
+
+  test("a macOS file that is only a size (moved to the cloud) is not read, below Documents too", () => {
+    const sb = sandbox();
+    put(sb, "Documents/app/package.json", `{"name":"${"cloudy"}"}`);
+    put(sb, "dev/app/package.json", `{"name":"local"}`);
+    const fake = (rel: string) => (rel.startsWith("Documents/") ? { blocks: 0n } : undefined);
+    const { r, opened } = analyze(sb, ["project-names"], { platform: "macos", more: { statOverride: fake } });
+    expect(opened).toEqual(["dev/app/package.json"]);
+    expect(r.read.map((x) => x.value)).toEqual(["local"]);
+    expect(r.refused).toEqual([{ rel: "Documents/app/package.json", why: "offloaded" }]);
+    expect(signalLines(r, true).some((l) => l.startsWith("refused\tDocuments/app/package.json\toffloaded\t"))).toBe(true);
+    // the same file is read on Linux: the check is macOS's
+    expect(analyze(sb, ["project-names"], { more: { statOverride: fake } }).r.read.map((x) => x.value).sort()).toEqual(["cloudy", "local"]);
+  });
+
+  test("a sparse file with a size and no blocks is refused on macOS (the real stat)", () => {
+    const sb = sandbox();
+    put(sb, "dev/app/package.json", "");
+    truncateSync(join(sb.home, "dev/app/package.json"), 4096);
+    const st = statSync(join(sb.home, "dev/app/package.json"));
+    if (st.blocks !== 0) return; // this file system allocates at once
+    const { opened, r } = analyze(sb, ["project-names"], { platform: "macos" });
+    expect(opened).toEqual([]);
+    expect(r.refused.map((x) => x.why)).toEqual(["offloaded"]);
+  });
+
+  test("Windows without a file id: a sensitive source is not read, a plain one is, and it is told", () => {
+    const sb = sandbox();
+    put(sb, ".ssh/config", "Host box\n");
+    put(sb, ".npmrc", `//registry.npmjs.org/:_authToken=${MARK}\n`);
+    put(sb, ".zshrc", "export ZAI_API_KEY=x\n");
+    const noId = () => ({ ino: 0n });
+    const { r, opened } = analyze(sb, ["ssh-hosts", "registry-keys", "env-names"], { platform: "windows", more: { statOverride: noId } });
+    expect(opened).toEqual([".zshrc"]);
+    expect(r.read.map((x) => x.value)).toEqual(["ZAI_API_KEY"]);
+    expect(r.refused.map((x) => `${x.rel}:${x.why}`).sort()).toEqual([".npmrc:no-file-id", ".ssh/config:no-file-id"]);
+    expect(signalLines(r, true).filter((l) => l.startsWith("refused\t")).length).toBe(2);
+    expect(JSON.stringify(r)).not.toContain(MARK);
+  });
+
+  test("Linux: a folder swapped for a link between the check and the open is caught by the descriptor's path", () => {
+    if (process.platform !== "linux") return;
+    const sb = sandbox();
+    put(sb, "dev/app/package.json", `{"name":"swapped"}`);
+    const swap = (rel: string) => {
+      // the same file, reached through another folder: the inode and the device stay the same
+      renameSync(join(sb.home, "dev/app"), join(sb.home, "dev/app2"));
+      symlinkSync(join(sb.home, "dev/app2"), join(sb.home, "dev/app"));
+      void rel;
+    };
+    const { r, opened } = analyze(sb, ["project-names"], { more: { onRead: swap } });
+    expect(opened).toEqual([]);
+    expect(r.read).toEqual([]);
+    expect(r.refused).toEqual([{ rel: "dev/app/package.json", why: "moved" }]);
+  });
+
+  test("PATH entries on a network path are never touched; on Windows only the local drives count", () => {
+    expect(touchableDirs("//server/share/bin:/usr/bin:\\\\srv\\x", "linux")).toEqual(["/usr/bin"]);
+    expect(touchableDirs("\\\\server\\share\\bin;C:\\Windows;D:\\tools;//srv/x;c:/git/bin", "windows", ["C"])).toEqual(["C:\\Windows", "c:/git/bin"]);
+    expect(touchableDirs("C:\\Windows;D:\\tools", "windows")).toEqual([]);
+    const sb = sandbox();
+    tools(sb, "real");
+    expect(commandCheck(sb.bin, "linux")("real")).toBe(true);
+    expect(commandCheck(`/${sb.bin}`, "linux")("real")).toBe(false); // //tmp/... names the same folder, but is the network spelling
+  });
+});
+
+/** A local Ollama in a child process, so that the test's own loop is free while the probe waits. */
+async function fakeOllama(logFile: string, body: string | null) {
+  const script = `
+    const fs = require("node:fs");
+    const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { fs.appendFileSync(process.env.LOG, new URL(req.url).pathname + "\\n"); return ${body === null ? 'new Response("no", { status: 500 })' : "new Response(process.env.BODY, { headers: { 'content-type': 'application/json' } })"}; } });
+    console.log(srv.port);
+    setInterval(() => {}, 1000);
+  `;
+  const p = Bun.spawn([process.execPath, "-e", script], { env: { LOG: logFile, BODY: body ?? "", PATH: process.env["PATH"] ?? "" }, stdout: "pipe", stderr: "ignore" });
+  const reader = p.stdout.getReader();
+  const first = await reader.read();
+  const port = Number(new TextDecoder().decode(first.value).trim());
+  return { port, stop: () => p.kill() };
+}
+
+describe("ollama", () => {
+  const models = JSON.stringify({ models: [{ name: "llama3.2:3b", size: 1, digest: MARK }, { name: "qwen2.5-coder:7b" }, { name: "bad name; rm" }] });
+
+  test("--read ollama lists the model names and offers a wrapper; nothing else of the answer", async () => {
+    const sb = sandbox();
+    const log = join(sb.root, "requests.log");
+    writeFileSync(log, "");
+    const srv = await fakeOllama(log, models);
+    try {
+      expect(probeOllama(srv.port)).toEqual(["llama3.2:3b", "qwen2.5-coder:7b"]);
+      expect(readFileSync(log, "utf8")).toBe("/api/tags\n");
+      const { r } = analyze(sb, ["ollama"], { more: { ollamaProbe: () => probeOllama(srv.port) } });
+      expect(r.read.map((x) => `${x.source}:${x.value}`)).toEqual(["ollama:llama3.2:3b", "ollama:qwen2.5-coder:7b"]);
+      expect(r.suggestions).toEqual([{ what: "local-wrapper", provider: "ollama", because: "ollama", text: "local models found: create a wrapper?" }]);
+      expect(signalLines(r, true)).toContain("suggest\tlocal-wrapper\tollama\tlocal models found: create a wrapper?");
+      expect(JSON.stringify(r)).not.toContain(MARK);
+    } finally {
+      srv.stop();
+    }
+  });
+
+  test("without --read ollama no request is made, also through ack-survey", async () => {
+    const sb = sandbox();
+    dir(sb, ".ollama");
+    const log = join(sb.root, "requests.log");
+    writeFileSync(log, "");
+    const srv = await fakeOllama(log, models);
+    try {
+      let calls = 0;
+      const { r } = analyze(sb, [], { more: { ollamaProbe: () => (calls++, []) } });
+      expect(calls).toBe(0);
+      expect(r.readable.find((x) => x.source === "ollama")?.files).toEqual(["http://127.0.0.1:11434/api/tags"]);
+      const env = sb.env({ PATH: `${sb.bin}:${process.env["PATH"] ?? ""}` });
+      const out: string[] = [];
+      const code = survey(["signals"], env, { out: (t) => out.push(t), err: () => {} }, { helpFile: join(root, "bin", "ack-survey"), arg0: "ack-survey", shareDir: join(root, "share"), ollamaPort: srv.port });
+      expect(code).toBe(0);
+      expect(readFileSync(log, "utf8")).toBe("");
+      // and with the flag the same call asks once
+      const out2: string[] = [];
+      survey(["signals", "--read", "ollama"], env, { out: (t) => out2.push(t), err: () => {} }, { helpFile: join(root, "bin", "ack-survey"), arg0: "ack-survey", shareDir: join(root, "share"), ollamaPort: srv.port });
+      expect(readFileSync(log, "utf8")).toBe("/api/tags\n");
+      expect(out2.join("")).toContain("read\tollama\tllama3.2:3b\t1");
+    } finally {
+      srv.stop();
+    }
+  });
+
+  test("nothing listening, a failing server and a bad port give no names and no error", async () => {
+    const sb = sandbox();
+    const log = join(sb.root, "requests.log");
+    writeFileSync(log, "");
+    const srv = await fakeOllama(log, null);
+    try {
+      expect(probeOllama(srv.port)).toBeNull();
+    } finally {
+      srv.stop();
+    }
+    expect(probeOllama(1)).toBeNull();
+    expect(probeOllama(0)).toBeNull();
+    const { r } = analyze(sb, ["ollama"], { more: { ollamaProbe: () => null } });
+    expect(r.read).toEqual([]);
+    expect(r.suggestions).toEqual([]);
   });
 });

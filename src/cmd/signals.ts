@@ -8,7 +8,7 @@
 // (host names, command names, project names), and never from a secret entry, a link, a path
 // that passes through a link, a file with a second hard link, or anything below AppData or
 // Library. Nothing is sent anywhere; no network is touched.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statfsSync, statSync, type Dirent } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, statfsSync, statSync, type Dirent } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { delimiter, join } from "node:path";
 import { KINDS, SOURCES, type Catalog, type Entry, type Kind, type Sensitivity, type Source } from "./signals-catalog.ts";
@@ -31,6 +31,8 @@ export interface Found {
   read?: Source;
   /** The registry or forge this file is the login of (existence only). */
   registry?: string;
+  /** The forge whose command line this is (existence only: set up, not necessarily logged in). */
+  cli?: string;
 }
 
 export interface Root {
@@ -60,15 +62,23 @@ export interface Profile {
 
 /** A hint about the person, never a verdict: what it rests on is named. */
 export interface Hint {
-  name: "publisher" | "maintainer" | "commercial";
+  name: "publisher" | "maintainer" | "commercial" | "forge-cli";
   evidence: string[];
 }
 
 /** An offer the caller may make; the scan creates nothing. */
 export interface Suggestion {
-  what: "wrapper";
+  what: "wrapper" | "note" | "local-wrapper";
   provider: string;
   because: string;
+  /** The sentence the output line carries. */
+  text: string;
+}
+
+/** A file the reader refused for a reason the person may want to know (never a content). */
+export interface Refused {
+  rel: string;
+  why: "no-file-id" | "offloaded" | "moved";
 }
 
 export interface Hardware {
@@ -90,6 +100,8 @@ export interface SignalsResult {
   readable: Readable[];
   hints: Hint[];
   suggestions: Suggestion[];
+  /** Files that were listed as readable but not opened, with the reason. */
+  refused: Refused[];
   hardware: Hardware;
   /** Local model runtimes: ollama by its folder and by its program on PATH. */
   local: { ollama: { folder: boolean; program: boolean } };
@@ -115,6 +127,10 @@ export interface ScanOpts {
   read: readonly Source[];
   /** Called with the relative path of every file whose content is about to be read. */
   onRead?: ((rel: string) => void) | undefined;
+  /** The local model list of ollama (names only), asked for only after `--read ollama`; null: no answer. */
+  ollamaProbe?: (() => string[] | null) | undefined;
+  /** Tests: what the file system says about a file is replaced (a Windows file without an id, a macOS placeholder). */
+  statOverride?: ((rel: string) => { ino?: bigint; blocks?: bigint } | undefined) | undefined;
 }
 
 /** The plural names the JSON profile uses. */
@@ -136,13 +152,14 @@ const WHAT: Record<Source, string> = {
   "git-remotes": "the host names of the git remotes, never a path or a credential",
   "project-names": "the project names from the project files",
   "registry-keys": "the registry host names of the logins in .npmrc, .docker/config.json and gh/hosts.yml, never a token, user or password",
+  ollama: "the names of the local models Ollama lists at http://127.0.0.1:11434/api/tags (this machine only, no proxy, nothing else)",
   "env-names": "which provider key variables (names such as ZAI_API_KEY, never a value) are set in the environment or the shell start files",
 };
 
 /** The only variable names the env-names source ever prints, with the provider of the kit that uses each (null: none). */
 const PROVIDER_VARS: Record<string, string | null> = {
   ANTHROPIC_API_KEY: null,
-  OPENAI_API_KEY: "openai",
+  OPENAI_API_KEY: null, // the kit's openai provider is the proxy way with a ChatGPT login (no key): a note, no wrapper
   ZAI_API_KEY: "zai",
   OPENROUTER_API_KEY: "openrouter",
   GEMINI_API_KEY: null,
@@ -166,7 +183,7 @@ const PROVIDER_VARS: Record<string, string | null> = {
 /** Forges anyone may use: a checkout on any other host is likely work for an organisation. */
 const PUBLIC_FORGES = new Set(["github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "git.sr.ht", "sourcehut.org", "dev.azure.com", "ssh.dev.azure.com", "gitea.com"]);
 
-const SKIP_DIRS = new Set(["node_modules", "__pycache__", "Library", "AppData", "Pictures", "Music", "Movies", "Videos", "Photos", "snap", "venv", "site-packages", "vendor", "target", "Dropbox", "Google Drive", "GoogleDrive", "Nextcloud", "pCloud Drive"]);
+const SKIP_DIRS = new Set(["node_modules", "__pycache__", "Library", "AppData", "Pictures", "Music", "Movies", "Videos", "Photos", "snap", "venv", "site-packages", "vendor", "target", "Dropbox", "Google Drive", "GoogleDrive", "Nextcloud", "pCloud Drive", "pCloud", "Box", "Creative Cloud Files", "MEGA", "Proton Drive"]);
 /** A folder that is never entered and never read: build output, media, and the placeholders of cloud sync (a read would download). */
 export const skipDir = (name: string): boolean => SKIP_DIRS.has(name) || name.startsWith("OneDrive") || name.startsWith("iCloud");
 const MAX_DIRS = 4000;
@@ -214,6 +231,7 @@ const SOURCE_FILES: Record<Source, RegExp> = {
   "git-remotes": /^(\.gitconfig|\.config\/git\/config|[^/]+\/\.git\/config|[^/]+\/[^/]+\/\.git\/config)$/,
   "project-names": /^([^/]+\/){1,2}(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|composer\.json)$/,
   "registry-keys": /^(\.npmrc|\.docker\/config\.json|\.config\/gh\/hosts\.yml)$/,
+  ollama: /^$^/, // no file
   "env-names": /^(\.bashrc|\.bash_profile|\.bash_login|\.bash_aliases|\.profile|\.zshrc|\.zshenv|\.zprofile|\.config\/fish\/config\.fish)$/,
 };
 
@@ -334,6 +352,8 @@ export function scan(o: ScanOpts): SignalsResult {
     if (best.entry.read && !secret) f.read = best.entry.read;
     const reg = list.find((h) => h.entry.registry)?.entry.registry;
     if (reg) f.registry = reg;
+    const cli = list.find((h) => h.entry.cli)?.entry.cli;
+    if (cli) f.cli = cli;
     signals.push(f);
   }
   const kindOrder = (k: Kind): number => KINDS.indexOf(k);
@@ -413,6 +433,8 @@ export function scan(o: ScanOpts): SignalsResult {
       for (const r of roots) if (r.git) out.push(`${r.rel}/.git/config`);
     } else if (source === "registry-keys") {
       out.push(".npmrc", ".docker/config.json", ".config/gh/hosts.yml");
+    } else if (source === "ollama") {
+      return [];
     } else if (source === "env-names") {
       out.push(".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".config/fish/config.fish");
     } else {
@@ -428,11 +450,20 @@ export function scan(o: ScanOpts): SignalsResult {
   };
 
   const secretRels = new Set(signals.filter((s) => s.sensitivity === "secret").map((s) => s.rel));
+  const sensitiveRels = new Set(signals.filter((s) => s.sensitivity !== "plain").map((s) => s.rel));
+  const refused: Refused[] = [];
+  const refuse = (rel: string, why: Refused["why"]): null => {
+    if (!refused.some((x) => x.rel === rel && x.why === why)) refused.push({ rel, why });
+    return null;
+  };
   /**
    * The one door to a file's content. null when the rules refuse it or it cannot be read: not
    * a file of this source, a secret, below AppData, Library or a cloud folder, a link anywhere
    * on the way (the real path must be the home folder plus the name), a second hard link, a
-   * file that changed between the check and the open, or a key (`-----BEGIN`).
+   * file that changed between the check and the open (on Linux the opened descriptor must lead
+   * to the very path that was checked), a file the system does not name by an id (Windows: a
+   * sensitive source is then not read), a macOS file that was moved to the cloud (no blocks on
+   * disk: opening it would download it), or a key (`-----BEGIN`).
    */
   const readText = (source: Source, rel: string, max: number, tail: boolean): string | null => {
     const keysOnly = source === "registry-keys"; // see readableFiles
@@ -441,18 +472,30 @@ export function scan(o: ScanOpts): SignalsResult {
     const real = realRel(rel);
     if (real === null || (!keysOnly && NEVER_OPEN.test(real))) return null;
     let st;
+    let expected: string;
     try {
       st = lstatSync(abs(rel), { bigint: true });
+      expected = realpathSync.native(abs(rel));
     } catch {
       return null;
     }
     if (!st.isFile() || st.nlink > 1n) return null; // a link is not followed, a second name may point at a secret
+    const fake = o.statOverride?.(rel);
+    const blocks = fake?.blocks ?? st.blocks;
+    const ino = fake?.ino ?? st.ino;
+    // a file that lives in the cloud and shows only its size (iCloud, a sync client): a read would download it
+    if (o.platform === "macos" && blocks === 0n && st.size > 0n) return refuse(rel, "offloaded");
+    // without a file id the check "still the same file" cannot be made: a sensitive source stays closed
+    if (o.platform === "windows" && ino === 0n && (keysOnly || sensitiveRels.has(rel))) return refuse(rel, "no-file-id");
     o.onRead?.(rel);
     let fd: number | undefined;
     try {
       fd = openSync(abs(rel), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
       const fs = fstatSync(fd, { bigint: true });
       if (!fs.isFile() || fs.nlink > 1n || fs.dev !== st.dev || (fs.ino !== 0n && fs.ino !== st.ino)) return null;
+      // Linux: the descriptor says where it really is; a swap between the check and the open shows here.
+      // macOS and Windows have no such call without a native binding (F_GETPATH, GetFinalPathNameByHandle).
+      if (process.platform === "linux" && readlinkSync(`/proc/self/fd/${fd}`) !== expected) return refuse(rel, "moved");
       const size = Number(fs.size);
       const len = Math.min(size, max);
       const buf = Buffer.alloc(len);
@@ -471,7 +514,8 @@ export function scan(o: ScanOpts): SignalsResult {
     }
   };
 
-  const isCommand = commandCheck(o.path, o.platform);
+  const driveOf = (p: string | undefined): string[] => (p && /^[A-Za-z]:/.test(p) ? [p[0]!] : []);
+  const isCommand = commandCheck(o.path, o.platform, [...driveOf(o.home), ...driveOf(o.env?.["SystemDrive"] ?? o.env?.["SYSTEMDRIVE"])]);
   let selfHosted = 0;
   const read: ReadValue[] = [];
   const bump = (m: Map<string, number>, k: string): void => void m.set(k, (m.get(k) ?? 0) + 1);
@@ -516,6 +560,9 @@ export function scan(o: ScanOpts): SignalsResult {
         if (text !== null) for (const h of registryKeys(rel, text)) bump(m, h);
       }
       emit(source, m, 40);
+    } else if (source === "ollama") {
+      for (const name of o.ollamaProbe?.() ?? []) bump(m, name);
+      emit(source, m, 100);
     } else if (source === "env-names") {
       for (const n of Object.keys(PROVIDER_VARS)) if (o.env?.[n]) bump(m, n);
       for (const rel of files) {
@@ -532,11 +579,13 @@ export function scan(o: ScanOpts): SignalsResult {
       emit(source, m, 200);
     }
   }
+  const local = { ollama: { folder: signals.some((x) => x.rel === ".ollama"), program: isCommand("ollama") } };
   const readable: Readable[] = [];
   for (const source of SOURCES) {
     if (o.read.includes(source)) continue;
     const files = readableFiles(source);
     if (source === "env-names" && Object.keys(PROVIDER_VARS).some((n) => o.env?.[n])) files.unshift("(environment)");
+    if (source === "ollama" && (local.ollama.folder || local.ollama.program)) files.push("http://127.0.0.1:11434/api/tags");
     if (files.length) readable.push({ source, what: WHAT[source], files });
   }
 
@@ -565,9 +614,14 @@ export function scan(o: ScanOpts): SignalsResult {
 
   // ---- hints and offers: what the facts above may mean, never a verdict, and nothing is created
   const hints: Hint[] = [];
+  // a login: a file that is one by its name (.pypirc, .pause, ...) or a host that registry-keys found in .npmrc or gh's hosts.yml
   const registries = [...new Set([...signals.flatMap((s) => (s.registry ? [s.registry] : [])), ...read.filter((r) => r.source === "registry-keys" && /^(npm|gh):/.test(r.value)).map((r) => r.value)])].sort(byteCmp);
+  // the command line of a forge is set up: that is a tool, not yet a login (gh's folder is there before `gh auth login`)
+  const loggedIn = (cli: string): boolean => read.some((r) => r.source === "registry-keys" && r.value.startsWith(cli === "github" ? "gh:" : `${cli}:`));
+  const clis = [...new Set(signals.flatMap((s) => (s.cli && !loggedIn(s.cli) ? [s.cli] : [])))].sort(byteCmp);
   const checkouts = roots.filter((r) => r.git).length;
   if (registries.length) hints.push({ name: "publisher", evidence: registries });
+  if (clis.length) hints.push({ name: "forge-cli", evidence: clis });
   if (registries.length && checkouts >= 5) hints.push({ name: "maintainer", evidence: [...registries, `${checkouts} checkouts`] });
   if (o.read.includes("git-remotes") && selfHosted >= 5) {
     const owners = read.filter((r) => r.source === "git-remotes" && r.value.startsWith("owner:")).length;
@@ -575,11 +629,13 @@ export function scan(o: ScanOpts): SignalsResult {
   }
   const suggestions: Suggestion[] = [];
   for (const r of read) {
-    const provider = r.source === "env-names" ? PROVIDER_VARS[r.value] : null;
-    if (provider) suggestions.push({ what: "wrapper", provider, because: r.value });
+    if (r.source !== "env-names") continue;
+    const provider = PROVIDER_VARS[r.value];
+    if (provider) suggestions.push({ what: "wrapper", provider, because: r.value, text: `create a claude-with wrapper for ${provider}? (${r.value} is set)` });
+    else if (r.value === "OPENAI_API_KEY") suggestions.push({ what: "note", provider: "openai", because: r.value, text: "OpenAI: the kit's way is the proxy with a ChatGPT login, not a key; see providers.md" });
   }
-  const local = { ollama: { folder: signals.some((x) => x.rel === ".ollama"), program: isCommand("ollama") } };
-  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, hardware: hardware(o.home), local, partial };
+  if (read.some((r) => r.source === "ollama")) suggestions.push({ what: "local-wrapper", provider: "ollama", because: "ollama", text: "local models found: create a wrapper?" });
+  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, refused, hardware: hardware(o.home), local, partial };
 }
 
 // ---- the readers: each takes text and returns only harmless values
@@ -591,14 +647,30 @@ const BUILTINS = new Set([
   "abbr", "argparse", "begin", "contains", "fish_add_path", "funcsave", "math", "status", "string", "functions",
 ]);
 
+/** The PATH folders a command check may stat: absolute, local, never a network path or a drive that may be one. */
+export function touchableDirs(pathEnv: string | undefined, platform: Platform, localDrives: readonly string[] = []): string[] {
+  const win = platform === "windows";
+  const drives = new Set(localDrives.map((d) => d.toLowerCase()));
+  // A network path (\\server\share, //server/share) is never touched: a stat there may hang or
+  // start a login. Of the drive letters only the given local ones count, since a mapped network
+  // drive looks like any other (the system drive and the drive of the home folder).
+  const local = (d: string): boolean => {
+    if (d.startsWith("\\\\") || d.startsWith("//")) return false;
+    const m = /^([A-Za-z]):[\\/]/.exec(d);
+    if (m) return win ? drives.has(m[1]!.toLowerCase()) : false;
+    return d.startsWith("/");
+  };
+  return (pathEnv ?? "").split(win ? ";" : delimiter === ";" ? ";" : ":").filter((d) => d !== "" && local(d));
+}
+
 /**
  * Whether a word names a program: a shell built-in or an executable file in a PATH folder
  * (only `stat`, never a content). A word that is on no PATH is a typo, an alias, or a secret
  * that was pasted, and is not printed. Without a PATH nothing but a built-in passes.
  */
-export function commandCheck(pathEnv: string | undefined, platform: Platform): (name: string) => boolean {
+export function commandCheck(pathEnv: string | undefined, platform: Platform, localDrives: readonly string[] = []): (name: string) => boolean {
   const win = platform === "windows";
-  const dirs = (pathEnv ?? "").split(win ? ";" : delimiter === ";" ? ";" : ":").filter((d) => d !== "" && (d.startsWith("/") || /^[A-Za-z]:[\\/]/.test(d) || d.startsWith("\\\\")));
+  const dirs = touchableDirs(pathEnv, platform, localDrives);
   const exts = win ? ["", ".exe", ".cmd", ".bat", ".com", ".ps1"] : [""];
   const cache = new Map<string, boolean>();
   return (name) => {
@@ -841,6 +913,11 @@ export function projectName(file: string, text: string): string | null {
 // ---- the output
 
 const TAB = "\t";
+const REFUSED_TEXT: Record<Refused["why"], string> = {
+  "no-file-id": "not read: this file system gives no file id, so the check that it is still the same file cannot be made",
+  offloaded: "not read: the file is kept in the cloud (no blocks on disk), a read would download it",
+  moved: "not read: the file was swapped between the check and the open",
+};
 const clean = (s: string): string => s.replace(/[\t\r\n]/g, " ");
 
 /** One fact per line, tab separated. `always`: the header line also when nothing was found. */
@@ -856,8 +933,9 @@ export function signalLines(r: SignalsResult, always: boolean): string[] {
   for (const v of r.read) out.push(["read", v.source, clean(v.value), String(v.count)].join(TAB));
   for (const v of r.readable) out.push(["readable", v.source, String(v.files.length), v.what, v.files.slice(0, 8).map(clean).join(", ")].join(TAB));
   for (const h of r.hints) out.push(["hint", h.name, h.evidence.map(clean).join(", ")].join(TAB));
-  for (const g of r.suggestions) out.push(["suggest", g.what, g.provider, `create a claude-with wrapper for ${g.provider}? (${g.because} is set)`].join(TAB));
+  for (const g of r.suggestions) out.push(["suggest", g.what, g.provider, g.text].join(TAB));
   if (r.local.ollama.folder || r.local.ollama.program) out.push(["local", "ollama", [r.local.ollama.folder ? "folder" : "", r.local.ollama.program ? "program" : ""].filter(Boolean).join(",")].join(TAB));
+  for (const f of r.refused) out.push(["refused", clean(f.rel), f.why, REFUSED_TEXT[f.why]].join(TAB));
   if (always) out.push(["hardware", String(r.hardware.ramGb), String(r.hardware.cores), r.hardware.freeDiskGb === null ? "-" : String(r.hardware.freeDiskGb)].join(TAB));
   if (r.partial) out.push(["signals-partial", String(r.partial.seconds), r.partial.reason].join(TAB));
   return out;

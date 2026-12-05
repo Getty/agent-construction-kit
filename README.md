@@ -503,19 +503,27 @@ in the plugin's `bin/` folder:
   files in the home folder that say something about you, from the catalog
   `share/signals.yaml`: shell, tools, languages, hosts, cloud, editors, AI agents, and
   project roots, with what each one tells. It checks whether a path exists and its size and
-  date, and opens no file. Keys, tokens, `.env` files, password stores and browser
-  profiles are never opened, and never printed. A path that passes through a symbolic link
+  date, and opens no file. Keys, tokens, `.env` files, password stores, mail and browser
+  profiles are never printed, and never opened, with one exception: `--read registry-keys`
+  opens `.npmrc`, `.docker/config.json` and `.config/gh/hosts.yml` for their key names (the
+  registry hosts) and drops every value at the read. A path that passes through a symbolic link
   is never opened either (a link on the way, a second hard link, a file that starts as a
-  key), and cloud-sync folders are not entered. Content is read only for a source you
-  said yes to (`--read ssh-hosts`, `git-remotes`, `project-names`, `history`,
-  `registry-keys`, `env-names`), and then only host names, project names, command names
-  with their counts and the names (never the values) of registry logins and provider key
-  variables; a command name must be a shell built-in or a program on your `PATH`. That a
-  publisher login exists (`.pypirc`, `.cargo/credentials`, `.gem/credentials`, `.pause`, ...)
-  is told by its name alone, without a yes; it gives a hint, not a verdict. The section also
-  offers a wrapper for each provider key variable it saw (it creates none), tells whether
-  Ollama is installed, and gives the memory, cores and free disk space as numbers.
-  Nothing leaves the machine.
+  key), and cloud-sync folders are not entered (on macOS a file moved to the cloud is not
+  opened either). On Linux the opened file must be the one that was checked; on Windows a
+  sensitive file without a file id is not read, and the section says so (`refused` line).
+  Content is read only for a source you said yes to (`--read ssh-hosts`, `git-remotes`,
+  `project-names`, `history`, `registry-keys`, `env-names`, `ollama`), and then only host
+  names, project names, command names with their counts, the names (never the values) of
+  registry logins and provider key variables, and the model names of a local Ollama; a
+  command name must be a shell built-in or a program on your `PATH`. That a publisher login
+  exists (`.pypirc`, `.cargo/credentials`, `.gem/credentials`, `.pause`, ...) is told by its
+  name alone, without a yes; it gives a hint, not a verdict, and the command line of a forge
+  (`gh`, `glab`) counts as a login only when `registry-keys` names a host. The section also
+  offers a wrapper for each provider key variable it saw (it creates none; for
+  `OPENAI_API_KEY` it points to the proxy way instead), tells whether Ollama is installed,
+  and gives the memory, cores and free disk space as numbers. Nothing leaves the machine;
+  the one network touch is `--read ollama`, a request to `127.0.0.1:11434` and no other
+  address.
 
 - `ack-team` checks a finished team: every agent, every skill it names, the rules, the
   board, and that every skill an agent names exists:

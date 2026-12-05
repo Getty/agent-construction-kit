@@ -8,7 +8,7 @@ export type Kind = (typeof KINDS)[number];
 export const SENSITIVITIES = ["plain", "sensitive", "secret"] as const;
 export type Sensitivity = (typeof SENSITIVITIES)[number];
 /** The sources a yes can open; each has its reader in signals.ts. */
-export const SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history", "registry-keys", "env-names"] as const;
+export const SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history", "registry-keys", "env-names", "ollama"] as const;
 export type Source = (typeof SOURCES)[number];
 
 export interface Entry {
@@ -24,6 +24,8 @@ export interface Entry {
   read?: Source;
   /** The package registry or forge this file is the publisher's login for (pypi, crates.io, ...): existence says "publishes there". */
   registry?: string;
+  /** The command line of a forge this file belongs to (github, gitlab): that it exists says "the tool is set up", not "logged in". */
+  cli?: string;
   /** `dir`: a match that is not a folder is no signal (a wildcard such as `.config/*` also meets files). */
   only?: "dir";
   /** Names (the last part of a matched path) that are no signal: the noise of a wildcard. */
@@ -45,7 +47,7 @@ export interface Catalog {
 
 export class CatalogError extends Error {}
 
-const ENTRY_KEYS = new Set(["paths", "windows", "kind", "tag", "means", "sensitivity", "read", "registry", "only", "except"]);
+const ENTRY_KEYS = new Set(["paths", "windows", "kind", "tag", "means", "sensitivity", "read", "registry", "cli", "only", "except"]);
 const MARKER_KEYS = new Set(["file", "kind", "tag", "means"]);
 
 function obj(v: unknown, where: string): Record<string, unknown> {
@@ -90,7 +92,10 @@ function pathList(v: unknown, key: string, where: string): string[] {
 /**
  * A key twice in one mapping: Bun.YAML takes the last and says nothing, so a copy-and-paste
  * slip would silently change an entry (a `sensitivity` that is not the one written first).
- * The catalog is block YAML with `- ` items and `key: value` lines, which is all this reads.
+ * The catalog is block YAML with `- ` items and `key: value` lines, which is all this reads:
+ * a quoted key counts as the key it spells (`"sensitivity"` is `sensitivity`; an escape in
+ * it is refused), and a flow mapping (`{a: 1, a: 2}`), a merge key or an alias, which would
+ * hide a repeated key from this line reader, is refused outright.
  */
 export function checkDuplicateKeys(text: string): void {
   const open: { indent: number; keys: Set<string> }[] = [];
@@ -99,11 +104,20 @@ export function checkDuplicateKeys(text: string): void {
     if (/^\s*(#|$)/.test(line)) return;
     const m = /^( *)((?:- +)*)(?:([A-Za-z_][\w.-]*|"[^"]*"|'[^']*') *:(?: |$))?/.exec(line);
     if (!m) return;
+    const body = line.slice(m[0].length).trimStart();
+    const after = m[3] ? body : line.slice(m[1]!.length + m[2]!.length);
+    if (/^\{/.test(after.trimStart()) || /^\?(\s|$)/.test(after.trimStart()) || /^<<\s*:/.test(after.trimStart()) || /^[&*][^\s]/.test(after.trimStart())) {
+      throw new CatalogError(`line ${i + 1}: a flow mapping, a complex key, a merge key, an anchor or an alias is not allowed in the catalog`);
+    }
     const indent = m[1]!.length + m[2]!.length;
     // a new list item opens a new mapping at its key column; a plain key closes the deeper ones
     while (open.length && open[open.length - 1]!.indent >= (m[2] ? indent : indent + 1)) open.pop();
-    const key = m[3];
+    let key = m[3];
     if (!key) return;
+    if (key.startsWith('"') || key.startsWith("'")) {
+      key = key.slice(1, -1);
+      if (!/^[A-Za-z_][\w.-]*$/.test(key)) throw new CatalogError(`line ${i + 1}: a quoted key must spell a plain key`);
+    }
     let top = open[open.length - 1];
     if (!top || top.indent !== indent) {
       top = { indent, keys: new Set() };
@@ -151,6 +165,11 @@ export function parseCatalog(text: string): Catalog {
       const reg = str(o, "registry", where);
       if (!/^[a-z0-9][a-z0-9.-]*$/.test(reg)) throw new CatalogError(`${where}: 'registry' is a lower case name`);
       entry.registry = reg;
+    }
+    if (o["cli"] !== undefined) {
+      const cli = str(o, "cli", where);
+      if (!/^[a-z0-9][a-z0-9.-]*$/.test(cli)) throw new CatalogError(`${where}: 'cli' is a lower case name`);
+      entry.cli = cli;
     }
     if (o["only"] !== undefined) {
       if (o["only"] !== "dir") throw new CatalogError(`${where}: 'only' can only be 'dir'`);

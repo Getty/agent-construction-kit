@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { absDir, ackPaths, kebab, onPath, sameDir, shown, type Env } from "../lib/index.ts";
 import { stdio } from "./sysio.ts";
 import { CatalogError, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
+import { probeOllama, OLLAMA_PORT } from "./signals-ollama.ts";
 import { scan, signalJson, signalLines, type Platform } from "./signals.ts";
 
 const TAB = "\t";
@@ -27,6 +28,8 @@ export interface SurveyOpts {
   shareDir?: string | undefined;
   /** Called with the relative path of each file whose content the signals reader opens (tests). */
   onRead?: ((rel: string) => void) | undefined;
+  /** The port of the local Ollama (default 11434); tests name a port of their own. */
+  ollamaPort?: number | undefined;
 }
 
 class Fail extends Error {
@@ -196,7 +199,7 @@ function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: ()
       if (!(e instanceof CatalogError)) throw e;
       throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
     }
-    return scan({ home: B, shown: S, platform: platform as Platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead });
+    return scan({ home: B, shown: S, platform: platform as Platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead, ollamaProbe: () => probeOllama(opts.ollamaPort ?? OLLAMA_PORT) });
   };
   if (signalsOnly) {
     const r = signals();

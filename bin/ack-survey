@@ -72,16 +72,24 @@
 #   hint<TAB>publisher|maintainer|commercial<TAB>EVIDENCE
 #                                                what the facts may mean, never a verdict, and
 #                                                what it rests on: publisher = a login file of a
-#                                                package registry or forge exists (.pypirc,
+#                                                package registry exists (.pypirc,
 #                                                .cargo/credentials*, .gem/credentials, .pause,
-#                                                .m2/settings*.xml, gh, glab; only that it
-#                                                exists, none is opened), maintainer = one and
+#                                                .m2/settings*.xml; only that it exists, none is
+#                                                opened) or registry-keys found a login host in
+#                                                .npmrc or gh (gh:HOST), maintainer = one and
 #                                                five or more git checkouts, commercial = five or
 #                                                more checkouts whose remote host is no public
 #                                                forge (only after --read git-remotes)
+#   hint<TAB>forge-cli<TAB>github|gitlab         the command line of a forge is set up (.config/gh,
+#                                                .config/glab-cli): a tool, not a login; gh counts
+#                                                as a login only when registry-keys names a host
 #   suggest<TAB>wrapper<TAB>PROVIDER<TAB>TEXT    an offer only, nothing is created: a provider
 #                                                key variable is set (after --read env-names),
-#                                                so a claude-with wrapper could be made
+#                                                so a claude-with wrapper could be made; for
+#                                                OPENAI_API_KEY a note instead (suggest note
+#                                                openai: the kit's way is the proxy, see
+#                                                providers.md); after --read ollama and models:
+#                                                suggest local-wrapper ollama
 #   local<TAB>ollama<TAB>folder,program          Ollama is installed (~/.ollama, ollama on PATH)
 #   hardware<TAB>RAM_GB<TAB>CORES<TAB>FREE_GB|-  numbers only, to tell whether local models make
 #                                                sense: memory, cores, free space of the home
@@ -90,15 +98,24 @@
 #                                                its limit of folders and names
 # By default no file is opened: only whether a path exists, what it is, its size and its
 # date. A secret (.ssh/id_*, .env*, .secrets, .aws/credentials, tokens, password stores,
-# browser profiles) is never opened and never printed, with or without --read; nothing
-# below AppData, Library or a cloud-sync folder (OneDrive, Dropbox, iCloud, Google Drive) is
-# ever opened. A file is opened only when its real path is the real home folder plus its
+# browser profiles, mail profiles) is never printed, and never opened, with or without
+# --read, with one exception: --read registry-keys opens .npmrc, .docker/config.json and
+# .config/gh/hosts.yml, which the catalog calls secret, for their key names (the registry
+# hosts) alone and drops every value at the read. Nothing below AppData, Library or a
+# cloud-sync folder (OneDrive, Dropbox, iCloud, Google Drive, Box, MEGA, pCloud, Proton
+# Drive, Creative Cloud Files) is ever opened, and on macOS neither is a file the system has
+# moved to the cloud (a size but no blocks on disk). A file is opened only when its real path is the real home folder plus its
 # name, so a symbolic link at the end or in any folder on the way (.git -> .kube) is never
 # followed; it is opened without following a link (O_NOFOLLOW where the system has it), is
 # no second name of a file (more than one hard link: refused) and does not start with
-# -----BEGIN. A signal behind such a link is listed as a link, without size and date. A
+# -----BEGIN. On Linux the opened descriptor must lead to the path that was checked (a swap
+# between check and open is refused); macOS and Windows have no such check without a native
+# binding. On Windows a file without a file id (the system gives 0) is not read when it is
+# sensitive or a login file, and a refused file is told as
+#   refused<TAB>PATH<TAB>no-file-id|offloaded|moved<TAB>TEXT
+# A signal behind such a link is listed as a link, without size and date. A
 # source named with --read (repeatable; ssh-hosts, git-remotes, project-names, history,
-# registry-keys, env-names) opens only its own files and prints only harmless values:
+# registry-keys, env-names, ollama) opens only its own files and prints only harmless values:
 #   ssh-hosts      the Host names of .ssh/config; never a key, user or path
 #   git-remotes    the host names of the remotes in .gitconfig, .config/git/config and
 #                  PROJECT/.git/config (a real .git folder only); never a path or a
@@ -110,6 +127,10 @@
 #                  //HOST/:_authToken), .docker/config.json (docker:HOST, from auths) and
 #                  .config/gh/hosts.yml (gh:HOST); every value is dropped at the read, none
 #                  appears in any output or error; the link and key rules above still hold
+#   ollama         the names of the local models: one GET of http://127.0.0.1:11434/api/tags
+#                  (loopback only, no proxy, 300 ms), nothing of the answer but the names, and
+#                  a suggest line "local models found: create a wrapper?"; no network without
+#                  this source
 #   env-names      which of the known provider key variables (ANTHROPIC_API_KEY, OPENAI_API_KEY,
 #                  ZAI_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, ...) are set
 #                  in the environment (non-empty) or in a shell start file (.bashrc, .zshrc,
@@ -122,15 +143,17 @@
 #                  \, zsh multi-line entries) and here-document bodies are skipped; a word
 #                  with a / counts only when it starts with /, ./ or ~/
 # The walk is the one above, with a limit of folders and names; mounts are not entered.
-# Nothing leaves the machine and no network is touched. --json belongs to signals alone and
+# Nothing leaves the machine; no network is touched, except the loopback request of
+# --read ollama. --json belongs to signals alone and
 # prints one JSON document with the same parts (signals, roots, profiles, read, readable).
 # `signals` is the subcommand when it is the first argument; name a folder of that name ./signals.
 # ACK_SURVEY_WAIT bounds the signals walk too.
 # Exit codes: 0 ok, 2 usage error (an unknown option or source, two folders, a bad
 # ACK_SURVEY_WAIT, no HOME), DIR is no usable folder, git is not on PATH (the plain survey),
 # or the signal catalog share/signals.yaml is unusable (reinstall the plugin). A file that
-# cannot be read, a folder without rights and a limit reached are no error: the section
-# says signals-partial instead.
+# cannot be read and a folder without rights are no error and are skipped without a word;
+# signals-partial is printed only when the time bound or the limit of folders and names was
+# reached.
 # On Git for Windows a folder is printed as git prints it (C:/Users/...), in every line.
 # Errors are two lines on stderr: "ack-survey: <what>" and "ack-survey: <what to do>".
 

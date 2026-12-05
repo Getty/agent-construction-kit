@@ -14,12 +14,17 @@
 #   sensitivity
 #     plain      the name says nothing private
 #     sensitive  the content may be private: read only after a yes for the entry's source
-#     secret     the content may be a key or a token: never opened, never printed
+#     secret     the content may be a key or a token: never printed, and never opened, with
+#                one exception: the source registry-keys (after a yes) opens .npmrc,
+#                .docker/config.json and .config/gh/hosts.yml for their key names (the
+#                registry hosts) alone, drops every value at the read and prints none
 #   registry   the registry or forge the file is the login of (pypi, crates.io, rubygems, cpan,
 #              maven, github, gitlab): that it exists says this user publishes there
+#   cli        the forge whose command line this folder belongs to (github, gitlab): it says the
+#              tool is set up, not that anyone is logged in (that needs registry-keys to name a host)
 #   only       dir: a match that is not a folder is no signal (for a wildcard such as .config/*)
 #   except     names (last part of the matched path) that are no signal: the noise of a wildcard
-#   read       the source a yes opens (ssh-hosts, git-remotes, project-names, history);
+#   read       the source a yes opens (ssh-hosts, git-remotes, project-names, history, registry-keys, env-names, ollama);
 #              never on a secret entry
 #
 # projects:  names that make a folder one or two levels below home a project root; the
@@ -115,13 +120,13 @@ signals:
     means: Git stores credentials for remote hosts.
     sensitivity: secret
   - paths: [.config/gh]
-    registry: github
+    cli: github
     kind: service
     tag: git-hosting-cli
     means: The command line of GitHub is set up, so a hosted forge is used.
     sensitivity: secret
   - paths: [.config/glab-cli]
-    registry: gitlab
+    cli: gitlab
     kind: service
     tag: git-hosting-cli
     means: The command line of GitLab is set up, so a hosted forge is used.
@@ -484,7 +489,13 @@ signals:
     tag: credentials
     means: A file for credentials exists; it is never opened.
     sensitivity: secret
-  - paths: [.thunderbird, .gnupg, .password-store, .local/share/keyrings, .config/1Password, .config/Bitwarden, .config/KeePassXC, Library/Keychains]
+  - paths: [.thunderbird]
+    windows: [AppData/Roaming/Thunderbird]
+    kind: tool
+    tag: mail
+    means: A mail client keeps a profile here; it is never opened.
+    sensitivity: secret
+  - paths: [.gnupg, .password-store, .local/share/keyrings, .config/1Password, .config/Bitwarden, .config/KeePassXC, Library/Keychains]
     windows: [AppData/Roaming/Bitwarden, AppData/Local/1Password]
     kind: service
     tag: password-store

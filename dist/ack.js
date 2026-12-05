@@ -2207,7 +2207,7 @@ function runDoctor(root) {
 }
 
 // src/cmd/survey.ts
-import { spawnSync as spawnSync6 } from "child_process";
+import { spawnSync as spawnSync7 } from "child_process";
 import { existsSync as existsSync3, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, statSync as statSync9 } from "fs";
 import { dirname as dirname2, join as join4 } from "path";
 
@@ -2215,11 +2215,11 @@ import { dirname as dirname2, join as join4 } from "path";
 import { readFileSync as readFileSync7 } from "fs";
 var KINDS = ["tool", "language", "host", "service", "editor", "shell", "cloud", "vcs", "ai-agent"];
 var SENSITIVITIES = ["plain", "sensitive", "secret"];
-var SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history", "registry-keys", "env-names"];
+var SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history", "registry-keys", "env-names", "ollama"];
 
 class CatalogError extends Error {
 }
-var ENTRY_KEYS = new Set(["paths", "windows", "kind", "tag", "means", "sensitivity", "read", "registry", "only", "except"]);
+var ENTRY_KEYS = new Set(["paths", "windows", "kind", "tag", "means", "sensitivity", "read", "registry", "cli", "only", "except"]);
 var MARKER_KEYS = new Set(["file", "kind", "tag", "means"]);
 function obj(v, where) {
   if (typeof v !== "object" || v === null || Array.isArray(v))
@@ -2271,12 +2271,22 @@ function checkDuplicateKeys(text) {
     const m = /^( *)((?:- +)*)(?:([A-Za-z_][\w.-]*|"[^"]*"|'[^']*') *:(?: |$))?/.exec(line);
     if (!m)
       return;
+    const body = line.slice(m[0].length).trimStart();
+    const after = m[3] ? body : line.slice(m[1].length + m[2].length);
+    if (/^\{/.test(after.trimStart()) || /^\?(\s|$)/.test(after.trimStart()) || /^<<\s*:/.test(after.trimStart()) || /^[&*][^\s]/.test(after.trimStart())) {
+      throw new CatalogError(`line ${i + 1}: a flow mapping, a complex key, a merge key, an anchor or an alias is not allowed in the catalog`);
+    }
     const indent = m[1].length + m[2].length;
     while (open.length && open[open.length - 1].indent >= (m[2] ? indent : indent + 1))
       open.pop();
-    const key = m[3];
+    let key = m[3];
     if (!key)
       return;
+    if (key.startsWith('"') || key.startsWith("'")) {
+      key = key.slice(1, -1);
+      if (!/^[A-Za-z_][\w.-]*$/.test(key))
+        throw new CatalogError(`line ${i + 1}: a quoted key must spell a plain key`);
+    }
     let top = open[open.length - 1];
     if (!top || top.indent !== indent) {
       top = { indent, keys: new Set };
@@ -2333,6 +2343,12 @@ function parseCatalog(text) {
         throw new CatalogError(`${where}: 'registry' is a lower case name`);
       entry.registry = reg;
     }
+    if (o["cli"] !== undefined) {
+      const cli = str(o, "cli", where);
+      if (!/^[a-z0-9][a-z0-9.-]*$/.test(cli))
+        throw new CatalogError(`${where}: 'cli' is a lower case name`);
+      entry.cli = cli;
+    }
     if (o["only"] !== undefined) {
       if (o["only"] !== "dir")
         throw new CatalogError(`${where}: 'only' can only be 'dir'`);
@@ -2387,8 +2403,50 @@ function loadCatalog(file) {
   return parseCatalog(text);
 }
 
+// src/cmd/signals-ollama.ts
+import { spawnSync as spawnSync6 } from "child_process";
+var OLLAMA_PORT = 11434;
+var NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
+var CHILD = `
+const net = require("node:net");
+const port = Number(process.env.ACK_PROBE_PORT);
+const done = (code) => process.exit(code);
+const timer = setTimeout(() => done(1), 300);
+let buf = "";
+const s = net.connect({ host: "127.0.0.1", port });
+s.on("error", () => done(1));
+s.on("connect", () => s.write("GET /api/tags HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n"));
+s.on("data", (d) => { buf += d.toString("utf8"); if (buf.length > 1048576) done(1); });
+s.on("end", () => {
+  clearTimeout(timer);
+  const i = buf.indexOf("\\r\\n\\r\\n");
+  if (!/^HTTP\\/1\\.[01] 200/.test(buf) || i < 0) return done(1);
+  try {
+    const v = JSON.parse(buf.slice(i + 4));
+    for (const m of Array.isArray(v.models) ? v.models : []) if (m && typeof m.name === "string") console.log(m.name);
+    done(0);
+  } catch { done(1); }
+});
+`;
+function probeOllama(port = OLLAMA_PORT) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    return null;
+  const r = spawnSync6(process.execPath, ["-e", CHILD], {
+    env: { NO_PROXY: "*", no_proxy: "*", ACK_PROBE_PORT: String(port) },
+    encoding: "utf8",
+    timeout: 3000,
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 1024 * 1024
+  });
+  if (r.status !== 0 || typeof r.stdout !== "string")
+    return null;
+  const names = r.stdout.split(`
+`).map((l) => l.trim()).filter((l) => NAME.test(l));
+  return [...new Set(names)].slice(0, 100);
+}
+
 // src/cmd/signals.ts
-import { closeSync as closeSync3, constants as constants4, fstatSync, lstatSync as lstatSync3, openSync as openSync3, readdirSync as readdirSync4, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
+import { closeSync as closeSync3, constants as constants4, fstatSync, lstatSync as lstatSync3, openSync as openSync3, readdirSync as readdirSync4, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
 import { availableParallelism, totalmem } from "os";
 import { delimiter as delimiter2, join as join3 } from "path";
 var PROFILE_KEYS = {
@@ -2408,11 +2466,12 @@ var WHAT = {
   "git-remotes": "the host names of the git remotes, never a path or a credential",
   "project-names": "the project names from the project files",
   "registry-keys": "the registry host names of the logins in .npmrc, .docker/config.json and gh/hosts.yml, never a token, user or password",
+  ollama: "the names of the local models Ollama lists at http://127.0.0.1:11434/api/tags (this machine only, no proxy, nothing else)",
   "env-names": "which provider key variables (names such as ZAI_API_KEY, never a value) are set in the environment or the shell start files"
 };
 var PROVIDER_VARS = {
   ANTHROPIC_API_KEY: null,
-  OPENAI_API_KEY: "openai",
+  OPENAI_API_KEY: null,
   ZAI_API_KEY: "zai",
   OPENROUTER_API_KEY: "openrouter",
   GEMINI_API_KEY: null,
@@ -2433,7 +2492,7 @@ var PROVIDER_VARS = {
   OLLAMA_CLOUD_API_KEY: "ollama"
 };
 var PUBLIC_FORGES = new Set(["github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "git.sr.ht", "sourcehut.org", "dev.azure.com", "ssh.dev.azure.com", "gitea.com"]);
-var SKIP_DIRS = new Set(["node_modules", "__pycache__", "Library", "AppData", "Pictures", "Music", "Movies", "Videos", "Photos", "snap", "venv", "site-packages", "vendor", "target", "Dropbox", "Google Drive", "GoogleDrive", "Nextcloud", "pCloud Drive"]);
+var SKIP_DIRS = new Set(["node_modules", "__pycache__", "Library", "AppData", "Pictures", "Music", "Movies", "Videos", "Photos", "snap", "venv", "site-packages", "vendor", "target", "Dropbox", "Google Drive", "GoogleDrive", "Nextcloud", "pCloud Drive", "pCloud", "Box", "Creative Cloud Files", "MEGA", "Proton Drive"]);
 var skipDir = (name) => SKIP_DIRS.has(name) || name.startsWith("OneDrive") || name.startsWith("iCloud");
 var MAX_DIRS = 4000;
 var MAX_NAMES = 3000;
@@ -2471,6 +2530,7 @@ var SOURCE_FILES = {
   "git-remotes": /^(\.gitconfig|\.config\/git\/config|[^/]+\/\.git\/config|[^/]+\/[^/]+\/\.git\/config)$/,
   "project-names": /^([^/]+\/){1,2}(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|composer\.json)$/,
   "registry-keys": /^(\.npmrc|\.docker\/config\.json|\.config\/gh\/hosts\.yml)$/,
+  ollama: /^$^/,
   "env-names": /^(\.bashrc|\.bash_profile|\.bash_login|\.bash_aliases|\.profile|\.zshrc|\.zshenv|\.zprofile|\.config\/fish\/config\.fish)$/
 };
 function scan(o) {
@@ -2588,6 +2648,9 @@ function scan(o) {
     const reg = list.find((h) => h.entry.registry)?.entry.registry;
     if (reg)
       f.registry = reg;
+    const cli = list.find((h) => h.entry.cli)?.entry.cli;
+    if (cli)
+      f.cli = cli;
     signals.push(f);
   }
   const kindOrder = (k) => KINDS.indexOf(k);
@@ -2677,6 +2740,8 @@ function scan(o) {
           out.push(`${r.rel}/.git/config`);
     } else if (source === "registry-keys") {
       out.push(".npmrc", ".docker/config.json", ".config/gh/hosts.yml");
+    } else if (source === "ollama") {
+      return [];
     } else if (source === "env-names") {
       out.push(".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".config/fish/config.fish");
     } else {
@@ -2691,6 +2756,13 @@ function scan(o) {
     return out.filter((rel) => SOURCE_FILES[source].test(rel) && (source === "registry-keys" || !NEVER_OPEN.test(rel)) && fileOf(rel));
   };
   const secretRels = new Set(signals.filter((s) => s.sensitivity === "secret").map((s) => s.rel));
+  const sensitiveRels = new Set(signals.filter((s) => s.sensitivity !== "plain").map((s) => s.rel));
+  const refused = [];
+  const refuse = (rel, why) => {
+    if (!refused.some((x) => x.rel === rel && x.why === why))
+      refused.push({ rel, why });
+    return null;
+  };
   const readText = (source, rel, max, tail) => {
     const keysOnly = source === "registry-keys";
     if (!SOURCE_FILES[source].test(rel) || !keysOnly && (NEVER_OPEN.test(rel) || secretRels.has(rel)))
@@ -2701,13 +2773,22 @@ function scan(o) {
     if (real === null || !keysOnly && NEVER_OPEN.test(real))
       return null;
     let st;
+    let expected;
     try {
       st = lstatSync3(abs(rel), { bigint: true });
+      expected = realpathSync3.native(abs(rel));
     } catch {
       return null;
     }
     if (!st.isFile() || st.nlink > 1n)
       return null;
+    const fake = o.statOverride?.(rel);
+    const blocks = fake?.blocks ?? st.blocks;
+    const ino = fake?.ino ?? st.ino;
+    if (o.platform === "macos" && blocks === 0n && st.size > 0n)
+      return refuse(rel, "offloaded");
+    if (o.platform === "windows" && ino === 0n && (keysOnly || sensitiveRels.has(rel)))
+      return refuse(rel, "no-file-id");
     o.onRead?.(rel);
     let fd;
     try {
@@ -2715,6 +2796,8 @@ function scan(o) {
       const fs = fstatSync(fd, { bigint: true });
       if (!fs.isFile() || fs.nlink > 1n || fs.dev !== st.dev || fs.ino !== 0n && fs.ino !== st.ino)
         return null;
+      if (process.platform === "linux" && readlinkSync(`/proc/self/fd/${fd}`) !== expected)
+        return refuse(rel, "moved");
       const size = Number(fs.size);
       const len = Math.min(size, max);
       const buf = Buffer.alloc(len);
@@ -2735,7 +2818,8 @@ function scan(o) {
         closeSync3(fd);
     }
   };
-  const isCommand = commandCheck(o.path, o.platform);
+  const driveOf = (p) => p && /^[A-Za-z]:/.test(p) ? [p[0]] : [];
+  const isCommand = commandCheck(o.path, o.platform, [...driveOf(o.home), ...driveOf(o.env?.["SystemDrive"] ?? o.env?.["SYSTEMDRIVE"])]);
   let selfHosted = 0;
   const read = [];
   const bump = (m, k) => void m.set(k, (m.get(k) ?? 0) + 1);
@@ -2793,6 +2877,10 @@ function scan(o) {
             bump(m, h);
       }
       emit(source, m, 40);
+    } else if (source === "ollama") {
+      for (const name of o.ollamaProbe?.() ?? [])
+        bump(m, name);
+      emit(source, m, 100);
     } else if (source === "env-names") {
       for (const n of Object.keys(PROVIDER_VARS))
         if (o.env?.[n])
@@ -2814,6 +2902,7 @@ function scan(o) {
       emit(source, m, 200);
     }
   }
+  const local = { ollama: { folder: signals.some((x) => x.rel === ".ollama"), program: isCommand("ollama") } };
   const readable = [];
   for (const source of SOURCES) {
     if (o.read.includes(source))
@@ -2821,6 +2910,8 @@ function scan(o) {
     const files = readableFiles(source);
     if (source === "env-names" && Object.keys(PROVIDER_VARS).some((n) => o.env?.[n]))
       files.unshift("(environment)");
+    if (source === "ollama" && (local.ollama.folder || local.ollama.program))
+      files.push("http://127.0.0.1:11434/api/tags");
     if (files.length)
       readable.push({ source, what: WHAT[source], files });
   }
@@ -2853,9 +2944,13 @@ function scan(o) {
   }
   const hints = [];
   const registries = [...new Set([...signals.flatMap((s) => s.registry ? [s.registry] : []), ...read.filter((r) => r.source === "registry-keys" && /^(npm|gh):/.test(r.value)).map((r) => r.value)])].sort(byteCmp);
+  const loggedIn = (cli) => read.some((r) => r.source === "registry-keys" && r.value.startsWith(cli === "github" ? "gh:" : `${cli}:`));
+  const clis = [...new Set(signals.flatMap((s) => s.cli && !loggedIn(s.cli) ? [s.cli] : []))].sort(byteCmp);
   const checkouts = roots.filter((r) => r.git).length;
   if (registries.length)
     hints.push({ name: "publisher", evidence: registries });
+  if (clis.length)
+    hints.push({ name: "forge-cli", evidence: clis });
   if (registries.length && checkouts >= 5)
     hints.push({ name: "maintainer", evidence: [...registries, `${checkouts} checkouts`] });
   if (o.read.includes("git-remotes") && selfHosted >= 5) {
@@ -2864,12 +2959,17 @@ function scan(o) {
   }
   const suggestions = [];
   for (const r of read) {
-    const provider = r.source === "env-names" ? PROVIDER_VARS[r.value] : null;
+    if (r.source !== "env-names")
+      continue;
+    const provider = PROVIDER_VARS[r.value];
     if (provider)
-      suggestions.push({ what: "wrapper", provider, because: r.value });
+      suggestions.push({ what: "wrapper", provider, because: r.value, text: `create a claude-with wrapper for ${provider}? (${r.value} is set)` });
+    else if (r.value === "OPENAI_API_KEY")
+      suggestions.push({ what: "note", provider: "openai", because: r.value, text: "OpenAI: the kit's way is the proxy with a ChatGPT login, not a key; see providers.md" });
   }
-  const local = { ollama: { folder: signals.some((x) => x.rel === ".ollama"), program: isCommand("ollama") } };
-  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, hardware: hardware(o.home), local, partial };
+  if (read.some((r) => r.source === "ollama"))
+    suggestions.push({ what: "local-wrapper", provider: "ollama", because: "ollama", text: "local models found: create a wrapper?" });
+  return { platform: o.platform, home: o.shown, signals, roots, profiles, read, readable, hints, suggestions, refused, hardware: hardware(o.home), local, partial };
 }
 var BUILTINS = new Set([
   "alias",
@@ -2955,9 +3055,22 @@ var BUILTINS = new Set([
   "string",
   "functions"
 ]);
-function commandCheck(pathEnv, platform) {
+function touchableDirs(pathEnv, platform, localDrives = []) {
   const win = platform === "windows";
-  const dirs = (pathEnv ?? "").split(win ? ";" : delimiter2 === ";" ? ";" : ":").filter((d) => d !== "" && (d.startsWith("/") || /^[A-Za-z]:[\\/]/.test(d) || d.startsWith("\\\\")));
+  const drives = new Set(localDrives.map((d) => d.toLowerCase()));
+  const local = (d) => {
+    if (d.startsWith("\\\\") || d.startsWith("//"))
+      return false;
+    const m = /^([A-Za-z]):[\\/]/.exec(d);
+    if (m)
+      return win ? drives.has(m[1].toLowerCase()) : false;
+    return d.startsWith("/");
+  };
+  return (pathEnv ?? "").split(win ? ";" : delimiter2 === ";" ? ";" : ":").filter((d) => d !== "" && local(d));
+}
+function commandCheck(pathEnv, platform, localDrives = []) {
+  const win = platform === "windows";
+  const dirs = touchableDirs(pathEnv, platform, localDrives);
   const exts = win ? ["", ".exe", ".cmd", ".bat", ".com", ".ps1"] : [""];
   const cache = new Map;
   return (name) => {
@@ -3194,6 +3307,11 @@ function projectName(file, text) {
   return name && NAME_OK.test(name) ? name : null;
 }
 var TAB2 = "\t";
+var REFUSED_TEXT = {
+  "no-file-id": "not read: this file system gives no file id, so the check that it is still the same file cannot be made",
+  offloaded: "not read: the file is kept in the cloud (no blocks on disk), a read would download it",
+  moved: "not read: the file was swapped between the check and the open"
+};
 var clean = (s) => s.replace(/[\t\r\n]/g, " ");
 function signalLines(r, always) {
   const out = [];
@@ -3215,9 +3333,11 @@ function signalLines(r, always) {
   for (const h of r.hints)
     out.push(["hint", h.name, h.evidence.map(clean).join(", ")].join(TAB2));
   for (const g of r.suggestions)
-    out.push(["suggest", g.what, g.provider, `create a claude-with wrapper for ${g.provider}? (${g.because} is set)`].join(TAB2));
+    out.push(["suggest", g.what, g.provider, g.text].join(TAB2));
   if (r.local.ollama.folder || r.local.ollama.program)
     out.push(["local", "ollama", [r.local.ollama.folder ? "folder" : "", r.local.ollama.program ? "program" : ""].filter(Boolean).join(",")].join(TAB2));
+  for (const f of r.refused)
+    out.push(["refused", clean(f.rel), f.why, REFUSED_TEXT[f.why]].join(TAB2));
   if (always)
     out.push(["hardware", String(r.hardware.ramGb), String(r.hardware.cores), r.hardware.freeDiskGb === null ? "-" : String(r.hardware.freeDiskGb)].join(TAB2));
   if (r.partial)
@@ -3287,7 +3407,7 @@ function help(file) {
 `).join("");
 }
 function lastCommit(project, ceiling, env) {
-  const r = spawnSync6("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
+  const r = spawnSync7("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
     env: { ...env, GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"]
@@ -3376,7 +3496,7 @@ function run(argvIn, env, io, opts, now, started) {
   const platform = /^(msys|cygwin)/.test(ostype) ? "windows" : ostype.startsWith("darwin") ? "macos" : process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
   let shownDir = shown(abs);
   if (/^(msys|cygwin)/.test(ostype) && process.platform !== "win32") {
-    const c = spawnSync6("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const c = spawnSync7("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const w = c.status === 0 ? c.stdout.replace(/\n+$/, "") : "";
     if (w !== "")
       shownDir = w;
@@ -3392,7 +3512,7 @@ function run(argvIn, env, io, opts, now, started) {
         throw e;
       throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
     }
-    return scan({ home: B, shown: S, platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead });
+    return scan({ home: B, shown: S, platform, catalog, now, started, waitSec: Number(wait), read: readSources, path: env["PATH"] ?? env["Path"], env, onRead: opts.onRead, ollamaProbe: () => probeOllama(opts.ollamaPort ?? OLLAMA_PORT) });
   };
   if (signalsOnly) {
     const r = signals();
@@ -3537,7 +3657,7 @@ function runSurvey(args, root) {
 }
 
 // src/cmd/repo.ts
-import { spawnSync as spawnSync7 } from "child_process";
+import { spawnSync as spawnSync8 } from "child_process";
 import { accessSync as accessSync4, constants as constants5, existsSync as existsSync4, lstatSync as lstatSync5, readdirSync as readdirSync6, readFileSync as readFileSync9, rmSync, statSync as statSync10, writeFileSync, writeSync as writeSync3 } from "fs";
 
 // src/cmd/repo-help.ts
@@ -3680,7 +3800,7 @@ class Run {
   }
   git(args, cd) {
     const env = cd === undefined ? this.env : { ...this.env, PWD: cd };
-    const r = spawnSync7("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const r = spawnSync8("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: r.status === 0, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
   toplevel(dir) {
@@ -3813,7 +3933,7 @@ function cmdInspect(r, args) {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    const st = spawnSync7("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const st = spawnSync8("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split(`
 `).length - 1));
     for (const name of r.git(["-C", top, "remote"]).out.split(`
@@ -4172,7 +4292,7 @@ function cmdDiskRemote(r, args) {
         name = "origin";
     }
   }
-  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync7("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
+  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync8("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
   if (!nameOk)
     r.fail(2, `'${name}' cannot be the name of a remote.`, "pass a name of letters, digits and dashes with --name, such as --name usb.");
   let state;
@@ -4669,7 +4789,7 @@ function warnReadable(ctx, keyfile) {
 }
 
 // src/cmd/proxy.ts
-import { spawnSync as spawnSync8 } from "child_process";
+import { spawnSync as spawnSync9 } from "child_process";
 import { lstatSync as lstatSync6, mkdirSync as mkdirSync2, readFileSync as readFileSync10, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
 import { dirname as dirname3 } from "path";
 var MARK = "# agent-construction-kit unit v1";
@@ -4895,7 +5015,7 @@ async function cmdCheckSlots(ctx) {
 }
 function systemctl(ctx, args) {
   const l = launchable("systemctl", ["--user", ...args], ctx.env);
-  const r = spawnSync8(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
+  const r = spawnSync9(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
   return r.status === 0;
 }
 function cmdService(ctx, action) {
@@ -5013,7 +5133,7 @@ async function main2(argv, ctx) {
 }
 
 // src/cmd/wrappers.ts
-import { spawn as spawn3, spawnSync as spawnSync9 } from "child_process";
+import { spawn as spawn3, spawnSync as spawnSync10 } from "child_process";
 import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
@@ -5029,7 +5149,7 @@ import {
   readdirSync as readdirSync7,
   readFileSync as readFileSync11,
   readSync as readSync3,
-  readlinkSync,
+  readlinkSync as readlinkSync2,
   realpathSync as realpathSync4,
   renameSync,
   rmSync as rmSync3,
@@ -5508,7 +5628,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   showForeign(p) {
     this.out(`foreign	${p}`);
     if (isLink2(p))
-      this.out(`symlink	${p}	${readlinkSync(p)}`);
+      this.out(`symlink	${p}	${readlinkSync2(p)}`);
     this.err(`ack-wrappers: ${this.foreignNote(p)} was not created by agent-construction-kit, so it was left alone.`);
   }
   foreignMsg(what, hint) {
@@ -6112,7 +6232,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     const editor = this.env["EDITOR"] ?? "";
     const run = (cmd, args, inherit) => {
       const l = launchable(cmd, args, this.env);
-      const r = spawnSync9(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
+      const r = spawnSync10(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
       return r.status === 0;
     };
     if (editor !== "" && isatty2(0)) {
@@ -6465,7 +6585,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     for (const port of [11434, 1234, 8000, 8080]) {
       const url = `http://127.0.0.1:${port}`;
       const cl = launchable("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], this.env);
-      const r = spawnSync9(cl.cmd, cl.args, { env: this.env, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+      const r = spawnSync10(cl.cmd, cl.args, { env: this.env, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
       if (r.status !== 0)
         continue;
       const ids = Wrappers.modelIds(r.stdout.replace(/\n+$/, ""));
