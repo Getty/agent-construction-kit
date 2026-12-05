@@ -509,9 +509,10 @@ class SkillTest(Sandbox):
         # one machine or person
         # Getty/skills and Getty/karr are skilletor sources, named `getty` and `karr`;
         # the house rules and their bundle carry the names that source gives them
+        # getty-next is the public pre-1.0 test marketplace the README names
         allowed = ("Getty/marketplace", "github.com/Getty/", "marketplace:getty",
                    "Getty/skills", "Getty/karr", "@getty", '"getty"', "`getty`", "getty=",
-                   "getty-bun")
+                   "getty-bun", "getty-next")
         files = [p for top in ("skills", "share") for p in (ROOT / top).rglob("*") if p.is_file()]
         files.append(README)
         self.assertGreater(len(files), 5)

@@ -1,6 +1,10 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+
+1.0.0-rc.1     2026-12-05 03:38:03Z
+    - Release candidate for the getty-next marketplace; 1.0.0 follows after the
+      test round.
     - superpowers is required: the kit declares it as a dependency of the
       plugin (on Claude Code the kit does not load without it), ack-doctor
       reports it on Claude Code as plugin:superpowers (missing is exit 1) and

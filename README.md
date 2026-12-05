@@ -58,7 +58,9 @@ dependencies. Claude Code installs superpowers, a plugin of another marketplace
 (`claude-plugins-official`), only when the marketplace that lists the kit allows it
 (`allowCrossMarketplaceDependenciesOn`) or you have installed it yourself; if the kit does
 not load, run `claude plugin install superpowers@claude-plugins-official` and then
-`/reload-plugins`. Without superpowers the kit does not load on Claude Code. On Codex and
+`/reload-plugins`. Until 1.0 the kit is listed only in the `getty-next` marketplace, which
+sets `allowCrossMarketplaceDependenciesOn` for `claude-plugins-official`; the `getty`
+marketplace does not. Without superpowers the kit does not load on Claude Code. On Codex and
 Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the brainstorming runs
 much worse; install superpowers there yourself (`codex plugin add superpowers@openai-curated-remote`,
 `hermes plugins install obra/superpowers --enable`; both forms come from those tools'
