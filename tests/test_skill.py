@@ -1277,13 +1277,20 @@ class SkillTest(Sandbox):
             self.assertIn(words, home)
 
     def test_hub_mode_carries_the_fixed_copy(self):
-        home = squash(read(REFS / "team-home.md"))
+        # the survey's question and its mirror live in "Scan" and "Understand" of
+        # setup-conversation.md, read at the scan; team-home.md is read after the picture
+        talk = squash(read(REFS / "setup-conversation.md"))
         for words in (
                 "May I look at the folder names in your home folder? I read names, whether "
                 "files exist and the date of each repository's last commit, never what is "
                 "inside a file.",
                 "I see 23 projects, 4 of them with a team, and signs of servers you run and of "
-                "Perl releases.",
+                "Perl releases."):
+            self.assertIn(words, talk)
+        raw = read(REFS / "team-home.md")
+        self.assertNotIn("## The survey", raw)
+        home = squash(raw)
+        for words in (
                 "I also see signs of <a> and <b>. Do you work on those here?",
                 "After the confirmed picture",
                 "The admin, only with two or more confirmed areas or when the user asked for one "
@@ -1307,17 +1314,14 @@ class SkillTest(Sandbox):
         # (mutation: drop a row there, or name a line the command does not print)
         signals_section = {"signals", "found", "root", "profile", "read", "readable", "hint", "suggest", "local", "hardware", "refused"}
         self.assertEqual(printed & signals_section, signals_section)
+        survey = {"platform", "hub", "project", "family", "signal", "partial"}
+        self.assertEqual(printed - signals_section, survey)
+        # the whole survey, its own lines and the signals section, is one table, read at the scan
         rows = tables(read(REFS / "setup-conversation.md"), "Survey line")
-        self.assertEqual({name for _, row in rows for name in spans(row[0])}, signals_section)
-        printed -= signals_section
-        self.assertEqual(printed, {"platform", "hub", "project", "family", "signal", "partial"})
-        text = read(REFS / "team-home.md")
-        documented = {s.split("<TAB>")[0] for s in code_spans(text) if "<TAB>" in s}
-        self.assertEqual(printed - documented, set(),
-                         "ack-survey lines team-home.md does not explain")
-        kinds = set(spans(text))
+        self.assertEqual({name for _, row in rows for name in spans(row[0])}, survey | signals_section)
+        kinds = set(spans(" ".join(row[1] for _, row in rows if spans(row[0]) == ["signal"])))
         for kind in ("operations", "fleet", "content", "pipeline", "machine"):
-            self.assertIn(kind, kinds, "team-home.md: no `%s` span" % kind)
+            self.assertIn(kind, kinds, "setup-conversation.md: no `%s` span on the signal row" % kind)
 
     def test_the_admin_relation_stays_out_of_committed_files(self):
         raw = read(REFS / "team-home.md")

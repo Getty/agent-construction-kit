@@ -20,15 +20,17 @@ one) whose description calls it a preset for this kit or says it is loaded befor
 
 - A question ends your message. Run nothing and decide nothing until the answer is there; what you asked in a message is not
   answered by your next tool call. One question per message, in everyday words, never flag names, never again what the user
-  already said; a decision with your recommendation (as in Step 0), a question about the user's own work without one. Count
-  every asking message, consents included: after seven, say how many remain and offer the minimum.
+  already said; a decision with your recommendation (as in Step 0), a question about the user's own work without one. An
+  answer that picks none of the ways you offered ("yes" to an either-or) gets one short question back, never your guess.
+  Count every asking message, consents included: after seven, say how many remain and offer the minimum.
 - Run every kit command yourself; an `ack-*` command is never the user's homework. They type only a sign-in that needs a
   browser, a command of this kit (`/agent-machine`), and what you hand them (`/reload-plugins`, `/exit`, then `claude`).
 - After each step, one sentence on what works now. Before the first command, say that Claude Code may ask them to allow
   each command: that is its normal safety question.
-- Nothing is written into the project before the user's yes to the short plan (Step 3), except the history of the folder
-  and its second copy, each with its own yes. Nothing leaves this machine without their word, given after you said what goes
-  where; what you read already goes to this session's model service, and you say that once before the scan (Step 3).
+- Nothing is written into the project before the user's yes to the short plan (Step 3), except the history of the folder and
+  its second copy, each with its own yes. Nothing leaves this machine without their word, given after you said what goes
+  where. What you read already goes to this session's model service: before the answer to the question that says so (Step 3),
+  list, search or read nothing of theirs (no `ls`, `find`, `du`), only `ack-doctor`, `ack-repo inspect` and `LANG`.
 - The user says that nothing may leave the machine or go online: your next message says that this session itself sends what
   it reads to its model service (name it), so that cannot be kept in this session, and asks whether to go on with
   non-confidential material only, with named folders only, or to stop. Until the answer run no command that reaches the
@@ -43,10 +45,8 @@ one) whose description calls it a preset for this kit or says it is loaded befor
 The base directory of this skill is shown when it loads; the commands are in `../../bin/` from there. Call each by that full
 path with `bash` in front, which also works on Windows: `bash "<skill base dir>/../../bin/ack-doctor"`. They print
 tab-separated lines; a non-zero exit is part of the answer, not a crash; a line or exit code the step does not explain is in
-the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)). If `bash`
-itself is not found (Windows without Git for Windows), say exactly that, offer to run `winget install Git.Git`, and start
-over in a new Claude Code session afterwards. No doctor line, exit 1, stderr starting with `getty-bun:`: the starter could
-not load Bun (often neither curl nor wget): pass the message on word for word, have one installed with a yes, run again.
+the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)). No `bash` at
+all (Windows without Git for Windows): say so, offer `winget install Git.Git`, then start over in a new Claude Code session.
 
 ## Step 0: the model of this session
 
@@ -58,8 +58,8 @@ Judge it by that name alone: no web search or fetch, no search in the kit's file
 
 - The name says Opus or Fable: go on.
 - Any other name, or none: one sentence (a smaller model gets more of the setup's lasting decisions wrong, unnoticed) and
-  one question: "Switch with `/model` to Opus or Fable, or shall I build small and leave what is uncertain as a proposal?"
-  Then wait; never decide yourself that the model is good enough.
+  one question: "Shall I go on with this model, build small and leave what is uncertain as a proposal? (For Opus or Fable,
+  which I recommend, type `/model` first.)" Then wait; never decide yourself that the model is good enough.
 
 ## Step 1: the prerequisites
 
@@ -87,11 +87,11 @@ sends you to "Reading the repository" in team-analysis.md now. Nothing is asked 
 
 ## Step 3: talk first, then the plan
 
-No `team-*.md` before the confirmed understanding (home survey apart); Step 4's build files wait until the plan is accepted.
+No `team-*.md` before the confirmed understanding; Step 4's build files wait until the plan is accepted.
 
 | Stage | What happens | Read then, not before |
 |---|---|---|
-| 1. **Scan** | say once where what you read goes, ask which folder stays closed, wait for the answer; then scan only this place (the home folder: `ack-survey`, after its one yes; more with `ack-survey signals`, each source after its own yes) | [setup-conversation.md](references/setup-conversation.md), its head [house-and-goals.md](references/house-and-goals.md), the notes [system-knowledge.md](references/system-knowledge.md); the home folder: only "The survey" in team-home.md |
+| 1. **Scan** | say once where what you read goes, ask which folder stays closed, wait for the answer; then scan only this place (the home folder: `ack-survey`, after its one yes; more with `ack-survey signals`, each source after its own yes) | [setup-conversation.md](references/setup-conversation.md), its head [house-and-goals.md](references/house-and-goals.md), the notes [system-knowledge.md](references/system-knowledge.md) |
 | 2. **Understanding** (mandatory) | mirror back, one open question, then "This is what I understood: ..." and the user's yes | nothing new; a system the user lets you reach: [reaching-systems.md](references/reaching-systems.md) |
 | 3. **Topics and skills** | the topics the user confirmed, at most three now; then few skills, each source after its own yes | `share/activities.yaml`, the card of each confirmed topic, [skill-search.md](references/skill-search.md) |
 | 4. **Brainstorming** | only where the confirmed picture leaves a real choice of structure (`superpowers:brainstorming`; on Hermes `skill_view`), as a talk: its document and plan steps are replaced by item 5 | nothing new |

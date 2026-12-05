@@ -22,7 +22,9 @@ Exit 1 means a required line (`claude`, `git`, `marketplace:getty`, `plugin:skil
 means the kit's own files are incomplete. Then offer to reinstall the kit
 (`claude plugin uninstall agent-construction-kit@getty`, then
 `claude plugin install agent-construction-kit@getty`) and start over in a new Claude Code
-session. Statuses: `ok`, `missing`, `warn`, `info`.
+session. Exit 1 with no lines and stderr starting with `getty-bun:`: the starter could not
+load Bun (often neither curl nor wget): pass the message on word for word, have one
+installed with a yes, run again. Statuses: `ok`, `missing`, `warn`, `info`.
 
 | Line | Status | Meaning and next step |
 |---|---|---|

@@ -30,7 +30,8 @@ A look at what is on this computer (projects, services, other systems) belongs t
   them to type (`/reload-plugins`, `/exit`, `/agent-setup`, then `claude` in a terminal window).
 - One question per message, each with your recommendation, in everyday words ("Should
   this starter ask you before it changes files? I recommend yes."), never flag names;
-  never again what the user already said.
+  never again what the user already said. An answer that picks none of the ways you
+  offered ("yes" to an either-or) gets one short question back, never your guess.
 - After each step, one sentence on what works now. Before the first command, say that
   Claude Code may ask them to allow each command: that is its normal safety question.
 - Nothing leaves this machine without their word, given after you said what goes where.
@@ -60,9 +61,9 @@ fetch, no search in the kit's files or the machine's configuration.
 
 - The name says Opus or Fable: go on.
 - Any other name, or none: one sentence (a smaller model gets more of the setup's lasting
-  decisions wrong, unnoticed) and one question: "Switch with `/model` to Opus or Fable, or
-  shall I go on with this model?" Then wait; never decide yourself that the model is good
-  enough. In the finished team, the model follows the work.
+  decisions wrong, unnoticed) and one question: "Shall I go on with this model? (For Opus or
+  Fable, which I recommend, type `/model` first.)" Then wait; never decide yourself that the
+  model is good enough. In the finished team, the model follows the work.
 
 ## Step 1: the machine
 

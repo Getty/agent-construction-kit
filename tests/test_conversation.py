@@ -203,8 +203,8 @@ class ConversationTest(unittest.TestCase):
                       "A narrower scan that misses something makes it unknown, not gone"):
             self.assertIn(words, flow)
         skill = squash(read(SKILL))
-        self.assertIn("what you read already goes to this session's model service, and you say that "
-                      "once before the scan", skill)
+        self.assertIn("What you read already goes to this session's model service: before the answer to "
+                      "the question that says so (Step 3)", skill)
         self.assertIn("what you read goes to this session's model service",
                       squash(read(REFS / "house-and-goals.md")))
         analysis = squash(read(REFS / "team-analysis.md"))
@@ -253,8 +253,8 @@ class ConversationTest(unittest.TestCase):
                 self.assertIn(words, step, path.parent.name)
             for gone in ("largest model", "tier"):
                 self.assertNotIn(gone, step, path.parent.name)
-        self.assertIn('one question: "Switch with `/model` to Opus or Fable, or shall I build small and '
-                      'leave what is uncertain as a proposal?"',
+        self.assertIn('one question: "Shall I go on with this model, build small and leave what is '
+                      'uncertain as a proposal? (For Opus or Fable, which I recommend, type `/model` first.)"',
                       squash(re.search(r"^## Step 0:.*?(?=^## )", read(SKILL), re.S | re.M).group(0)))
 
     def test_nothing_may_leave_stops_the_network_until_the_answer(self):
@@ -280,15 +280,14 @@ class ConversationTest(unittest.TestCase):
         text = read(SKILL)
         flat = squash(text)
         self.assertIn("Read a file only at the stage that names it (table in Step 3), never ahead", flat)
-        self.assertIn("No `team-*.md` before the confirmed understanding (home survey apart); Step 4's "
-                      "build files wait until the plan is accepted.", flat)
+        self.assertIn("No `team-*.md` before the confirmed understanding; Step 4's build files wait until "
+                      "the plan is accepted.", flat)
         step3 = re.search(r"^## Step 3:.*?(?=^## )", text, re.S | re.M).group(0)
         rows = tables(step3, "Stage")
         self.assertEqual(rows[0][0], ["Stage", "What happens", "Read then, not before"])
         files = {re.search(r"\*\*([A-Za-z ]+)\*\*", row[0]).group(1): row[2] for _, row in rows}
         early = [files[n] for n in ("Scan", "Understanding", "Topics and skills", "Brainstorming")]
-        self.assertEqual(re.findall(r"team-[a-z-]+\.md", " ".join(early)), ["team-home.md"])
-        self.assertIn('only "The survey" in team-home.md', files["Scan"])
+        self.assertEqual(re.findall(r"team-[a-z-]+\.md", " ".join(early)), [])
         for name, row in (("setup-conversation.md", "Scan"), ("house-and-goals.md", "Scan"),
                           ("skill-search.md", "Topics and skills"), ("team-analysis.md", "The plan")):
             self.assertIn("(references/%s)" % name, files[row])
@@ -307,9 +306,7 @@ class ConversationTest(unittest.TestCase):
         # the talk before the plan, and its head, link no build file either
         raw = read(REFS / "setup-conversation.md")
         before = raw.partition("\n## The plan and the admin")[0]
-        self.assertEqual(re.findall(r"\]\((team-[a-z-]+\.md)\)", before), ["team-home.md"])
-        self.assertIn('the sentence in "The survey", the only part you read now of '
-                      "[team-home.md](team-home.md)", squash(before))
+        self.assertEqual(re.findall(r"\]\((team-[a-z-]+\.md)\)", before), [])
         self.assertIn("a `team-*.md` a card links waits for the plan", squash(before))
         self.assertNotIn("](team-", read(REFS / "house-and-goals.md"))
 
@@ -324,6 +321,51 @@ class ConversationTest(unittest.TestCase):
         self.assertIn('A yes for one thing only ("only host-a") closes everything else', scan)
         self.assertIn("A limit holds from the message that sets it, kept as a list in this talk, not "
                       "first in a file", scan)
+
+    def test_nothing_of_the_user_s_is_listed_before_the_scan_question_is_answered(self):
+        # runs 3: `ls -a` of the home folder and of the start folder in Step 0, before the question
+        # about the closed folders (mutation: drop a command or the stop, or name a listing in Step 0)
+        text = read(SKILL)
+        talk = squash(text.partition("\n## Talking with the user")[2].partition("\n## ")[0])
+        order = ("What you read already goes to this session's model service",
+                 "before the answer to the question that says so (Step 3)",
+                 "list, search or read nothing of theirs", "(no `ls`, `find`, `du`)",
+                 "only `ack-doctor`, `ack-repo inspect` and `LANG`")
+        for words in order:
+            self.assertIn(words, talk)
+        self.assertEqual([talk.index(w) for w in order], sorted(talk.index(w) for w in order))
+        for path in (SKILL, MACHINE_SKILL):
+            step = re.search(r"^## Step 0:.*?(?=^## )", read(path), re.S | re.M).group(0)
+            self.assertNotRegex(step, r"`(?:ls|find|du)\b", path.parent.name)
+        scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
+        self.assertIn("Then wait: the scan, a listing included, starts only after the answer", scan)
+
+    def test_the_survey_lines_are_the_whole_home_scan(self):
+        # runs 3, home start: the survey named neither of two plain folders; then came `--help`
+        # twice, a survey of each subfolder, `ls` of `~/.ssh` and `cat` of a file
+        # (mutation: drop a part, or let the key folders be listed)
+        scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
+        order = ('ask once, in these words: "May I look at the folder names in your home folder?',
+                 "Its lines are the whole scan: what they do not name you ask in the mirror, never look up",
+                 "no second survey", "no `--help`", "no listing", "no file opened")
+        for words in order:
+            self.assertIn(words, scan)
+        self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
+        self.assertIn("never list a folder that holds them (`.ssh`, `.gnupg`)", scan)
+
+    def test_an_answer_that_picks_no_offered_way_is_asked_back(self):
+        # runs 3: a bare "Ja" to "switch with /model, or build small?" was read as one way by one AI
+        # and as the other by the next (mutation: drop the rule, or bring the either-or back)
+        for path, question in ((SKILL, '"Shall I go on with this model, build small'),
+                               (MACHINE_SKILL, '"Shall I go on with this model?')):
+            text = read(path)
+            talk = squash(text.partition("\n## Talking with the user")[2].partition("\n## ")[0])
+            self.assertIn('An answer that picks none of the ways you offered ("yes" to an either-or) gets '
+                          "one short question back, never your guess", talk, path.parent.name)
+            step = squash(re.search(r"^## Step 0:.*?(?=^## )", text, re.S | re.M).group(0))
+            self.assertIn(question, step, path.parent.name)
+            self.assertIn("(For Opus or Fable, which I recommend, type `/model` first.)", step, path.parent.name)
+            self.assertNotIn("Switch with `/model`", step, path.parent.name)
 
     def test_the_light_form_is_buildable_and_checked_by_hand(self):
         # (mutation: let `ack-team check` run on it, or let a no to the history end the setup)

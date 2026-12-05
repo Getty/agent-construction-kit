@@ -46,18 +46,31 @@ If the user allows no traffic to that service and no local model can take the se
    `ack-survey signals "<folder>"`, always with the directory (without one it scans the home
    folder). In a folder without code, open files only after a yes that names their kind
    ("May I read the text documents here, not the pictures?").
-3. Started in the home folder: ask once, with the sentence in "The survey", the only part
-   you read now of [team-home.md](team-home.md). That yes covers `ack-survey "<home folder>"`
-   with its signals section: names, sizes, counts and dates, never a content.
+3. Started in the home folder: ask once, in these words: "May I look at the folder names in
+   your home folder? I read names, whether files exist and the date of each repository's
+   last commit, never what is inside a file." No: questions only; the user names the
+   folders, your system prompt the platform. Yes: `ack-survey "<home folder>"`, the `<dir>`
+   of the `home` line (offline; exit 2: say what its two stderr lines say), with its signals
+   section: names, sizes, counts and dates, never a content. Its lines are the whole scan:
+   what they do not name you ask in the mirror, never look up (no second survey, no
+   `--help`, no listing, no file opened).
 4. Each `--read SOURCE` after its own yes that says what for ("May I read the host names in
    your SSH configuration, to see which servers you work with?").
 5. What no command reports, you ask: Docker or Kubernetes contexts, network drives, which
    kinds of files fill a folder, a streaming program, the files of a game server.
 
-Never read keys, tokens, `.env` files, password stores or browser profiles. Signals section:
+Never read keys, tokens, `.env` files, password stores or browser profiles, and never list a
+folder that holds them (`.ssh`, `.gnupg`). What the survey prints (`ack-survey signals`
+alone: the rows from `found` on):
 
 | Survey line | It says |
 |---|---|
+| `platform` | this system: `linux`, `macos` or `windows` |
+| `hub` | an admin is there (a repository with an `AREAS` file). In the home folder no second one is built: say so and stop; the user types `/exit`, starts Claude there (`cd "<dir>"`, then `claude`) and types `/agent-setup`. In an admin folder the line is its own |
+| `project` | a repository one or two levels down, the date of its last commit (`none`: no commit, or not asked), `team` when it has an agent file in `.claude/agents/`; newest first |
+| `family` | `<n>` projects whose names start with the word `<prefix>`: a family, offered with the plan |
+| `signal` | a sign of an area, by names only, then the names found: `operations` (`.kube`, `.docker`, `.ssh/config`, `.ansible`) servers, containers, a network or a lab; `fleet` (`perl: `, `python: ` or `node: `) packages released in that language; `content` (`posts`, `drafts`) writing to publish; `pipeline` (`inbox`, `drop`, `incoming`) material that comes in to be processed; `machine` (`windows`) on Windows the computer itself needs care |
+| `partial` | the look stopped at its time bound; projects not asked yet show `none` as their date: say that it stopped early |
 | `found` | a known file or folder exists (kind, path, sensitivity, tag, meaning); never its content |
 | `root` | a project folder and the languages its file names tell |
 | `profile` | how often a tag was seen |
@@ -75,8 +88,9 @@ reading, no `skilletor` or other lookups first.
 
 1. **Mirror back**: say in plain words what you saw and what you conclude ("I see server
    access, Docker and many git folders: it looks as if you run services of your own. Is that
-   right?"). When the scan found next to nothing, say so and conclude nothing from what
-   nearly every computer has.
+   right?"; in the home folder from the survey: "I see 23 projects, 4 of them with a team,
+   and signs of servers you run and of Perl releases."). When the scan found next to
+   nothing, say so and conclude nothing from what nearly every computer has.
 2. **Ask openly before the catalogue asks**: one open question, without a recommendation:
    "What would you most like help with here?" In a folder among several areas: ask which one
    this folder is for; in an empty folder: ask what will be made here.

@@ -3,13 +3,13 @@
 `/agent-setup` typed in the home folder, or in an admin folder, builds a checked team in
 each area the user confirms and, for two or more areas or on request, one folder that steers
 them, the admin ([kind-admin.md](kind-admin.md)). Steps 0 to 3 of SKILL.md run as
-everywhere: this file gives the survey for the scan and, after the confirmed picture, the
-questions, the plan and the build in place of Steps 4 to 6.
+everywhere, the survey included ("Scan" in [setup-conversation.md](setup-conversation.md));
+after the confirmed picture this file gives the questions, the plan and the build in place
+of Steps 4 to 6.
 
 ## Contents
 
 - When hub mode runs
-- The survey
 - The questions, in order
 - The plan
 - The build and the hand-over
@@ -27,37 +27,6 @@ folder `~/.claude/` is Claude Code's configuration for every session, its agents
 own; in an admin folder the team is the admin. Before the survey's yes nothing of the home
 folder is read, not even `README*` or `CLAUDE.md` ("Then read, without asking" of
 team-analysis.md does not apply), and no `account` lines are looked for.
-
-## The survey
-
-Ask once, in these words: "May I look at the folder names in your home folder? I read names,
-whether files exist and the date of each repository's last commit, never what is inside a
-file." No: questions only; the user names the folders, the platform is the one your system
-prompt names. Yes: `ack-survey "<dir>"` with the `<dir>` of the `home` line; it only reads,
-offline; exit 2 comes with two lines on stderr: say what they say. Its lines (those of its
-signals section: "Scan" in [setup-conversation.md](setup-conversation.md)):
-
-- `platform<TAB>linux|macos|windows`: this system.
-- `hub<TAB><dir>`: an admin is there (a repository with an `AREAS` file). In the home folder
-  no second one is built: say so and stop; the user types `/exit`, starts Claude there
-  (`cd "<dir>"`, then `claude`) and types `/agent-setup`. In an admin folder the line is its
-  own.
-- `project<TAB><dir><TAB><date>|none<TAB>team|none`: a repository one or two levels down,
-  the date of its last commit (`none`: no commit, or not asked), `team` when it has an agent
-  file in `.claude/agents/`. Newest first.
-- `family<TAB><prefix><TAB><n>`: `<n>` projects whose names start with the word `<prefix>`,
-  a family to offer as `sibling` lines are ([team-analysis.md](team-analysis.md)).
-- `signal<TAB><kind><TAB><evidence>`: a sign of an area, by names only, `<evidence>` the
-  names found. `operations` (`.kube`, `.docker`, `.ssh/config`, `.ansible`): servers,
-  containers, a network or a lab; `fleet` (evidence `perl: `, `python: ` or `node: `):
-  packages released in that language; `content` (`posts`, `drafts`): writing to publish;
-  `pipeline` (`inbox`, `drop`, `incoming`): material that comes in to be processed;
-  `machine` (`windows`): on Windows the computer itself needs care.
-- `partial<TAB><seconds>`: the look stopped at its time bound; projects not asked yet show
-  `none` as their date. Say that the look stopped early.
-
-The mirror of the understanding starts from one sentence on what it saw, as: "I see 23
-projects, 4 of them with a team, and signs of servers you run and of Perl releases."
 
 ## The questions, in order
 
@@ -187,8 +156,8 @@ the admin says that the user types `/agent-setup` there: Claude cannot start it.
 
 1. `ack-team check` there; say what the admin has and what is missing.
 2. List the open proposal cards (`Todo` in `BOARD.md`, with karr `karr board`); the user
-   picks one or names a new area. New projects: the question of "The survey", then that
-   survey.
+   picks one or names a new area. New projects: the survey's question, then the survey
+   ("Scan" in setup-conversation.md).
 3. Build the chosen one by the three sections from "The questions, in order" on, asking only
    what applies to it, then its `.claude/rules/.local.admin.md` and its `AREAS` row.
 4. `ack-team check` in the area and the admin until no line is `missing`; one commit per
