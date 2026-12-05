@@ -588,7 +588,8 @@ class SurveyTest(Sandbox):
             except (OSError, AssertionError):
                 self.skipTest("this filesystem refuses such names")
         r = self.ok(d)
-        keys = ("platform", "hub", "project", "family", "signal", "partial")
+        keys = ("platform", "hub", "project", "family", "signal", "partial",
+                "signals", "found", "root", "profile", "read", "readable", "signals-partial")
         for l in r.stdout.splitlines():
             self.assertIn(l.split(TAB)[0], keys, r.stdout)
         self.assertEqual([p[0] for p in self.projects(r, d)], ["harbor-shop"])

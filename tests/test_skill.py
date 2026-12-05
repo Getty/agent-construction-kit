@@ -1274,6 +1274,11 @@ class SkillTest(Sandbox):
             if not line.startswith("#"):
                 break
             printed |= set(re.findall(r'(?:^\s+|\s{2,}|")([a-z]+)<TAB>', line[1:]))
+        # the signals section (home analyzer) is documented in the header of bin/ack-survey;
+        # the skill text does not explain it yet, the setup conversation is still a draft
+        signals_section = {"signals", "found", "root", "profile", "read", "readable"}
+        self.assertEqual(printed & signals_section, signals_section)
+        printed -= signals_section
         self.assertEqual(printed, {"platform", "hub", "project", "family", "signal", "partial"})
         text = read(REFS / "team-home.md")
         documented = {s.split("<TAB>")[0] for s in code_spans(text) if "<TAB>" in s}

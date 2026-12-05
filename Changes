@@ -1,6 +1,15 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+    - ack-survey gets a signals section, also alone as ack-survey signals
+      [--json]: the files in the home folder that say something about the
+      user (shell, tools, languages, hosts, cloud, editors, AI agents, project
+      roots), from the catalog share/signals.yaml, as existence, size and
+      date, with profiles and a list of what --read SOURCE would read. Keys,
+      tokens, .env files, password stores and browser profiles are never
+      opened or printed; the content of a source (ssh-hosts, git-remotes,
+      project-names, history) is read only after --read names it, and only
+      host names, project names and command names with counts come out.
     - Agents name their skills in a top-level skills: list, which Claude Code
       loads when it starts the agent; the team build writes it so, and the
       briefing plugin is no longer a dependency. ack-team check reads that

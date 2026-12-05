@@ -499,6 +499,16 @@ in the plugin's `bin/` folder:
   project    /Users/sam/dev/harbor-shop    2026-11-18    none
   ```
 
+  A signals section follows (also alone: `ack-survey signals [--json]`). It lists the
+  files in the home folder that say something about you, from the catalog
+  `share/signals.yaml`: shell, tools, languages, hosts, cloud, editors, AI agents, and
+  project roots, with what each one tells. It checks whether a path exists and its size and
+  date, and opens no file. Keys, tokens, `.env` files, password stores and browser
+  profiles are never opened, and never printed. Content is read only for a source you
+  said yes to (`--read ssh-hosts`, `git-remotes`, `project-names`, `history`), and then
+  only host names, project names and command names with their counts, no arguments.
+  Nothing leaves the machine.
+
 - `ack-team` checks a finished team: every agent, every skill it names, the rules, the
   board, and that every skill an agent names exists:
 

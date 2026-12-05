@@ -3,9 +3,11 @@
 // documentation, `-h` prints it.
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { absDir, ackPaths, kebab, onPath, sameDir, shown, type Env } from "../lib/index.ts";
 import { stdio } from "./sysio.ts";
+import { CatalogError, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
+import { scan, signalJson, signalLines, type Platform } from "./signals.ts";
 
 const TAB = "\t";
 
@@ -21,6 +23,10 @@ export interface SurveyOpts {
   arg0: string;
   /** Milliseconds, for the time bound. */
   now?: (() => number) | undefined;
+  /** The folder of share/signals.yaml; default: share/ next to the folder of helpFile. */
+  shareDir?: string | undefined;
+  /** Called with the relative path of each file whose content the signals reader opens (tests). */
+  onRead?: ((rel: string) => void) | undefined;
 }
 
 class Fail extends Error {
@@ -114,16 +120,39 @@ export function survey(argv: string[], env: Env, io: SurveyIo, opts: SurveyOpts)
   }
 }
 
-function run(argv: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: () => number, started: number): number {
+function run(argvIn: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: () => number, started: number): number {
+  let argv = argvIn;
   const usage = (what: string): never => {
-    throw new Fail(2, what, `usage: ack-survey [DIR] (see the header of ${opts.arg0}).`);
+    throw new Fail(2, what, `usage: ack-survey [signals [--json]] [--read SOURCE]... [DIR] (see the header of ${opts.arg0}).`);
   };
   const slashes = (s: string) => (process.platform === "win32" ? s.replaceAll("\\", "/") : s);
 
+  // `signals` runs the home analyzer alone; --read SOURCE and --json belong to it
+  const signalsOnly = argv[0] === "signals";
+  if (signalsOnly) argv = argv.slice(1);
   if (argv[0] === "-h" || argv[0] === "--help") {
     io.out(help(opts.helpFile));
     return 0;
   }
+  const readSources: Source[] = [];
+  let json = false;
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--json") {
+      if (!signalsOnly) usage("--json belongs to 'ack-survey signals'.");
+      json = true;
+    } else if (a === "--read" || a.startsWith("--read=")) {
+      const v = a === "--read" ? argv[++i] : a.slice(7);
+      if (v === undefined || !(SOURCES as readonly string[]).includes(v)) {
+        usage(`--read takes one source of ${SOURCES.join(", ")}.`);
+      }
+      if (!readSources.includes(v as Source)) readSources.push(v as Source);
+    } else {
+      rest.push(a);
+    }
+  }
+  argv = rest;
   if (argv.length > 1) usage("ack-survey takes at most one folder.");
   let dir: string;
   if (argv.length === 1) {
@@ -138,7 +167,7 @@ function run(argv: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: () =
   if (!/^[1-9][0-9]{0,4}$/.test(wait)) {
     throw new Fail(2, "ACK_SURVEY_WAIT is no number of seconds from 1 to 99999.", "set it to such a number, or unset it for the default of 30 seconds.");
   }
-  if (!onPath("git", env)) throw new Fail(2, "git is not installed.", "install git and run ack-survey again.");
+  if (!signalsOnly && !onPath("git", env)) throw new Fail(2, "git is not installed.", "install git and run ack-survey again.");
   if (!isDir(dir)) throw new Fail(2, `'${dir}' is not a directory.`, "pass an existing directory, or none for the home folder.");
   const abs = absDir(dir, env);
   if (abs === null) throw new Fail(2, `cannot enter '${dir}'.`, "check its permissions.");
@@ -157,6 +186,23 @@ function run(argv: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: () =
   }
   const S = shownDir.endsWith("/") ? shownDir.slice(0, -1) : shownDir;
   const paths = ackPaths(env);
+
+  // the home analyzer: the catalog, then the files it names (share/signals.yaml)
+  const signals = (): ReturnType<typeof scan> => {
+    let catalog;
+    try {
+      catalog = loadCatalog(join(opts.shareDir ?? join(dirname(opts.helpFile), "..", "share"), "signals.yaml"));
+    } catch (e) {
+      if (!(e instanceof CatalogError)) throw e;
+      throw new Fail(2, `the signal catalog share/signals.yaml is unusable: ${e.message}.`, "reinstall agent-construction-kit.");
+    }
+    return scan({ home: B, shown: S, platform: platform as Platform, catalog, now, waitSec: Number(wait), read: readSources, onRead: opts.onRead });
+  };
+  if (signalsOnly) {
+    const r = signals();
+    io.out(json ? signalJson(r) : signalLines(r, true).map((l) => `${l}\n`).join(""));
+    return 0;
+  }
 
   // one of the kit's own folders
   const kit = (name: string, path: string): boolean => {
@@ -263,6 +309,7 @@ function run(argv: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: () =
   if (content.length) out.push(`signal${TAB}content${TAB}${content.join(", ")}`);
   if (pipeline.length) out.push(`signal${TAB}pipeline${TAB}${pipeline.join(", ")}`);
   if (platform === "windows") out.push(`signal${TAB}machine${TAB}windows`);
+  for (const l of signalLines(signals(), false)) out.push(l);
   if (partial) out.push(`partial${TAB}${Math.floor((now() - started) / 1000)}`);
   io.out(out.map((l) => `${l}\n`).join(""));
   return 0;
@@ -271,5 +318,5 @@ function run(argv: string[], env: Env, io: SurveyIo, opts: SurveyOpts, now: () =
 /** The entry `ack survey [args]`: ROOT is the plugin's folder, bin/ack-survey in it carries the help. */
 export function runSurvey(args: string[], root: string): number {
   const arg0 = process.env["ACK_ARG0"] || join(root, "bin", "ack-survey");
-  return survey(args, process.env, stdio, { helpFile: join(root, "bin", "ack-survey"), arg0 });
+  return survey(args, process.env, stdio, { helpFile: join(root, "bin", "ack-survey"), arg0, shareDir: join(root, "share") });
 }

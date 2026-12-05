@@ -41,11 +41,53 @@
 # the kit's own folders, names with a tab or a line break, and every symbolic link: it
 # enters none, and a project reached through one is not listed. A work tree (project or
 # hub) is not searched for projects.
-# No file below DIR is opened, a .git included (git reads its own): names are only tested
-# for existence, and a fixed name (.ssh/config, .claude/agents/*.md, ...) counts also when
-# it, or a folder on its way, is a symbolic link.
+# No file below DIR is opened by the lines above, a .git included (git reads its own):
+# names are only tested for existence, and a fixed name (.ssh/config, .claude/agents/*.md,
+# ...) counts also when it, or a folder on its way, is a symbolic link. The signals section
+# below asks the file system for more, but opens a file only after --read.
 # ACK_SURVEY_WAIT: the time bound in seconds, 1 to 99999, default 30. Names are walked
 # first, dates asked after; the bound is checked between two git calls.
+#
+# The signals section: which files in DIR say something about the person who works there
+# (shell, tools, languages, hosts, services, editors, cloud, AI agents). Part of every
+# survey after the lines above, before partial, and alone as
+#   ack-survey signals [--json] [--read SOURCE]... [DIR]
+# The catalog is share/signals.yaml: per entry the path pattern (Windows paths apart), the
+# kind, a sentence of meaning and the sensitivity plain, sensitive or secret. It prints:
+#   signals<TAB>N<TAB>R                          N signals and R project roots (only when
+#                                                there are any; alone it always prints)
+#   found<TAB>KIND<TAB>PATH<TAB>SENSITIVITY<TAB>file|dir|link|other<TAB>BYTES|-<TAB>YYYY-MM-DD|-<TAB>TAG<TAB>MEANING
+#                                                the metadata of an existing path, by kind
+#                                                then path; a secret has - for size and date
+#   root<TAB>PATH<TAB>LANGUAGES|-<TAB>git|none   a project root one or two levels below DIR:
+#                                                a folder with .git, package.json,
+#                                                Cargo.toml, go.mod, cpanfile, ... (names
+#                                                only); the languages those names tell
+#   profile<TAB>KIND<TAB>NAME<TAB>COUNT          how often a tag was seen, as a signal or a
+#                                                project root, most often first
+#   read<TAB>SOURCE<TAB>VALUE<TAB>COUNT          what a --read source gave (below)
+#   readable<TAB>SOURCE<TAB>N<TAB>WHAT<TAB>FILES what --read SOURCE would read, so that a
+#                                                yes can be asked for it; N files, the first
+#                                                ones named
+#   signals-partial<TAB>SECONDS<TAB>time|entries the walk stopped at the time bound or at
+#                                                its limit of folders and names
+# By default no file is opened: only whether a path exists, what it is, its size and its
+# date. A secret (.ssh/id_*, .env*, .secrets, .aws/credentials, tokens, password stores,
+# browser profiles) is never opened and never printed, with or without --read; nothing
+# below AppData or Library is ever opened, and no symbolic link is followed. A source named
+# with --read (repeatable; ssh-hosts, git-remotes, project-names, history) opens only its
+# own files and prints only harmless values:
+#   ssh-hosts      the Host names of .ssh/config; never a key, user or path
+#   git-remotes    the host names of the remotes in .gitconfig and PROJECT/.git/config;
+#                  never a path or a credential in the URL
+#   project-names  the name in package.json, Cargo.toml, go.mod, pyproject.toml, composer.json
+#   history        the first word of each line of the shell history (the last 2 MB), with
+#                  its count; never an argument, never a word that looks like a key
+# The walk is the one above, with a limit of folders and names; mounts are not entered.
+# Nothing leaves the machine and no network is touched. --json belongs to signals alone and
+# prints one JSON document with the same parts (signals, roots, profiles, read, readable).
+# `signals` is the subcommand when it is the first argument; name a folder of that name ./signals.
+# ACK_SURVEY_WAIT bounds the signals walk too.
 # Exit codes: 0 ok, 2 usage error, DIR is no usable folder, or git is not on PATH.
 # On Git for Windows a folder is printed as git prints it (C:/Users/...), in every line.
 # Errors are two lines on stderr: "ack-survey: <what>" and "ack-survey: <what to do>".

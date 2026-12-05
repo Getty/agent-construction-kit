@@ -908,8 +908,9 @@ class TeamTest(TeamBase):
             self.assertTrue(JSON_TOOL.search(bad), bad)
         for fine in ("echo nodes", "node-?*) n=1 ;;"):
             self.assertFalse(JSON_TOOL.search(fine), fine)
+        # share/signals.yaml is data, not a script: it names tools (python, node) as tags
         files = [p for top in ("bin", "share") for p in sorted((ROOT / top).rglob("*"))
-                 if p.is_file()]
+                 if p.is_file() and p.name != "signals.yaml"]
         self.assertTrue(any(p.name == "ack-team" for p in files))
         hits = []
         for p in files:
