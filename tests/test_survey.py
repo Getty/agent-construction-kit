@@ -660,7 +660,7 @@ class SurveyTest(Sandbox):
             self.put(d, "Hochzeit-Braun/Fotos/IMG_000%d.jpg" % i)
         want = [("Hochzeit-Braun", "dir", "6", "jpg:6"), ("Rechnungen", "dir", "4", "xlsx:4")]
         self.assertEqual(self.entries(self.ok(d)), want)
-        self.assertEqual(self.entries(self.ok("signals", d)), want)
+        self.assertEqual(self.entries(self.ok("signals", str(d))), want)
         self.assertEqual(self.kind(self.ok(d), "entries-more"), [])
 
     def test_entries_of_a_home_folder(self):

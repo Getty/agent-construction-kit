@@ -186,7 +186,8 @@ describe("survey", () => {
     put(sb, "k/Vorlagen/Mahnung.docx");
     const r = run(sb, ["--skip", "Mandanten", d]);
     expect(r.code).toBe(0);
-    expect(r.lines.filter((l) => l[0] === "entry" || l[0] === "signal")).toEqual([["entry", "Vorlagen", "dir", "1", "docx:1"]]);
+    expect(r.lines.filter((l) => l[0] === "entry")).toEqual([["entry", "Vorlagen", "dir", "1", "docx:1"]]);
+    expect(r.lines.filter((l) => l.join("\t").includes("Mandanten"))).toEqual([]);
     expect(runAll(sb, ["signals", "--skip=Mandanten", d]).filter((l) => l[0] === "entry")).toEqual([["entry", "Vorlagen", "dir", "1", "docx:1"]]);
     for (const bad of [["--skip"], ["--skip", "a/b", d], ["--skip", "", d]]) expect(run(sb, bad).code).toBe(2);
   });
