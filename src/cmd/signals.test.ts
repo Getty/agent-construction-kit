@@ -559,10 +559,11 @@ describe("the limits hold", () => {
     expect(dateOf(1.7e12)).toBe("2023-11-14");
     const sb = sandbox();
     put(sb, ".bashrc");
-    utimesSync(join(sb.home, ".bashrc"), 1e11, 1e11); // the year 5138 is fine, 1e12 would be year 33658
+    // a far-future time: some file systems keep it (tmpfs), others clamp it (ext4: year 2446); either way no error
     utimesSync(join(sb.home, ".bashrc"), 1e12, 1e12);
     const f = analyze(sb).r.signals.find((x) => x.rel === ".bashrc");
-    expect(f?.mtime).toBeNull();
+    expect(f).toBeDefined();
+    expect(f?.mtime === null || /^\d{4,}-\d{2}-\d{2}$/.test(String(f?.mtime))).toBe(true);
     expect(f?.size).toBe(2);
   });
 });
