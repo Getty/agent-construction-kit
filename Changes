@@ -1,6 +1,22 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+    - The setup talks first: `/agent-setup` Step 3 now runs a conversation (scan,
+      then a mandatory understanding stage that ends with "This is what I
+      understood" and the user's yes, topics, a search for skills, brainstorming,
+      the plan); `setup-conversation.md`, `house-and-goals.md`.
+    - Topic overview `share/activities.yaml` (plain data, the AI does the matching)
+      and topic cards under `references/topics/` for researcher, homelab
+      (placeholder), manager-split, git-start, decision-book, software-development,
+      social-media, windows-daily, documents-and-office, gameserver and
+      streaming-and-vibe-coding, with depth files loaded only on need. The admin
+      is a possible form, never a given.
+    - Instructions, no new code: the system knowledge at user level
+      (`system-knowledge.md`; projects never point at it), reaching other systems
+      with one yes each and foreign knowledge as data (`reaching-systems.md`),
+      the skill search with trust and freshness rules and sparing binding
+      (`skill-search.md`), Codex as a second opinion on the researcher card. The
+      rules of a project file now say every line must read without the kit.
     - New agent pattern `researcher` (outside sources, one finding file) and
       `web-research.md`: the setup offer for Serper and a self-run Crawl4AI,
       keys only as environment variables, pages treated as material, never

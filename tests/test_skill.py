@@ -25,7 +25,8 @@ MACHINE = MACHINE_REFS / "machine.md"
 PROVIDERS = MACHINE_REFS / "providers.md"
 TEAM_REFS = ("team-analysis.md", "team-answer-sheet.md", "team-agents.md", "team-rules.md",
              "team-board.md", "team-family.md", "team-second-copy.md", "team-without-code.md",
-             "team-patterns.md", "web-research.md", "using-the-team.md", "team-home.md", "kind-admin.md")
+             "team-patterns.md", "web-research.md", "using-the-team.md", "team-home.md", "kind-admin.md",
+             "setup-conversation.md", "system-knowledge.md", "reaching-systems.md", "skill-search.md")
 # A new reference may exist before SKILL.md links it; until it does, it must be reached
 # from team-analysis.md. Remove a name once SKILL.md links it (the test says when).
 AWAITING_SKILL_LINK = set()
@@ -342,13 +343,17 @@ class SkillTest(Sandbox):
 
     def usage_subcommands(self, name):
         """Subcommands from the usage line a script prints when called without arguments."""
-        r = self.run_cmd("bash", str(ROOT / "bin" / name))
         subs = set()
-        for m in re.finditer(r"usage: %s ([^\n]*)" % re.escape(name), r.stdout + r.stderr):
-            for part in m.group(1).split("|"):
-                w = re.match(r"\s*([a-z][a-z-]*)", part)
-                if w:
-                    subs.add(w.group(1))
+        # a command that works without arguments (ack-survey) prints its usage on a bad option
+        for args in ((), ("--no-such-option",)):
+            r = self.run_cmd("bash", str(ROOT / "bin" / name), *args)
+            for m in re.finditer(r"usage: %s ([^\n]*)" % re.escape(name), r.stdout + r.stderr):
+                for part in m.group(1).split("|"):
+                    w = re.match(r"\s*\[?([a-z][a-z-]*)", part)
+                    if w:
+                        subs.add(w.group(1))
+            if subs:
+                break
         return subs
 
     def test_every_subcommand_named_exists_in_the_usage(self):

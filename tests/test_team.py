@@ -927,10 +927,11 @@ class TeamTest(TeamBase):
         for fine in ("py-?*) n=1", "setup.py", "%spython%s"):
             self.assertFalse(py.search(fine), fine)
         # share/signals.yaml is data, not a script: it names languages (python) as tags
-        data = ROOT / "share" / "signals.yaml"
+        # (share/activities.yaml likewise: topic data whose signals name the same tags)
+        data = (ROOT / "share" / "signals.yaml", ROOT / "share" / "activities.yaml")
         outside = []
         for p in files:
-            if p == data:
+            if p in data:
                 continue
             for n, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
                 code = line.strip()

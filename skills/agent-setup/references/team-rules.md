@@ -39,7 +39,10 @@ below it, using a UTC ISO-8601 timestamp from `date -u +"%Y-%m-%dT%H:%M:%SZ"`. O
 preserve the original `ack-tune` marker; never move its timestamp forward. For an existing or
 legacy team without a marker, omit that line until the user confirms a historical start date: an
 upgrade's current time is not evidence of first adoption. It counts toward the 70-line limit.
-Always write "With superpowers": superpowers is required, so the section does not depend on an `ack-doctor` run; the board section is in [team-board.md](team-board.md).
+Every line written into a project reads without this kit: no host, service or answer about
+the user's system that is not the project's own, and no pointer to the kit's own knowledge
+([system-knowledge.md](system-knowledge.md)); a decision that is the project's own is written
+here in the project's words. Always write "With superpowers": superpowers is required, so the section does not depend on an `ack-doctor` run; the board section is in [team-board.md](team-board.md).
 
 ```markdown
 <!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off -->

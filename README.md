@@ -145,6 +145,20 @@ Good to know:
   `/agent-machine` is for the starters on other model services and local models, before
   or after.
 
+## Talking comes first
+
+Before it plans anything, `/agent-setup` takes the time to understand you. It looks at what
+is there (with your yes for each source), says in plain words what it saw and what it
+guesses, and asks what you do here, what annoys you and what the AI should do for you, one
+question at a time. It builds on nothing until it has said "This is what I understood: ..."
+and you agreed. Then it checks a list of topics (a home lab, a game server, documents,
+software, and a few more) for ones that fit, may look for skills that help and says what
+each costs in context, brainstorms with you and shows a plan. Each stage ends with your
+yes, "only the bare minimum" is possible at any time, and nothing leaves the computer
+without your word. What it learns about your system stays in one place under your own
+user, which you can read, change and delete; the projects it sets up never refer to it.
+The files are in `skills/agent-setup/references/`, the topic list is `share/activities.yaml`.
+
 ## What an agent team is
 
 One Claude Code session that does everything fills its memory with everything: your
