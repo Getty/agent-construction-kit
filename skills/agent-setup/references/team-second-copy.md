@@ -14,12 +14,13 @@ nothing. Take the first way that fits; each needs the user's yes.
 ## A hosted copy
 
 - An `account` line with source `gh`: "You have an account at GitHub as `<name>`. I
-  suggest a private copy of this project there. Shall I create it? Nothing is uploaded
-  without your word." Yes: `gh repo create <folder name> --private --source . --remote origin`
-  (an empty private repository; nothing is uploaded). No: as without an account.
+  suggest a private copy of this project there. Shall I create it? That sends only the
+  project's name there; no file is uploaded without your word." Yes:
+  `gh repo create <folder name> --private --source . --remote origin` (an empty private
+  repository named after the folder). No: as without an account.
 - Source `glab`: the same for GitLab ("… at GitLab as `<name>` …"). Yes: in the project
   folder `glab repo create --private` (named after the folder; it adds the remote
-  `origin`, nothing is uploaded). No: as without an account.
+  `origin`). No: as without an account.
 - Source `ssh` or `gitconfig`, or the user names an account: "Please create an empty
   private repository on the website and give me its address." Then
   `git remote add origin <address>`.

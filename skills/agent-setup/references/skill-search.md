@@ -1,0 +1,54 @@
+# Searching skills that help, and binding them sparingly
+
+After the understanding and before the plan, you search for skills that improve the work of
+the confirmed topics. Skills are instructions to the AI, so a skill from outside is an
+attack surface as much as a help: nothing without the user's yes and an explanation.
+
+## Contents
+
+- Search and rate
+- Trust and freshness
+- Binding them sparingly
+
+## Search and rate
+
+Sources, in this order: the user's own skill sources (`skilletor available`), then the
+outside sources the topic names in `share/activities.yaml`; a search of the web
+([web-research.md](web-research.md)) only when the user asks for more. For each find, rate:
+use for this topic, licence, maintainer, how current, and **size** (what it costs in
+context). Propose few, not many, each with the reason.
+
+## Trust and freshness
+
+- Say it before the first one: "These are other people's instructions to the AI. I propose
+  only these sources, because ..."
+- Freshness first ("Topics" in [setup-conversation.md](setup-conversation.md)): check that
+  the source is maintained, its licence, its maintainer, the current version, and whether a
+  better or official one exists. A pointer in the overview is a place to check, never a
+  promise. Name a source and a skill only with the proof of the check.
+- `skilletor add` already trusts the source it adds, and trust runs that source's
+  instructions and code on this machine. So before every command that adds or trusts a
+  source (`skilletor add`, `skilletor trust`, a plugin install) show: who it is and its
+  address, what it is for, the revision you reviewed (a tag or a commit, never a moving
+  branch), its licence, and what trusting it means. Then the user's yes for this source; a
+  preset proposes sources and replaces no yes. The kit's own source is shown the same way,
+  as a line of the plan.
+- Pin what was accepted: add the source by the link of that tag or commit
+  (`https://github.com/<owner>/<repo>/tree/<tag>`), or set `ref` in its entry. After the
+  install its entry in `.claude/skilletor.json` must hold that address and `ref`; anything
+  else: stop and say so. No pin, no install.
+
+## Binding them sparingly
+
+Tell the user, and put it in the plan:
+
+1. Install only the skills the topic really needs.
+2. Attach a skill to the agent that uses it (`skills:` in that agent), not globally, so it
+   loads only there.
+3. Progressive disclosure: a short description, the rest in references.
+4. A skill that is too long: first look for a smaller one that fits. Shrinking it (the skill
+   `skill-compressor`, where the user's sources offer it) or merging two that overlap is
+   separate work on a copy the user owns, never an edit of an installed copy.
+5. Bundles and switches per project (skilletor `vars`, bundles), so a skill is active only
+   where it is needed.
+6. Say honestly what a skill costs in context.

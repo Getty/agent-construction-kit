@@ -105,19 +105,17 @@ After the hand-over, a sentence or two each, for what applies; nothing else:
   personal or shared skill collection may be a local or private repository with `skills/<name>/SKILL.md`;
   edit it at the source, then run `skilletor sync`, never hand-edit an installed copy. Choosing one does
   not create a remote, publish or push it.
-- The analysis saw several repositories or areas: "Several teams can be steered from one
-  place: type `/agent-setup` in your home folder. It sets up an admin in a folder of its
-  own, and this team becomes one of its areas."
-- On every platform: "The admin that `/agent-setup` sets up, typed in your home folder,
-  looks after this computer: its first cards hold one for it." On Windows add: "That card
-  names Windows' own duties: updates, installed programs, the search path (PATH) and other
-  settings, services, WSL, Git for Windows. A project agent hands such work over instead
-  of changing the system on the side."
+- The analysis saw several repositories or areas, or the user asked about their machines
+  or services: "Type `/agent-setup` in your home folder: it looks, with your permission, at
+  what is on this computer and sets up a team for each area you confirm; for several areas
+  it can add one folder, the admin, that keeps track of them."
+- Only where the user wants this computer itself looked after: "The admin that
+  `/agent-setup` can set up in your home folder looks after this computer, on every
+  platform." On Windows add: "That covers Windows' own duties: updates, installed programs,
+  the search path (PATH) and other settings, services, WSL, Git for Windows. A project agent
+  hands such work over instead of changing the system on the side."
 - Only if the user asked for it, an issue tracker as the board: "That comes with a later
   version of the kit; until then you bring single entries in as cards."
-- Only if the user asked about their machines or services (a homelab, an admin setup): "A
-  later version of the kit can look, with your permission, at which computers and services
-  you work with (your SSH settings, the hosts you know) and propose a structure for them."
 - A preset named starters (`provider`): nothing of that was installed during the build.
   Name each one whose state `ack-wrappers list` shows as `absent` and say that `/agent-machine`
   sets them up: the user types it in the new session, after the `/exit` and `claude` above.

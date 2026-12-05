@@ -33,6 +33,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { isatty } from "node:tty";
@@ -44,10 +45,10 @@ import {
   homeOf,
   isWord,
   keyRead,
+  kitSum,
   loadProvider,
   onPath,
   providerNames,
-  shareSum,
   stripUrl,
   trim,
   validPort,
@@ -758,9 +759,9 @@ class Wrappers {
         else chmodSync(`${data}/${rel}`, head(`${data}/${rel}`, 2).startsWith("#!") ? 0o755 : 0o644);
       }
     }
-    // ack-doctor compares this with the plugin's share/ to tell that a refresh is due
+    // ack-doctor compares this with the plugin's files (share/, bootstrap/, dist/) to tell that a refresh is due
     rmSync(`${data}/.ack-sum`, { force: true });
-    const sum = shareSum(this.share);
+    const sum = kitSum(this.root);
     if (sum !== null) writeFileSync(`${data}/.ack-sum`, `${sum}\n`);
   }
 
@@ -1430,19 +1431,50 @@ class Wrappers {
     return ids.length > 0 ? ids : null;
   }
 
-  private cmdProbeLocal(args: string[]): number {
+  /** GET url over HTTP without any proxy (node:http uses none; the way `curl --noproxy '*'` did): the body, or null when nothing answers within 2 s. */
+  private static fetchBody(url: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (r: string | null) => {
+        if (!settled) {
+          settled = true;
+          resolve(r);
+        }
+      };
+      const timer = setTimeout(() => {
+        req.destroy();
+        finish(null);
+      }, 2000);
+      const req = httpRequest(url, { method: "GET", agent: false }, (res) => {
+        const parts: Buffer[] = [];
+        res.on("data", (c: Buffer) => parts.push(c));
+        res.on("end", () => {
+          clearTimeout(timer);
+          finish(Buffer.concat(parts).toString("utf8"));
+        });
+        res.on("error", () => {
+          clearTimeout(timer);
+          finish(null);
+        });
+      });
+      req.on("error", () => {
+        clearTimeout(timer);
+        finish(null);
+      });
+      req.end();
+    });
+  }
+
+  private async cmdProbeLocal(args: string[]): Promise<number> {
     this.parse(args, "");
     if (this.opts.args.length !== 0) this.usageErr("probe-local takes no arguments.");
-    if (onPath("curl", this.env) === "") {
-      this.err("ack-wrappers: curl is not installed, so local servers cannot be probed; install curl and try again.");
-      return 0;
-    }
-    for (const port of [11434, 1234, 8000, 8080]) {
+    // ACK_PROBE_PORTS (comma separated) replaces the usual servers' ports; the tests use it
+    const ports = (this.env["ACK_PROBE_PORTS"] ?? "").split(",").filter((p) => validPort(p));
+    for (const port of ports.length > 0 ? ports : ["11434", "1234", "8000", "8080"]) {
       const url = `http://127.0.0.1:${port}`;
-      const cl = launchable("curl", ["-s", "--noproxy", "*", "--max-time", "2", `${url}/v1/models`], this.env);
-      const r = spawnSync(cl.cmd, cl.args, { env: this.env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
-      if (r.status !== 0) continue;
-      const ids = Wrappers.modelIds(r.stdout.replace(/\n+$/, ""));
+      const body = await Wrappers.fetchBody(`${url}/v1/models`);
+      if (body === null) continue;
+      const ids = Wrappers.modelIds(body.replace(/\n+$/, ""));
       if (ids === null) continue;
       const seen = new Set<string>();
       for (const id of ids) {

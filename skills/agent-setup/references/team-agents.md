@@ -7,7 +7,7 @@ body sets the lane. Skilletor provides/updates skills; the main invokes them whi
 
 - Choose capabilities from the work
 - Frontmatter contract and body
-- Base skills: superpowers and mattpocock-skills
+- Base skills: superpowers, and mattpocock-skills as an extra
 - The project skill `<prefix>-core`
 - Optional patterns and templates
 - Ownership and routing
@@ -18,11 +18,15 @@ Derive agents from intended deliverables, workflows, tools, knowledge and author
 code/runtime parts. Establish acceptance checks, dependencies and approval boundaries first; choose a capability
 only for a useful context, resource, authority or parallelism boundary. Unnecessary hand-offs cost more than they save; no fixed or universal roster.
 
-These are optional starting patterns, not agents every team builds:
+The core is `worker` and `reviewer`: one owner changes, an independent check follows (a
+folder with nothing to check: the worker alone, say so in the plan). Every other pattern is
+an addition the plan justifies with one sentence about this project; the evidence is that
+planned agents often never run. These are starting patterns, not agents every team builds:
 
 | Pattern | Fits when | Tools | `model` |
 |---|---|---|---|
-| `scout` | a bounded investigation needs findings before another assignment | read-only | `haiku` |
+| `scout` | a bounded investigation of this project needs findings before another assignment | read-only | `haiku` |
+| `researcher` | the work rests on outside interfaces, standards or market knowledge | all but `Edit`, `NotebookEdit` | `sonnet` |
 | `worker` | one owner changes a coherent deliverable or implementation part | all | `inherit` |
 | `test-writer` | a separate test or acceptance-proof assignment has value | all | `sonnet` |
 | `reviewer` | a check needs an independent, explicit evaluation | read-only | `opus` |
@@ -41,7 +45,9 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 - Use only `name` (file name without `.md`), `description`, `model`, `disallowedTools` and
   `skills`. Route on a specific description; never `allowed-tools` (ignored) or `tools:`
   (an allow-list that removes unlisted tools).
-- Only a read-only pattern gets `disallowedTools: Edit, Write, NotebookEdit`; it keeps Bash.
+- Only a read-only pattern gets `disallowedTools: Edit, Write, NotebookEdit`; it keeps Bash to read and
+  run checks, and read-only holds for every tool, shell and MCP included: no file, card or git state
+  changes through it. The researcher gets `Edit, NotebookEdit`: it writes its finding file.
 - `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it
   starts the agent. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
   Claude Code skips an unknown name without a word.
@@ -50,17 +56,19 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 
 ## Base skills
 
-For each selected pattern, take the relevant topic from the latest `ack-doctor`: superpowers when
-`ok`, otherwise the mattpocock-skills equivalent when `ok`, never both. Preset `roles` rows adjust
-only selected patterns. Every agent keeps `<prefix>-core` (a coordinator: `<family>-coordination`)
+superpowers is required for building a team ([machine.md](../../agent-machine/references/machine.md),
+"superpowers"); its skills are the base of every agent. Preset `roles` rows adjust only selected
+patterns. Every agent keeps `<prefix>-core` (a coordinator: `<family>-coordination`)
 and, with karr, its card skill ([team-board.md](team-board.md)); no code: [team-without-code.md](team-without-code.md).
+mattpocock-skills is an extra, never an alternative: use it only where superpowers has no skill
+for the topic and `ack-doctor` shows `plugin:mattpocock-skills` `ok`.
 
-| Role | Topic | superpowers (wins) | mattpocock-skills |
-|---|---|---|---|
-| worker, test-writer | test first | `superpowers:test-driven-development` | `mattpocock-skills:tdd` |
-| worker | debugging | `superpowers:systematic-debugging` | `mattpocock-skills:diagnosing-bugs` |
-| worker, reviewer | proof before "done" | `superpowers:verification-before-completion` | none |
-| adr-auditor | design words | none | `mattpocock-skills:codebase-design`, `mattpocock-skills:domain-modeling` |
+| Role | Topic | Skill |
+|---|---|---|
+| worker, test-writer | test first | `superpowers:test-driven-development` |
+| worker | debugging | `superpowers:systematic-debugging` |
+| worker, reviewer | proof before "done" | `superpowers:verification-before-completion` |
+| adr-auditor | design words (extra) | `mattpocock-skills:codebase-design`, `mattpocock-skills:domain-modeling` |
 
 ## The project skill `<prefix>-core`
 
@@ -75,6 +83,7 @@ Select patterns tied to accepted deliverables and routing. The templates are opt
 adapt purpose-specific names, descriptions, skills and checks, never a standard set. `<project>`: the project's own name, not the prefix;
 `<base>` is its selected Base skills; `<check>` its test command; `<card lines>` is from
 [team-board.md](team-board.md). Fill every placeholder; drop an empty entry. Coordinator: [team-family.md](team-family.md).
+`doc-writer`, `adr-auditor`, `researcher` (outside sources, unlike the project-only scout): [team-patterns.md](team-patterns.md).
 
 ```markdown
 ---
@@ -132,8 +141,9 @@ skills:
 ---
 You are the <prefix>-reviewer for **<project>**. Read the card, the report, `git status`,
 `git diff HEAD` and new files; run `<check>` yourself: no passing run, no "ready". Report the
-verdict and each finding with file, line and reason, most important first. Never change a file;
-fixes go back to the worker. You start no agents. <card lines> Apply the skills above silently.
+verdict and each finding with file, line and reason, most important first. A test run may leave
+temporary artifacts (caches, build output); you change no tracked file, card or git state, through
+any tool: fixes go back to the worker. You start no agents. <card lines> Apply the skills above silently.
 ```
 
 ```markdown
@@ -157,36 +167,10 @@ reviewed work" and "marks the card done"; its body says "Never commit; <the main
 user> does." in place of the commit sentences, the card lines and the drive push. No changelog
 in the project: the description drops "and the changelog entry", the body the changelog rule.
 
-```markdown
----
-name: <prefix>-doc-writer
-description: "Writes <project> documentation in its own format (<the format>), in the files it is given. Never changes behaviour, never commits."
-model: sonnet
-skills:
-  - <prefix>-core
----
-You are the <prefix>-doc-writer for **<project>**. Write as <where the format is
-described> says. Never commit. <card lines> Apply the skills above silently.
-```
-
-```markdown
----
-name: <prefix>-adr-auditor
-description: "Finds architecture decisions in <project> that nobody wrote down and records them in docs/adr/: structure first, each reason confirmed from git history."
-model: opus
-skills:
-  - <prefix>-core
-  - <base>
----
-You are the <prefix>-adr-auditor for **<project>**. Walk the structure (modules, seams, data
-shapes), confirm each reason from git history and code; old plans only confirm. Number from the
-highest ADR. Report ADRs written and gaps left. Never commit. <card lines> Apply the skills above silently.
-```
-
 ## Ownership and routing
 
 `OWNERS` is the single authoritative path map: [team-ownership.md](team-ownership.md). Descriptions
-name responsibility/incoming work, not copied paths. The main agent or coordinator maintains `OWNERS`;
+name responsibility/incoming work, not copied paths. The main agent maintains `OWNERS`; a coordinator only proposes routing;
 before assigning or reviewing, look up touched/planned paths in `OWNERS` (the longest matching path wins),
 fixing unknown ownership in `OWNERS` first. One card per result, not per owner. Configuration or docs need a selected
 owner rule in `OWNERS`, for a specialist or `main`. The main or coordinator never bypasses or overrides

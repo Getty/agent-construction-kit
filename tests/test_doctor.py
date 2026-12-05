@@ -37,8 +37,11 @@ def plugin_blocks(*entries, nl="\n"):
     return text
 
 
+SP = "superpowers@claude-plugins-official"
+
+
 def good_plugins(nl="\n"):
-    return plugin_blocks(("skilletor@getty", "user", "enabled"), nl=nl)
+    return plugin_blocks(("skilletor@getty", "user", "enabled"), (SP, "user", "enabled"), nl=nl)
 
 
 class DoctorTest(Sandbox):
@@ -48,7 +51,10 @@ class DoctorTest(Sandbox):
         self.plugins()
         self.marketplaces()
 
-    def plugins(self, *ids, disabled=()):
+    def plugins(self, *ids, disabled=(), sp=True):
+        """The claude plugin list; superpowers (a requirement) is in it unless sp is False."""
+        if sp and not any(i.startswith("superpowers@") for i in ids):
+            ids += (SP,)
         self.write("plugins.txt", plugin_blocks(*[
             (i, "user", "disabled" if i in disabled else "enabled") for i in ids]))
 
@@ -59,7 +65,7 @@ class DoctorTest(Sandbox):
         self.write("marketplaces.txt", text)
 
     def good(self):
-        self.plugins("skilletor@getty")
+        self.plugins("skilletor@getty", "superpowers@claude-plugins-official")
         self.marketplaces("getty")
 
     def doc(self, env=None, cwd=None):
@@ -76,7 +82,35 @@ class DoctorTest(Sandbox):
         self.assertNotIn("briefing", r.stdout)
         self.assertIn("marketplace:getty\tok\t", r.stdout)
         self.assertIn("claude\tok\t", r.stdout)
-        self.assertIn("plugin:superpowers\tmissing\t", r.stdout)   # not required
+        self.assertIn("plugin:superpowers\tok\t", r.stdout)
+
+    def test_superpowers_missing_is_exit_1_with_the_install_command(self):
+        self.plugins("skilletor@getty", sp=False)
+        self.marketplaces("getty")
+        r = self.doc()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("plugin:superpowers\tmissing\t", r.stdout)
+        self.assertIn("run: claude plugin install superpowers\n", r.stdout)
+
+    def test_superpowers_missing_in_codex_is_a_warning_and_hermes_is_checked_when_they_are_installed(self):
+        self.good()
+        self.fake("codex", "#!/usr/bin/env bash\n"
+                  '[ "$*" = "plugin list --json" ] && echo \'{"installed":[{"name":"briefing","enabled":true}],"available":[]}\'\n')
+        self.fake("hermes", "#!/usr/bin/env bash\n"
+                  '[ "$*" = "plugins list --json" ] && echo \'[{"name":"superpowers","status":"enabled"}]\'\n')
+        r = self.doc()
+        self.assertEqual(r.returncode, 0, r.stdout)    # a warning on Codex and Hermes, never a stop
+        self.assertIn("plugin:superpowers:codex\twarn\t", r.stdout)
+        self.assertIn("brainstorming runs much worse in codex", r.stdout)
+        self.assertIn("codex plugin add superpowers@openai-curated-remote", r.stdout)
+        self.assertIn("plugin:superpowers:hermes\tok\t", r.stdout)
+
+    def test_codex_and_hermes_not_installed_are_info_not_errors(self):
+        self.good()
+        r = self.doc()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("plugin:superpowers:codex\tinfo\t", r.stdout)
+        self.assertIn("plugin:superpowers:hermes\tinfo\t", r.stdout)
 
     def test_missing_required_plugin_is_exit_1(self):
         self.plugins()
@@ -92,6 +126,14 @@ class DoctorTest(Sandbox):
         self.assertEqual(r.returncode, 1)
         self.assertIn("marketplace:getty\tmissing\t", r.stdout)
 
+    def test_the_test_marketplace_counts_as_the_marketplace(self):
+        # the kit installed from getty-next: no second source is asked for
+        self.plugins("skilletor@getty-next")
+        self.marketplaces("getty-next")
+        r = self.doc()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("marketplace:getty\tok\tmarketplace getty-next is configured\n", r.stdout)
+
     def test_disabled_plugin_is_warn(self):
         self.plugins("skilletor@getty", disabled=("skilletor@getty",))
         self.marketplaces("getty")
@@ -99,7 +141,10 @@ class DoctorTest(Sandbox):
         self.assertEqual(r.returncode, 0)
         self.assertIn("plugin:skilletor\twarn\t", r.stdout)
 
-    def listed(self, text):
+    def listed(self, text, sp=True):
+        if sp and "superpowers@" not in text:
+            nl = "\r\n" if "\r\n" in text else "\n"
+            text += plugin_blocks((SP, "user", "enabled"), nl=nl).split(nl + nl, 1)[1]
         self.write("plugins.txt", text)
         self.marketplaces("getty")
         return self.doc()
@@ -191,8 +236,9 @@ class DoctorTest(Sandbox):
         opt = "could not ask claude; run the check again\n"
         for name in ("marketplace:getty", "plugin:skilletor"):
             self.assertIn("%s\twarn\t%s" % (name, req), r.stdout)
-        for name in ("plugin:superpowers", "plugin:mattpocock-skills"):
+        for name in ("plugin:mattpocock-skills",):
             self.assertIn("%s\twarn\t%s" % (name, opt), r.stdout)
+        self.assertIn("plugin:superpowers\twarn\t%s" % req, r.stdout)
 
     def test_claude_not_found_is_exit_1(self):
         r = self.doc(env={"ACK_CLAUDE_BIN": str(self.root / "no-such-claude")})
@@ -322,6 +368,23 @@ class DoctorTest(Sandbox):
         (plugin / "share" / "VERSION").chmod(0o600)
         (self.home / ".local" / "share" / "agent-construction-kit" / "VERSION").write_text("edited\n")
         self.assertIn("kit-data\tok\t", self.run_cmd("bash", ad).stdout)
+
+    def test_kit_data_is_warn_when_the_starter_or_the_bundle_changed_after_install(self):
+        self.good()
+        for rel, comment in (("bootstrap/getty-bun.sh", "\n# changed\n"), ("dist/ack.js", "\n// changed\n")):
+            with self.subTest(rel):
+                plugin = self.plugin_copy()
+                aw, ad = str(plugin / "bin" / "ack-wrappers"), str(plugin / "bin" / "ack-doctor")
+                data = self.home / ".local" / "share" / "agent-construction-kit"
+                self.assertEqual(self.run_cmd("bash", aw, "install", "kimi", "--dir", str(self.fakebin)).returncode, 0)
+                self.assertIn("kit-data\tok\tup to date", self.run_cmd("bash", ad).stdout)
+                with open(str(plugin / rel), "a") as f:
+                    f.write(comment)
+                self.assertIn(self.STALE % self.shown(data), self.run_cmd("bash", ad).stdout)
+                self.assertEqual(self.run_cmd("bash", aw, "install", "kimi", "--dir", str(self.fakebin)).returncode, 0)
+                self.assertIn("kit-data\tok\tup to date", self.run_cmd("bash", ad).stdout)
+                shutil.rmtree(str(plugin))
+                shutil.rmtree(str(data))
 
     def test_kit_data_not_installed_is_info_and_not_created(self):
         self.good()
@@ -519,7 +582,8 @@ class RuntimeTest(Sandbox):
         entries = []
         if state in ("enabled", "disabled"):
             entries.append((name + "@getty", "user", state))
-        self.write("plugins.txt", plugin_blocks(*entries))
+        # superpowers stays installed: the exit code is the plugin's under test alone
+        self.write("plugins.txt", plugin_blocks(*entries, (SP, "user", "enabled")))
         if state == "unknown":
             self.write("claude-fails", "")     # the plugin list cannot be asked
 

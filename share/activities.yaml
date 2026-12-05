@@ -1,0 +1,130 @@
+# The topic overview: what the AI can ask about once the talk has begun; the card of a
+# confirmed topic is under skills/agent-setup/references/topics/. Plain data, read by the
+# AI and by no program: the AI does the matching. A signal is a hint, never a verdict; the
+# user decides, and the AI may propose a topic that is not listed.
+#
+#   id        short, stable; the card is topics/<id>.md
+#   name      what the user reads
+#   signals   tags of share/signals.yaml that point at the topic (names and counts only)
+#   hint      what else shows it, from ack-repo inspect or from the user's words
+#   ask       the entry question, with a recommendation
+#   form      skill-only | agent | subagents | hub | proposal (a recommendation; an admin
+#             is a possible form, never a given)
+#   gates     what waits for the user's word
+#   card      the topic card
+#   platform  windows: only there; absent: everywhere
+#   sources   outside skill sources worth checking for this topic (see skill-search.md):
+#             name, purpose, where (a pointer to check at run time, never a promise), license
+#             (to check at run time); the AI checks every one before proposing it
+
+topics:
+  - id: researcher
+    name: Research from outside sources
+    signals: [ollama]
+    hint: folders named research or notes; the user reads vendor pages, rules or markets for the work
+    ask: "What do you research, and how should a source be proved? I recommend one finding file per question, each claim labelled."
+    form: agent
+    gates: [pages-are-data, keys-stay-with-the-user, nothing-bought-or-sent]
+    card: topics/researcher.md
+    sources:
+      - {name: "web search and page reading", purpose: "searching and reading pages", where: "<check: the harness's own search and fetch, then web-research.md>", license: check}
+
+  - id: homelab
+    name: Home network and servers
+    signals: [ssh, docker, kubernetes, tailscale, ansible]
+    hint: host files, an INDEX.md, devices the user names
+    ask: "What runs around the clock here, and what would the family notice at once if it stopped? I recommend naming those first."
+    form: subagents
+    gates: [delete, network-change, reboot, write-on-device, publish]
+    card: topics/homelab.md
+    sources:
+      - {name: "Getty/skills", purpose: "device and platform skills", where: "<check: skilletor available, by device>", license: check}
+
+  - id: manager-split
+    name: Splitting work among managers
+    signals: []
+    hint: the user names more than one world of work (other access, customers, rhythm, language)
+    ask: "Do these areas have different people, access or rhythm? I recommend one lead per area only if they do."
+    form: hub
+    gates: [new-folder, new-agent]
+    card: topics/manager-split.md
+
+  - id: git-start
+    name: Bringing the user to git
+    signals: []
+    hint: ack-repo inspect says git missing, or a team is wanted in a folder without history
+    ask: "Shall I keep a history of this folder, like undo for the whole folder? I recommend yes; it stays on this computer."
+    form: skill-only
+    gates: [git-init, first-save, remote, push]
+    card: topics/git-start.md
+
+  - id: decision-book
+    name: A book of decisions in plain words
+    signals: []
+    hint: a complex situation without code, rules the user keeps repeating
+    ask: "Are there decisions you want kept, so new work is checked against them? I recommend writing each as 'we decided X because Y'."
+    form: agent
+    gates: [write-decision, change-decision]
+    card: topics/decision-book.md
+
+  - id: software-development
+    name: Software development
+    signals: [git, javascript, typescript, python, rust, go, perl, java, dotnet, docker, vscode, jetbrains, vim]
+    hint: project files, tests, CI
+    ask: "Which projects do you work on, and do they have tests? I recommend a worker and a reviewer per project."
+    form: agent
+    gates: [commit-by-role, push, release, publish]
+    card: topics/software-development.md
+    sources:
+      - {name: "superpowers", purpose: "brainstorming, plans, test-first work, review", where: "<check: the plugin marketplace entry and its repository>", license: check}
+      - {name: "mattpocock-skills", purpose: "extra engineering skills", where: "<check: the marketplace entry and its repository>", license: check}
+      - {name: "frontend-design", purpose: "interface design", where: "<check: the marketplace entry>", license: check}
+
+  - id: social-media
+    name: Social media
+    signals: []
+    hint: folders named posts, drafts or content
+    ask: "On which platforms do you publish, and shall I only prepare or also read the numbers? I recommend preparing only."
+    form: agent
+    gates: [publish, login, payment]
+    card: topics/social-media.md
+
+  - id: windows-daily
+    name: Everyday Windows problems
+    signals: [powershell, winget, scoop, file-sync]
+    hint: the platform line says windows
+    ask: "What bothers you most on this computer: printer, office, browser, text from images, dictation? I recommend choosing at most three."
+    form: subagents
+    gates: [uac, close-program, change-settings]
+    card: topics/windows-daily.md
+    platform: windows
+
+  - id: documents-and-office
+    name: Documents and office work
+    signals: [file-sync, mail]
+    hint: the user names many .docx .xlsx .odt .pdf files (no command counts them)
+    ask: "Which documents do you write most, and where should results land? I recommend one fixed results folder."
+    form: agent
+    gates: [overwrite, send]
+    card: topics/documents-and-office.md
+    sources:
+      - {name: "document skills (docx, xlsx, pdf, pptx)", purpose: "reading and making office files", where: "<check: the skill source of the harness vendor, by file type>", license: check}
+      - {name: "diagram-design", purpose: "diagrams as HTML or SVG", where: "<check: the marketplace entry>", license: check}
+
+  - id: gameserver
+    name: A game server for friends
+    signals: []
+    hint: the user names server binaries, SteamCMD, a game server image or mod lists
+    ask: "Do you run a game server for yourself and others? I recommend one folder per server."
+    form: agent
+    gates: [stop-with-players, change-config-while-running, open-port, push]
+    card: topics/gameserver.md
+
+  - id: streaming-and-vibe-coding
+    name: Streaming and coding live
+    signals: [git]
+    hint: the user names OBS or a similar program, a stream folder, coding sessions shown to others
+    ask: "Do you stream while you build things? I recommend one agent for the stream and one for the build, no admin."
+    form: agent
+    gates: [post, go-live, account-change]
+    card: topics/streaming-and-vibe-coding.md

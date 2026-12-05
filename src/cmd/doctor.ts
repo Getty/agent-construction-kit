@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ackPaths, findClaude, findProxy, onPath, runBounded, shareSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
+import { ackPaths, findClaude, findProxy, onPath, runBounded, kitSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
 import { launchable } from "../lib/winexec.ts";
 import { stdio } from "./sysio.ts";
 
@@ -103,6 +103,56 @@ export function pluginState(entries: PluginEntry[], name: string): PluginState {
     if (e.scope !== "project" && e.scope !== "local") wide = true;
   }
   return { state: on ? "enabled" : seen ? "disabled" : "absent", scope: on && !wide ? "project" : "all" };
+}
+
+export interface HarnessPlugin {
+  name: string;
+  enabled: boolean;
+}
+
+/** The text of a JSON answer, or null when it is not JSON (a banner or a warning before it is cut away). */
+function jsonOf(text: string): unknown {
+  const t = text.replaceAll("\r", "");
+  for (const cand of [t, t.slice(Math.max(0, t.search(/[[{]/)))]) {
+    try {
+      return JSON.parse(cand);
+    } catch {
+      // try the next form
+    }
+  }
+  return null;
+}
+
+/**
+ * parse_codex_plugins: `codex plugin list --json` is {"installed":[{name, pluginId, enabled}], ...};
+ * null when the text is not that shape. A missing `enabled` counts as disabled.
+ */
+export function parseCodexPlugins(text: string): HarnessPlugin[] | null {
+  const j = jsonOf(text) as { installed?: unknown } | null;
+  if (j === null || typeof j !== "object" || !Array.isArray(j.installed)) return null;
+  const out: HarnessPlugin[] = [];
+  for (const e of j.installed as Record<string, unknown>[]) {
+    if (e === null || typeof e !== "object") continue;
+    const id = typeof e["name"] === "string" ? e["name"] : typeof e["pluginId"] === "string" ? e["pluginId"].split("@")[0]! : "";
+    if (id !== "") out.push({ name: id, enabled: e["enabled"] === true });
+  }
+  return out;
+}
+
+/**
+ * parse_hermes_plugins: `hermes plugins list --json` is an array of {name, status, ...} (read in
+ * hermes-agent's source, not run); a name may carry an owner prefix ("obra/superpowers").
+ * null when the text is not an array.
+ */
+export function parseHermesPlugins(text: string): HarnessPlugin[] | null {
+  const j = jsonOf(text);
+  if (!Array.isArray(j)) return null;
+  const out: HarnessPlugin[] = [];
+  for (const e of j as Record<string, unknown>[]) {
+    if (e === null || typeof e !== "object" || typeof e["name"] !== "string") continue;
+    out.push({ name: e["name"].split("/").pop()!, enabled: e["status"] === "enabled" });
+  }
+  return out;
 }
 
 /** _missing_program: the program a first stderr line says is missing, or null. */
@@ -325,7 +375,9 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
 
   // ---------------------------------------------------------------- marketplace, plugins
   if (askedM) {
-    if (`${markets} `.includes(" getty ")) emit("marketplace:getty", "ok", "marketplace getty is configured", true);
+    // getty-next is the test marketplace the kit is listed in before 1.0: either name will do
+    const market = ["getty", "getty-next"].find((n) => markets.split(" ").includes(n));
+    if (market) emit("marketplace:getty", "ok", `marketplace ${market} is configured`, true);
     else emit("marketplace:getty", "missing", "marketplace getty is not configured; run: claude plugin marketplace add Getty/marketplace", true);
   } else {
     emit("marketplace:getty", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
@@ -350,7 +402,60 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
     }
   };
   pluginLine("skilletor", true);
-  pluginLine("superpowers", false);
+  // superpowers is a hard requirement on Claude Code (the plugin's dependencies, and a missing
+  // line here, exit 1). On Codex and Hermes it is advice only: a warning that does not turn the
+  // exit code, since the kit still runs there. A harness that is not there is no error.
+  if (claude === "") {
+    emit("plugin:superpowers", "info", "claude is not installed, so superpowers is not checked for it");
+  } else if (!askedP) {
+    emit("plugin:superpowers", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
+  } else {
+    const s = pluginState(entries, "superpowers");
+    const install = "claude plugin install superpowers";
+    if (s.state === "enabled") {
+      emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
+    } else if (s.state === "disabled") {
+      emit("plugin:superpowers", "warn", "superpowers is installed but disabled, and the kit does not load while it is disabled; run: claude plugin enable superpowers");
+    } else {
+      emit("plugin:superpowers", "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; run: ${install}`, true);
+    }
+  }
+  const others: { id: string; bin: string; args: string[]; parse: (t: string) => HarnessPlugin[] | null; install: string; enable: string }[] = [
+    {
+      id: "codex",
+      bin: "codex",
+      args: ["plugin", "list", "--json"],
+      parse: parseCodexPlugins,
+      install: "codex plugin add superpowers@openai-curated-remote (or search superpowers in /plugins)",
+      enable: "enable superpowers in /plugins",
+    },
+    {
+      id: "hermes",
+      bin: "hermes",
+      args: ["plugins", "list", "--json"],
+      parse: parseHermesPlugins,
+      install: "hermes plugins install obra/superpowers --enable",
+      enable: "hermes plugins enable superpowers",
+    },
+  ];
+  for (const h of others) {
+    const name = `plugin:superpowers:${h.id}`;
+    const b = onPath(h.bin, env);
+    if (b === "") {
+      emit(name, "info", `${h.bin} is not installed, so superpowers is not checked for it`);
+      continue;
+    }
+    const r = await bounded(15, b, h.args, env);
+    const list = r.code === 0 ? h.parse(r.out) : null;
+    if (list === null) {
+      emit(name, "warn", `${NOASK.replace("claude", h.bin)}${AGAIN}`);
+      continue;
+    }
+    const mine = list.filter((e) => e.name === "superpowers");
+    if (mine.some((e) => e.enabled)) emit(name, "ok", "superpowers is installed and enabled");
+    else if (mine.length > 0) emit(name, "warn", `superpowers is installed but not enabled; run: ${h.enable}`);
+    else emit(name, "warn", `superpowers is not installed; without it the brainstorming runs much worse in ${h.id}; run: ${h.install}`);
+  }
   pluginLine("mattpocock-skills", false);
 
   // ---------------------------------------------------------------- tools
@@ -364,10 +469,9 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
   if (proxy !== null) emit("tool:claude-code-proxy", "ok", proxy.onPath ? shown(proxy.path) : `${shown(proxy.path)} (not on PATH)`);
   else emit("tool:claude-code-proxy", "info", "not installed (optional)");
   toolLine("uvx", "needed only for the MiniMax MCP server", "info");
-  toolLine("curl", "not installed; the proxy check and the local-model probe need it", "warn");
 
   // ---------------------------------------------------------------- kit-data
-  // install leaves a checksum of the plugin's share/ in the copy the starters run
+  // install leaves a checksum of the plugin's share/, bootstrap/ and dist/ in the copy the starters run
   const data = paths.dataDir;
   if (isReadable(`${data}/VERSION`)) {
     let have = "";
@@ -380,7 +484,7 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
       }
     })();
     if (same) emit("kit-data", "ok", `the plugin's own files in ${data}`);
-    else if (shareSum(share) === have && have !== "") emit("kit-data", "ok", `up to date in ${data}`);
+    else if (kitSum(opts.root) === have && have !== "") emit("kit-data", "ok", `up to date in ${data}`);
     else emit("kit-data", "warn", `the starters' copy in ${data} is older than the plugin; the setup can refresh it`);
   } else {
     emit("kit-data", "info", `not installed in ${data}; ack-wrappers install creates it`);

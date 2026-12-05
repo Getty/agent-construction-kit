@@ -20,8 +20,8 @@ loaded before the kit's skill; load every one yourself (Skill tool) and take its
 asks openly: start from the preset's providers (offer those first), then ask whether
 anything else is wanted. `none`: no starters from the preset.
 
-Not in this version: a survey of the machine (its computers and services). Asked for:
-say so in a sentence and go on with the machine setup.
+A look at what is on this computer (projects, services, other systems) belongs to
+`/agent-setup` typed in the home folder. Asked for: say so in a sentence and go on here.
 
 ## Talking with the user
 
@@ -54,15 +54,15 @@ to run `winget install Git.Git`, and start over in a new Claude Code session aft
 ## Step 0: the model of this session
 
 Run `ack-doctor` (it changes none of the user's files; skilletor may fetch and cache its
-program). Line `session-model` (`default`: the account's default model): `via <host>` means
-another provider, no `via` Anthropic; your system prompt names it.
+program). Line `session-model` names the model (`default`: the name your system prompt
+gives) and, after `via`, a provider's host. Judge it by that name alone: no web search or
+fetch, no search in the kit's files or the machine's configuration.
 
-- Anthropic's Opus or Fable tier, or another provider's largest model: go on; if unsure, ask.
-- Anything else, local models included: stop. Say why in two sentences: setting up makes
-  decisions every later session works with, and a smaller model gets more of them wrong
-  unnoticed. Name the way out (`/model` to switch to Opus or Fable, or a restart with the
-  provider's largest model); go on only if the user explicitly says to go on anyway.
-  Add that this holds for setting up; in the finished team, the model follows the work.
+- The name says Opus or Fable: go on.
+- Any other name, or none: one sentence (a smaller model gets more of the setup's lasting
+  decisions wrong, unnoticed) and one question: "Switch with `/model` to Opus or Fable, or
+  shall I go on with this model?" Then wait; never decide yourself that the model is good
+  enough. In the finished team, the model follows the work.
 
 ## Step 1: the machine
 

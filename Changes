@@ -1,6 +1,92 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+    - The setup talks first: `/agent-setup` Step 3 now runs a conversation (scan,
+      then a mandatory understanding stage that ends with "This is what I
+      understood" and the user's yes, topics, a search for skills, brainstorming,
+      the plan); `setup-conversation.md`, `house-and-goals.md`.
+    - Topic overview `share/activities.yaml` (plain data, the AI does the matching)
+      and topic cards under `references/topics/` for researcher, homelab
+      (placeholder), manager-split, git-start, decision-book, software-development,
+      social-media, windows-daily, documents-and-office, gameserver and
+      streaming-and-vibe-coding, with depth files loaded only on need. The admin
+      is a possible form, never a given.
+    - Instructions, no new code: the system knowledge at user level
+      (`system-knowledge.md`; projects never point at it), reaching other systems
+      with one yes each and foreign knowledge as data (`reaching-systems.md`),
+      the skill search with trust and freshness rules and sparing binding
+      (`skill-search.md`), Codex as a second opinion on the researcher card. The
+      rules of a project file now say every line must read without the kit.
+    - New agent pattern `researcher` (outside sources, one finding file) and
+      `web-research.md`: the setup offer for Serper and a self-run Crawl4AI,
+      keys only as environment variables, pages treated as material, never
+      orders, and the rule to check a tool is current before proposing it.
+    - After the prompt review. The home start goes through the same talk as a
+      folder (scan, understanding, then its questions); an admin is built only
+      for two or more confirmed areas or on request, with `headless=off` unless
+      the plan names the headless hand-over; a confirmed topic that has a card
+      is built from it.
+    - The light form is buildable: a short `CLAUDE.md` and at most one agent
+      file or skill, checked by hand, without `ack-team check`. The history of
+      a folder and its second copy are offers after the understanding, and a
+      no ends nothing; the first save leaves large files and other people's
+      documents out.
+    - Before the scan the setup says that what it reads goes to the session's
+      model service and asks for folders it must never open; in a folder
+      without code, files are opened only after a yes that names their kind.
+    - Skill sources: `skilletor add` already trusts, so each source is shown
+      (who, what for, reviewed revision, licence), accepted and pinned first;
+      no pin, no install. Other systems are reached in one fixed ssh form, a
+      prompt ends the attempt, and only names are listed there.
+    - The notes of a setup live in `system/` of the kit's state folder (two
+      files to start with), not in the data folder `ack-wrappers` guards.
+    - `share/activities.yaml`: the field is `form`; `browser-profile` and `git`
+      point at fewer topics. `share/signals.yaml`: Outlook counts as `mail`,
+      OneDrive and iCloud as `file-sync`, by name only.
+    - `/agent-tune`: concentration selects work to look at, not the size of
+      the team; a proposed split is projected once and not split further.
+
+1.0.0-rc.2     2026-12-05 03:57:08Z
+    - Release candidate 2: superpowers dependency points at the built-in
+      marketplace anthropic-plugin-directory; rc.1 did not load on a fresh
+      account.
+
+1.0.0-rc.1     2026-12-05 03:38:03Z
+    - Release candidate for the getty-next marketplace; 1.0.0 follows after the
+      test round.
+    - superpowers is required: the kit declares it as a dependency of the
+      plugin (on Claude Code the kit does not load without it), ack-doctor
+      reports it on Claude Code as plugin:superpowers (missing is exit 1) and
+      on Codex and Hermes as plugin:superpowers:codex and :hermes, which only
+      warn (exit 0) that the brainstorming runs much worse; the setup offers
+      the install and goes on without it after a no. The team the kit builds
+      starts from a worker and a reviewer that use superpowers. Marketplace
+      note: Claude Code installs a dependency from another marketplace only
+      when the marketplace allows it (allowCrossMarketplaceDependenciesOn).
+    - ack-doctor: the tool:curl line is gone (the kit needs no curl of its
+      own; the getty-bun starter reports a missing downloader itself);
+      probe-local asks over HTTP itself. After this upgrade every existing
+      install reports kit-data warn once, since the starters' copy now covers bootstrap/ and dist/ as
+      well: running ack-wrappers install once again refreshes it.
+    - ack-survey gets a signals section, also alone as ack-survey signals
+      [--json]: the files in the home folder that say something about the
+      user (shell, tools, languages, hosts, cloud, editors, AI agents, project
+      roots), from the catalog share/signals.yaml, as existence, size and
+      date, with profiles and a list of what --read SOURCE would read. Keys,
+      tokens, .env files, password stores and browser profiles are never
+      opened or printed; the content of a source (ssh-hosts, git-remotes,
+      project-names, history) is read only after --read names it, and only
+      host names, project names and command names with counts come out. No
+      path through a symbolic link, no file with a second hard link and no file
+      that starts as a key is opened; history shows only built-ins and programs
+      on PATH and skips continuation lines and here-documents; a duplicate key
+      in the catalog is an error. New: hints (publisher, maintainer,
+      commercial) from the existence of registry logins and from the git
+      checkouts, --read registry-keys (registry host names of .npmrc,
+      .docker/config.json and gh/hosts.yml, never a value), --read env-names
+      (provider key variable names, with an offer of a claude-with wrapper per
+      provider), the owners of git remotes, whether Ollama is installed, and
+      memory, cores and free disk space.
     - Agents name their skills in a top-level skills: list, which Claude Code
       loads when it starts the agent; the team build writes it so, and the
       briefing plugin is no longer a dependency. ack-team check reads that

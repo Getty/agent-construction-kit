@@ -15,8 +15,9 @@ services and on local models.
 You work with it through three commands; each asks one question at a time and does the work:
 
 - `/agent-setup` **builds or checks the team**, from two starts. In your home folder it
-  looks at what you work on and builds one admin folder that holds a card for this
-  computer, with a team in each area you work in ([Start in your home folder](#start-in-your-home-folder)).
+  looks at what you work on, talks it through with you and builds a team in each area you
+  confirm; for several areas it can add one admin folder that keeps track of them
+  ([Start in your home folder](#start-in-your-home-folder)).
   In a project folder it reads your project, asks what it cannot read, shows a short
   plan, and after your yes writes the agents, their skills, their rules and their board
   into the repository and checks them.
@@ -51,41 +52,57 @@ In Claude Code, type:
 /reload-plugins
 ```
 
-One install brings both plugins an agent team builds on: this kit and skilletor, which
-installs skills and rules into a project and keeps them current. The kit declares skilletor
-as a dependency. `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
-same. Then type `/agent-setup` in your home folder to set up the admin and the teams of
-all your areas of work, or in a project folder to build that one team; `/agent-machine`
-sets up the machine first.
+One install brings the plugins an agent team builds on: this kit, skilletor, which
+installs skills and rules into a project and keeps them current, and superpowers, which
+the kit needs to plan, brainstorm and check a team. The kit declares both as
+dependencies. Claude Code installs superpowers, a plugin of another marketplace
+(the built-in `anthropic-plugin-directory`), only when the marketplace that lists the kit allows it
+(`allowCrossMarketplaceDependenciesOn`) or you have installed it yourself; if the kit does
+not load, run `claude plugin install superpowers` and then
+`/reload-plugins`. Until 1.0 the kit is listed only in the `getty-next` marketplace, which
+sets `allowCrossMarketplaceDependenciesOn` for `anthropic-plugin-directory`; the `getty`
+marketplace does not. Without superpowers the kit does not load on Claude Code. On Codex and
+Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the brainstorming runs
+much worse; install superpowers there yourself (`codex plugin add superpowers@openai-curated-remote`,
+`hermes plugins install obra/superpowers --enable`; both forms come from those tools'
+documentation and source, not run on a host). `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
+same. Then type `/agent-setup` in your home folder to set up a team for each area you
+work in, or in a project folder to build that one team. `/agent-machine`, before or
+after, sets up starters for other model services.
 
 ## Start in your home folder
 
-For someone who works on several things on one computer. One `/agent-setup` builds an admin
-that steers your areas and holds a card for this computer, and a checked team in each area
-you really work in.
+For someone who works on several things on one computer. One `/agent-setup` talks through
+what you do here and builds a checked team in each area you confirm. For two or more
+areas, or when you ask for it, it adds an `admin` folder that keeps the list of your
+teams, passes work between them and holds a card for this computer.
 
 1. Open a terminal and start Claude Code in your home folder: `cd`, then `claude`.
-2. Type `/agent-setup`. It asks once: "May I look at the folder names in your home
-   folder? I read names, whether files exist and the date of each repository's last
-   commit, never what is inside a file." Your yes covers `ack-survey`, the command that
-   looks, and it runs only after that yes; before it nothing of the home folder is read.
-   On a no it asks only questions, and you name the folders.
-3. Answer its questions, one at a time, each with its recommendation, in three blocks: the
-   work environment (how far the admin reaches: only this computer, or also a home
-   network or a lab); your work, paid or not, and the signs of it the look found, such as
-   servers you run or Perl releases; and whether you work for customers.
+2. Type `/agent-setup`. It says once that what it reads goes to the model service this
+   session runs on, and asks whether there is a folder it must never open. Then it asks:
+   "May I look at the folder names in your home folder? I read names, whether files exist
+   and the date of each repository's last commit, never what is inside a file." Your yes
+   covers `ack-survey`, the command that looks, and it runs only after that yes; before
+   it nothing of the home folder is read. On a no it asks only questions, and you name
+   the folders.
+3. It says what it saw, asks what you would most like help with, one question at a time,
+   and sums up what it understood. Only when you say that is right does it go on: which
+   folder each area lives in, whether you work for customers, and, with two or more
+   areas, whether you want the admin.
 4. It shows a plan with every folder on its own line and asks "Shall I build it?". Nothing
    is written until your yes.
-5. It builds the areas first, each with its team, then the admin with `AREAS`, the list
-   of the teams it steers, and its board, checks them, and saves one commit per folder.
-6. Type `/exit`, then `cd admin` and `claude`: Claude Code loads agents only when a
-   session starts.
+5. It builds the areas first, each with its team; then, where the plan holds one, the
+   admin with `AREAS`, the list of the teams it steers, and its board. It checks them and
+   saves one commit per folder.
+6. Type `/exit`, then `cd admin` (without an admin: the folder of your first area) and
+   `claude`: Claude Code loads agents only when a session starts.
 
-Afterwards, for a user with the web shop `harbor`:
+Afterwards, for a user with the web shop `harbor` and its servers:
 
 ```
 ~/
   dev/harbor-shop/                  the shop, now with a team of its own
+  harbor-admin/                     the shop's servers, with one agent
   admin/                            looks after this computer and steers the areas
     AREAS                           one row per area with a team: folder, kind, board
     BOARD.md                        the board: this computer first, then proposals
@@ -93,15 +110,15 @@ Afterwards, for a user with the web shop `harbor`:
     .claude/                        the admin's rules, skill and read-only scout
 ```
 
-Nothing is written into the home folder itself. The admin holds a card for this computer
-on Linux, macOS and Windows alike; subagents that look after the computer are still to come
-(see the [Roadmap](#roadmap)). If an admin already exists, no second one is built: start
-Claude in its folder (`cd admin`, then `claude`) and type `/agent-setup` there. The admin
-never edits, commits or pushes in an area: work for an area goes there as a card, and
-you start Claude in that folder to have it done. What the look noticed and the kit does
-not build yet becomes a card on the admin's board, so nothing is lost: from then on,
-start Claude in `admin`, and type `/agent-setup` there to
-add a team later.
+Nothing is written into the home folder itself. With one area there is no admin: its team
+is built as in a project folder. The admin holds a card for this computer on Linux, macOS
+and Windows alike; subagents that look after the computer are still to come (see the
+[Roadmap](#roadmap)). If an admin already exists, no second one is built: start Claude in
+its folder (`cd admin`, then `claude`) and type `/agent-setup` there. The admin never
+edits, commits or pushes in an area: work for an area goes there as a card, and you start
+Claude in that folder to have it done. What the look noticed and you did not confirm, or
+the kit does not build yet, becomes a card on the admin's board: from then on, start
+Claude in `admin`, and type `/agent-setup` there to add a team later.
 
 ## Your first team
 
@@ -110,12 +127,15 @@ add a team later.
    what will be made in it.
 2. Type `/agent-setup`. A sentence after it helps:
    `/agent-setup I have a small shop website here`.
-3. Answer its questions. It reads first (how the project is built, tested and released,
-   which conventions are written down, which repositories sit next to it) and asks only
-   what it could not read: at most seven questions, each with its recommendation.
+3. Answer its questions. It says once that what it reads goes to the model service this
+   session runs on, reads first (how the project is built, tested and released, which
+   conventions are written down, which repositories sit next to it), says what it
+   understood and asks only what it could not read, one question at a time; after seven
+   it offers the short way. "Only the bare minimum" is always an answer: then you get one
+   helper and a short `CLAUDE.md`, nothing else.
 4. It shows a short plan and asks "Shall I build it?". Nothing is written into the
-   project before that yes, except a git repository and a second copy of it, each with a
-   yes of its own.
+   project before that yes, except a history of the folder (a git repository) and a
+   second copy of it, each offered with a yes of its own; a no ends nothing.
 5. It builds the team, checks it, saves it as one commit and tells you how to use it.
 6. Type `/exit` and start `claude` in the same folder again: Claude Code loads agents
    only when a session starts.
@@ -134,6 +154,22 @@ Good to know:
   `/agent-machine` is for the starters on other model services and local models, before
   or after.
 
+## Talking comes first
+
+Before it plans anything, `/agent-setup` takes the time to understand you. It says once
+that what it reads goes to the model service the session runs on, and asks which folders
+it must never open. Then it looks at what is there (with your yes for each source), says
+in plain words what it saw and what it guesses, and asks what you would most like help
+with, one question at a time. It builds on nothing until it has said "This is what I
+understood: ..." and you agreed. Then it checks a list of topics (a home lab, a game
+server, documents, software, and a few more) for ones that fit, may look for skills that
+help and says what each costs in context, brainstorms with you only where there is a real
+choice of structure, and shows a plan. Each stage ends with your yes, "only the bare
+minimum" is possible at any time, and nothing else leaves the computer without your word.
+What it learns about your system it keeps, with your yes, in one place under your own
+user, which you can read, change and delete; the projects it sets up never refer to it.
+The files are in `skills/agent-setup/references/`, the topic list is `share/activities.yaml`.
+
 ## What an agent team is
 
 One Claude Code session that does everything fills its memory with everything: your
@@ -142,9 +178,9 @@ work the way people do.
 
 - **Agents are cut from the work.** The kit looks at what the project delivers, how work
   is checked and who may do what, and draws task-derived boundaries: in a code project
-  perhaps a scout that reads and reports, a worker that changes the code, a reviewer that
-  checks independently and a committer that saves the work; other or fewer roles, as the
-  work needs. Each agent is a small file in `.claude/agents/`.
+  a worker that changes the code and a reviewer that checks independently as the core,
+  and only where the work shows a reason a scout that reads and reports, a researcher that
+  checks outside sources and writes a finding, a test writer or a committer that saves the work. Each agent is a small file in `.claude/agents/`.
 - **Skills are the knowledge.** Your conventions live in skills, once. Each agent names
   the skills its role needs in the `skills:` list of its file, and Claude Code loads exactly
   those before the agent's first step. A narrow agent has room left to think, and can run a cheaper model.
@@ -164,7 +200,7 @@ You have a repository, say a web shop called `harbor`, and you type:
 
 > **Claude:** The history of `harbor` exists only on this computer. You have an account
 > at GitHub as `sam`. I suggest a private copy of this project there. Shall I create it?
-> Nothing is uploaded without your word.
+> That sends only the project's name there; no file is uploaded without your word.
 >
 > **You:** yes
 >
@@ -187,12 +223,10 @@ You have a repository, say a web shop called `harbor`, and you type:
 > **You:** the file
 >
 > **Claude:** Here is my plan for `harbor`.
-> - Five helpers: `harbor-scout` finds out where something is and changes nothing;
->   `harbor-worker` changes the code; `harbor-test-writer` writes the tests;
->   `harbor-reviewer` checks each finished job and runs `npm test`, and changes nothing;
->   `harbor-release-manager` saves reviewed work as commits. A checkout change needs a
->   test first and an independent check before it is saved; a smaller project gets
->   fewer helpers.
+> - Two core helpers: `harbor-worker` changes the code and writes its tests first;
+>   `harbor-reviewer` checks each finished job and runs `npm test`, and changes nothing.
+>   A checkout change needs an independent check before it is saved. A scout, a researcher, a test
+>   writer or a committer is added only when the work shows a reason, never by default.
 > - Their know-how: `harbor-core`, a skill written from your code and your `CONTRIBUTING.md`.
 > - `OWNERS` says which helper changes which files.
 > - The house rules: careful work, the helpers do the work, nothing leaves without your word.
@@ -211,11 +245,8 @@ harbor/
   OWNERS                            which agent changes which files
   .claude/
     agents/
-      harbor-scout.md               reads and reports, changes nothing
       harbor-worker.md              implements, refactors, debugs
-      harbor-test-writer.md         writes and extends tests
       harbor-reviewer.md            checks the diff and runs the tests, changes nothing
-      harbor-release-manager.md     commits, changelog, moves the card to done
     rules/
       harbor-rules.md               what is true only for this project
       .local.*.md                   the house rules, kept current by skilletor
@@ -234,13 +265,13 @@ From the next session on, work looks like this:
 
 > **You:** The cart loses its coupon when the customer logs in.
 >
-> **Claude:** I made a card for it. `harbor-scout` is finding where the cart is merged
+> **Claude:** I made a card for it. `harbor-worker` is finding where the cart is merged
 > on login.
-> ... The coupon is dropped in `mergeCarts`. `harbor-test-writer` writes a failing test
-> for it, `harbor-worker` fixes it.
+> ... The coupon is dropped in `mergeCarts`. `harbor-worker` wrote a failing test for it
+> and fixed it.
 > ... `harbor-reviewer` ran the suite: 212 tests pass, the new one included, and the
-> change matches the card. `harbor-release-manager` committed it. Nothing is pushed;
-> say the word when you want it out.
+> change matches the card. I committed it. Nothing is pushed; say the word when you want
+> it out.
 
 The session you talk to stays small: it holds the conversation and the cards, not the
 code. Each agent starts fresh, with only the knowledge its role needs. Small things, like
@@ -309,7 +340,8 @@ goes roughly like this:
 >
 > **Claude:** I checked the machine and changed nothing. Claude Code, git and
 > skilletor are in place. superpowers, a free add-on that gives agents planning,
-> test-first work and review, is not installed yet. May I install it? I recommend yes.
+> brainstorming, test-first work and review, and that building a team needs, is not
+> installed yet. May I install it? I recommend yes.
 >
 > **You:** yes
 >
@@ -344,8 +376,8 @@ claude_with_gemma      Claude Code on the Gemma model on this PC
 
 What it can set up:
 
-- The plugins agent teams build on: skilletor (required), superpowers and
-  mattpocock-skills (recommended).
+- The plugins agent teams build on: skilletor and superpowers (both required),
+  mattpocock-skills (an optional extra).
 - One starter per provider you pick, for example `claude_with_kimi`. Type it in any
   terminal instead of `claude`; it takes the same arguments.
 - If you want it, `claude_with_danger`: Claude Code as usual, with every permission
@@ -440,8 +472,9 @@ What is proven, and what is not yet:
   handing work over (a running session, a headless run) are not exercised. On macOS and
   Windows only the automated tests have run.
 - Until its standalone binary is switched on, the plugin the kit brings along needs a
-  runtime: skilletor needs Node.js 18 or newer. The kit's own commands are bash scripts and
-  use neither Node.js nor Python; the team check reads agent files, skill folders and
+  runtime: skilletor needs Node.js 18 or newer. The kit's own commands are TypeScript on
+  a shared Bun runtime (getty-bun), started by small bash files, and use neither
+  Node.js nor Python; the team check reads agent files, skill folders and
   `settings.json` as text.
 - Six of the twelve providers are set up from their documentation and not yet tried with
   the kit ([Providers](#providers)).
@@ -457,12 +490,12 @@ What is proven, and what is not yet:
    more roles for work without code: a collector that fetches documents with the
    browser.
 4. The management hub: one admin that steers several teams from one folder, started from
-   the home folder. Done for the admin and the kinds built today (software, a family, a
-   folder without code). Still to come: the kinds `operations` (servers, a network or a
-   lab), `machine` (the admin's subagents for this computer; until then the admin holds a
-   card for it), `fleet` (packages released in a language), `content` (writing to
-   publish), `pipeline` (material that comes in to be processed) and `customers` (one
-   folder for each). Until then each is a card on the admin's board.
+   the home folder. Done for the admin and for software, a family and a folder without
+   code. An area whose topic has a card (servers, a network or a lab; writing to publish;
+   everyday Windows problems) is built from that card, with no real run yet. Still to
+   come: the admin's subagents for this computer (until then the admin holds a card for
+   it), `pipeline` (material that comes in to be processed) and a lead over several
+   projects on one topic. Until then each is a card on the admin's board.
 5. More boards: issue trackers.
 
 ## The commands
@@ -499,6 +532,32 @@ in the plugin's `bin/` folder:
   project    /Users/sam/dev/harbor-shop    2026-11-18    none
   ```
 
+  A signals section follows (also alone: `ack-survey signals [--json]`). It lists the
+  files in the home folder that say something about you, from the catalog
+  `share/signals.yaml`: shell, tools, languages, hosts, cloud, editors, AI agents, and
+  project roots, with what each one tells. It checks whether a path exists and its size and
+  date, and opens no file. Keys, tokens, `.env` files, password stores, mail and browser
+  profiles are never printed, and never opened, with one exception: `--read registry-keys`
+  opens `.npmrc`, `.docker/config.json` and `.config/gh/hosts.yml` for their key names (the
+  registry hosts) and drops every value at the read. A path that passes through a symbolic link
+  is never opened either (a link on the way, a second hard link, a file that starts as a
+  key), and cloud-sync folders are not entered (on macOS a file moved to the cloud is not
+  opened either). On Linux the opened file must be the one that was checked; on Windows a
+  sensitive file without a file id is not read, and the section says so (`refused` line).
+  Content is read only for a source you said yes to (`--read ssh-hosts`, `git-remotes`,
+  `project-names`, `history`, `registry-keys`, `env-names`, `ollama`), and then only host
+  names, project names, command names with their counts, the names (never the values) of
+  registry logins and provider key variables, and the model names of a local Ollama; a
+  command name must be a shell built-in or a program on your `PATH`. That a publisher login
+  exists (`.pypirc`, `.cargo/credentials`, `.gem/credentials`, `.pause`, ...) is told by its
+  name alone, without a yes; it gives a hint, not a verdict, and the command line of a forge
+  (`gh`, `glab`) counts as a login only when `registry-keys` names a host. The section also
+  offers a wrapper for each provider key variable it saw (it creates none; for
+  `OPENAI_API_KEY` it points to the proxy way instead), tells whether Ollama is installed,
+  and gives the memory, cores and free disk space as numbers. Nothing leaves the machine;
+  the one network touch is `--read ollama`, a request to `127.0.0.1:11434` and no other
+  address.
+
 - `ack-team` checks a finished team: every agent, every skill it names, the rules, the
   board, and that every skill an agent names exists:
 
@@ -529,7 +588,8 @@ The commands sit in the plugin's `bin/` folder; Claude can run them for you.
    (on Windows with its `.cmd` file). A file the kit did not create stays.
 2. On Linux, if you set up the proxy's background service: `ack-proxy service remove`.
 3. Delete the kit's folders: `~/.local/share/agent-construction-kit` (the starters'
-   copy of the kit), `~/.local/state/agent-construction-kit` (the proxy log) and
+   copy of the kit), `~/.local/state/agent-construction-kit` (the proxy log, and in
+   `system/` the notes a setup kept with your yes) and
    `~/.config/agent-construction-kit` (your key files and your own providers; keep a
    copy of what you still need). `ACK_DATA_DIR`, `ACK_STATE_DIR` and `ACK_CONFIG_DIR`,
    or the `XDG_*_HOME` variables, move them elsewhere.

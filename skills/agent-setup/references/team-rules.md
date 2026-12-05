@@ -39,7 +39,10 @@ below it, using a UTC ISO-8601 timestamp from `date -u +"%Y-%m-%dT%H:%M:%SZ"`. O
 preserve the original `ack-tune` marker; never move its timestamp forward. For an existing or
 legacy team without a marker, omit that line until the user confirms a historical start date: an
 upgrade's current time is not evidence of first adoption. It counts toward the 70-line limit.
-Write "With superpowers" only when the latest `ack-doctor` run shows `plugin:superpowers` `ok`; the board section is in [team-board.md](team-board.md).
+Every line written into a project reads without this kit: no host, service or answer about
+the user's system that is not the project's own, and no pointer to the kit's own knowledge
+([system-knowledge.md](system-knowledge.md)); a decision that is the project's own is written
+here in the project's words. Always write "With superpowers" on Claude Code: superpowers is required there, so the section does not depend on an `ack-doctor` run (Codex or Hermes without superpowers: leave the section out); the board section is in [team-board.md](team-board.md).
 
 ```markdown
 <!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off -->
@@ -131,10 +134,10 @@ and its marketplace there: "updated — commit it"); none yet: create it. The te
 }
 ```
 
-Every enabled plugin outside `claude-plugins-official` needs its marketplace in
+Every enabled plugin outside the built-in marketplaces (`anthropic-plugin-directory`, `claude-plugins-official`) needs its marketplace in
 `extraKnownMarketplaces`. A plugin whose skills an agent names goes into `enabledPlugins`
-(`superpowers@claude-plugins-official`). No `permissions` lists: they make Claude ask at every
-other step; keep the user's. `disallowedTools` takes only editing tools from read-only roles.
+(`superpowers@anthropic-plugin-directory` when installed with a bare `claude plugin install superpowers`). No `permissions` lists: they make Claude ask at every
+other step; keep the user's. `disallowedTools` in an agent takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
 
 ## The section in `CLAUDE.md`
 
@@ -164,8 +167,9 @@ commits. Include a changelog or release check only when the selected responsibil
 
 Run `ack-team check` in the project folder; it only reads. One line per finding:
 `<what><TAB><status><TAB><file or name><TAB><text>`, status `ok`, `missing` or `warn`. Exit 0:
-no line is `missing`; 1: at least one is; 2: usage error or unusable folder. Fix, run again
-until none is; tell the user each `warn` in one sentence.
+no line is `missing`; 1: at least one is; 2: usage error or unusable folder. Fix and run again
+until none is. A line that needs more than the plan holds, or is still `missing` after two
+fixes: stop that part and report it, hand nothing over as checked. Each `warn`: one sentence to the user.
 
 | What | Checks | On `missing` or `warn` |
 |---|---|---|

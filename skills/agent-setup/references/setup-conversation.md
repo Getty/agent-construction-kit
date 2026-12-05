@@ -1,0 +1,182 @@
+# The setup conversation: understand first, then build
+
+Instructions for you, the AI that sets up; nothing here is a program. A question ends your
+message. Run nothing and decide nothing until the answer is there; what you asked in a
+message is not answered by your next tool call. Every stage ends with the user's yes. The
+understanding is never skipped; the head is [house-and-goals.md](house-and-goals.md).
+
+## Contents
+
+- Recognize
+- Scan
+- Understand
+- Topics
+- Skills, then brainstorming
+- The plan and the admin
+- The light form
+
+## Recognize
+
+`ack-repo inspect` says where you are. The place sets the size:
+
+| Place | Size |
+|---|---|
+| a single folder, no repository | one agent or a skill with a short `CLAUDE.md` ("The light form"); no board, no admin, no look at the home folder |
+| a repository | one team: worker and reviewer, more only with a stated reason; no admin |
+| several repositories the user names | a team each; a lead over them only with the user's yes |
+| the home folder | a team for each area the user confirms; an admin only for two or more, or on request |
+
+Offer from below upwards, never force from above: a second area named later is a new offer.
+
+## Scan
+
+Before you read anything of the user's, say once where it goes: "What I read here is sent to
+<the model service of the `session-model` line> so that I can work with it. Is there a folder
+I must never open?" Then wait: the scan, a listing included, starts only after the answer. A
+folder the user names is never opened and becomes a hazard line in the plan and in
+`CLAUDE.md`; say that an instruction is not a lock: what must stay unread belongs outside the
+folders the AI works in. A yes for one thing only ("only host-a") closes everything else. A
+limit holds from the message that sets it, kept as a list in this talk, not first in a file.
+If the user allows no traffic to that service and no local model can take the session
+(`/agent-machine`), stop before you read any of their data.
+
+1. Read first what an earlier talk kept ([system-knowledge.md](system-knowledge.md)), so
+   nothing is asked twice.
+2. Started in a folder: scan only that folder, never the home folder:
+   `ack-survey signals "<folder>"`, always with the directory (without one it scans the home
+   folder). In a folder without code, open files only after a yes that names their kind
+   ("May I read the text documents here, not the pictures?").
+3. Started in the home folder: ask once, with the sentence in "The survey", the only part
+   you read now of [team-home.md](team-home.md). That yes covers `ack-survey "<home folder>"`
+   with its signals section: names, sizes, counts and dates, never a content.
+4. Each `--read SOURCE` after its own yes that says what for ("May I read the host names in
+   your SSH configuration, to see which servers you work with?").
+5. What no command reports, you ask: Docker or Kubernetes contexts, network drives, which
+   kinds of files fill a folder, a streaming program, the files of a game server.
+
+Never read keys, tokens, `.env` files, password stores or browser profiles. Signals section:
+
+| Survey line | It says |
+|---|---|
+| `found` | a known file or folder exists (kind, path, sensitivity, tag, meaning); never its content |
+| `root` | a project folder and the languages its file names tell |
+| `profile` | how often a tag was seen |
+| `readable` | what a `--read` source would open: the text of its question |
+| `hint` | what the facts may mean; a hint is a guess and is said as one |
+| `suggest` | a starter or note the machine setup could offer (`/agent-machine`), nothing to build here |
+| `refused` | a path the command would not read; say so, do not work around it |
+| `signals`, `read`, `local`, `hardware` | the counts; what a `--read` source gave; Ollama on this computer; memory, cores and free disk |
+
+## Understand
+
+You want to know what the user does and wants, and you ask them in person: one question per
+message, never a form. After the scan, your next message mirrors back and asks: no further
+reading, no `skilletor` or other lookups first.
+
+1. **Mirror back**: say in plain words what you saw and what you conclude ("I see server
+   access, Docker and many git folders: it looks as if you run services of your own. Is that
+   right?"). When the scan found next to nothing, say so and conclude nothing from what
+   nearly every computer has.
+2. **Ask openly before the catalogue asks**: one open question, without a recommendation:
+   "What would you most like help with here?" In a folder among several areas: ask which one
+   this folder is for; in an empty folder: ask what will be made here.
+3. **Press until the picture holds**: at most two follow-ups per open point; what the user
+   will not say is recorded as unknown. What exists, the machine decides; what the user does
+   and wants, the user decides; a contradiction is cleared with them, not silently. A
+   narrower scan that misses something makes it unknown, not gone. Only where the scan or an
+   answer points at them, in your words:
+   - "Which services are there to manage here? Do you run services of your own?" Each answer
+     is own (the user runs and answers for it), other's (a provider, an employer or the
+     family runs it: noted, never touched) or unclear (ask, never guess). Note where an
+     access lives, never its value.
+   - "Can I reach other systems from here?" with the hints of the scan. What follows is in
+     [reaching-systems.md](reaching-systems.md): one yes per system, nothing connected
+     without it.
+4. **Confirm**: sum it up in a few sentences ("This is what I understood: ..."). Only when
+   the user says it is right do you go on; otherwise back to 3. Then ask whether to keep the
+   confirmed picture as notes on this computer ([system-knowledge.md](system-knowledge.md)).
+
+## Topics
+
+Now load `share/activities.yaml` (`../../share/activities.yaml` from this skill's base
+directory); its head names the fields. You do the matching, not a program: a signal is a
+hint; the user decides; you may propose a topic the file does not list. A topic with
+`platform: windows` only on a Windows computer. Confirm each topic in one sentence, at most
+three now; name the others as later.
+
+Load the card of a confirmed topic, never of all ([topics/](topics/researcher.md) holds one
+file per topic, named by its `id`); its `depth/` file loads only when you need it, and a
+`team-*.md` a card links waits for the plan.
+
+**Freshness**, once for every card: before you recommend a product, a version, a setting or
+a source, check it against its current documentation or release page and say what you
+checked and when; never from memory. This is not a permission to connect: where a check is
+not allowed or not possible, mark the point as unchecked and put off every install that
+rests on it.
+
+## Skills, then brainstorming
+
+First [skill-search.md](skill-search.md): look for skills that help the confirmed topics,
+rate them, propose few, bind them sparingly.
+
+Brainstorm only where the confirmed picture leaves a real choice of structure (several
+areas, a split between agents, a lead over teams); otherwise go straight to the plan. Use
+`superpowers:brainstorming` (Skill tool; on Hermes
+`skill_view("superpowers:brainstorming")`, fallback `read_file` on its `SKILL.md`, because
+the bootstrap is lost after a compaction) as a talk only: it writes no design document into
+the project, its approvals are the yes to the plan below, and `writing-plans` does not
+follow. Do not copy its text. Give it the confirmed picture, the scan results the user
+allowed, the cards of the confirmed topics and these rules, derived from how teams work and
+not yet measured:
+
+1. The core is a worker and a reviewer; every other role needs a reason in one sentence,
+   because planned agents mostly never run.
+2. Split only at a boundary that helps: other context, other access or authority, or real
+   parallelism; never by phase (planner, coder, tester), never a catch-all agent. Parts that
+   always change together stay with one agent.
+3. Group by what the user is responsible for, not by tool; one lead per area holds its
+   context. Long work in an area runs as its own session in that area's folder.
+4. A hub needs several areas and the user's yes. Non-developers: the same, with deliverable
+   for code and the user's acceptance list as check.
+
+Brainstorming and the plan stay with you, the main agent: they need the user.
+
+## The plan and the admin
+
+The plan is one message the user can accept with one yes: the teams, per team the agents
+with their one-sentence reasons, the skills and where they attach, the rules, what is
+installed, what leaves the machine and what is not built (proposals). Only after the yes
+anything is written ([team-analysis.md](team-analysis.md), "The plan" and the build order).
+
+Propose an admin only where it fits; the form follows the topic (`form` in the overview),
+and agents are named by their purpose, not by a scheme:
+
+- a folder or one repository: a single agent or a skill is often enough, with no admin at
+  all;
+- two or more confirmed areas in the home folder, or on request: the home admin
+  ([team-home.md](team-home.md)), a result like any project, with its own folder, team and
+  `CLAUDE.md`;
+- several projects on one topic: a `<topic>-admin` that steers them is not built in this
+  version; it becomes a proposal card (without an admin: a line in the hand-over).
+
+The user may refuse any proposal.
+
+## The light form
+
+The smallest result: for a single folder without a repository, after a no to the history, or
+on "only the bare minimum". A short `CLAUDE.md` and at most one agent file or one skill; no
+repository, no board, no `OWNERS`, no rules file, no house bundle, no settings. The plan
+names each file and what it is for; after the yes you write those and nothing else, and
+nothing is committed.
+
+Do not run `ack-team check` on it: it would report `rules`, `board` and `git` as `missing`,
+and nothing is added to satisfy it. Check by hand: the agreed files exist; the agent file's
+frontmatter is valid and every skill it names exists; the instructions keep what was agreed,
+the never-open folders included; the user can start the one task. Say once what this form
+lacks (no history to go back to, no second copy, no reviewer) and that `/agent-setup` typed
+here again grows it into a team.
+
+"Only the bare minimum", said at any point: no further source, card, skill search,
+brainstorming or note, and no offer of a history or a second copy. One question ("What is
+the one task I should help with here?"), one sentence mirrored back, then the plan in this
+form.

@@ -1,9 +1,9 @@
 # The admin
 
-The admin is the team hub mode builds last ([team-home.md](team-home.md), section 5): one
-folder that looks after this computer and steers the teams of the areas, each in a folder
-of its own. It is built by the build order of [team-analysis.md](team-analysis.md), with
-what this file says in place of a project's parts.
+The admin is the team hub mode builds last, and only when the plan names one
+([team-home.md](team-home.md)): one folder that looks after this computer and steers the
+teams of the areas, each in a folder of its own. It is built by the build order of
+[team-analysis.md](team-analysis.md), with what this file says in place of a project's parts.
 
 ## Contents
 
@@ -40,13 +40,13 @@ prefix is the folder's name (`admin`).
 The rules file `.claude/rules/<prefix>-rules.md` follows the template of
 [team-rules.md](team-rules.md). Its first line, here with the file board (`board=karr`
 with karr; `board` and `outside_input` are answered as for any team) is:
-`<!-- ack: shape=hub manager=none board=file committer=main outside_input=on headless=on -->`
+`<!-- ack: shape=hub manager=none board=file committer=main outside_input=on headless=off -->`
 
 - `shape=hub`: `/agent-setup` here is hub mode, and `ack-team check` here checks `AREAS`.
 - `manager=none`: nothing steers the admin.
 - `committer=main`: the session the user talks to commits; no release manager.
-- `headless=on`: for way 3; build item 4 installs `claude-headless` and `model-routing`,
-  and the rules carry their line.
+- `headless=off`; `headless=on` only when the plan names way 3 below: then build item 4
+  installs `claude-headless` and `model-routing`, and the rules carry their line.
 
 Filled for the admin: `## Lanes` has the scout's row. `## What the main agent does itself`:
 answers, `AREAS`, the board and the cards it hands to areas. `## Check and commits`:
@@ -79,21 +79,19 @@ row per steered folder, one tab between the fields; blank and `#` lines are skip
 A row exists only for a folder that has a team: one the home start built, or an existing
 team the user chose to steer. Proposals are cards, never rows. `AREAS` is the single table
 of who is steered: the skill `<prefix>-hub` and `CLAUDE.md` point to it, never copy it. A
-team added later gets its row when it is built ([team-home.md](team-home.md), section 8).
+team added later gets its row when it is built ([team-home.md](team-home.md)).
 
 ## The first cards
 
-The admin's board ([team-board.md](team-board.md)) starts with the proposals; for an
-admin they replace the "at most five" first cards of team-board.md. Each is a `Todo` card
-with owner `main`, in everyday words, the kind it names and the folder in `Notes`:
+The admin's board ([team-board.md](team-board.md)) starts with the proposals of the plan;
+for an admin they replace the "at most five" first cards of team-board.md. Each is a `Todo`
+card with owner `main`, in everyday words, what is missing and the folder in `Notes`:
 
-- always one card for this computer, on every platform, naming the kind `machine` (its
-  care, as above). On Windows the survey's `signal<TAB>machine<TAB>windows` is the hint
-  for Windows' own duties (PATH, WSL, Git for Windows): name them on the card;
-- one per signal area and per kind not yet in the kit: each sign the user did not
-  confirm, each confirmed area of a later kind, a reach beyond this computer
-  (`operations`, with the folder suggestion `~/<topic>-admin`), and the customers
-  (`customers`, each customer's folder);
+- one card for this computer, on every platform (its care, as above). On Windows the
+  survey's `signal<TAB>machine<TAB>windows` is the hint for Windows' own duties (PATH,
+  WSL, Git for Windows): name them on the card;
+- one per sign the user did not confirm, per area that could not be built, and per lead
+  over several projects on one topic (folder suggestion `~/<topic>-admin`);
 - one per family (a `family` line) that was not built;
 - one per teamless project for the five most recently committed (`project` lines ending
   in `none`, in their order) that the user did not pick;
@@ -104,8 +102,8 @@ with owner `main`, in everyday words, the kind it names and the folder in `Notes
 File board, for example:
 
 ```markdown
-| c1 | This computer: updates, programs, disk space, backup | main | kind `machine` |
-| c2 | The shop's servers | main | kind `operations`; folder `~/harbor-admin` |
+| c1 | This computer: updates, programs, disk space, backup | main | read first |
+| c2 | Material that comes in: no team for it yet | main | folder `~/inbox` |
 ```
 
 ## The skill `<prefix>-hub`
@@ -154,8 +152,8 @@ skills:
 You are the <prefix>-scout for **the admin of this computer**. Read `AREAS`; for each row
 read the area's board (with karr `karr board` there) and its last commits
 (`git log -3 --oneline` there). Report per area what is open, in progress and done, and
-what you could not read. Never change a file, here or in an area. Apply the skills above
-silently.
+what you could not read. Change nothing, here or in an area, through any tool, shell and
+MCP included. Apply the skills above silently.
 ```
 
 With karr, `kanban-issues-karr-coordination` joins `skills:` ([team-board.md](team-board.md)).
