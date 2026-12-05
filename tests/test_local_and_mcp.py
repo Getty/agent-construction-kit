@@ -1,6 +1,8 @@
+import http.server
 import json
 import os
-import shutil
+import socket
+import threading
 import unittest
 
 from helpers import ROOT, Sandbox
@@ -12,16 +14,48 @@ PROV = ROOT / "share" / "providers"
 NT = os.name == "nt"
 
 OLLAMA_REPLY = '{"object":"list","data":[{"id":"gemma4:26b","object":"model"},{"id":"qwen3.6"},{"id":"gemma4:26b"}]}'
-FAKE_CURL = r"""#!/usr/bin/env bash
-printf '%s\n' "$@" > "$HOME/curl-args-$$"
-for a in "$@"; do url="$a"; done
-case "$url" in
-  *:11434/*) printf '%s' '""" + OLLAMA_REPLY + r"""'; exit 0 ;;
-  *:8000/*) printf '%s' '{"data": [ {"id" : "org/model-7b.Q4"} ]}'; exit 0 ;;
-  *:8080/*) printf '%s' '<html>not found</html>'; exit 0 ;;
-esac
-exit 7
-"""
+OTHER_REPLY = '{"data": [ {"id" : "org/model-7b.Q4"} ]}'
+
+
+class ModelServers:
+    """Local HTTP servers that play model servers for probe-local: one per body, on a free port
+    each (probe-local looks at the ports in ACK_PROBE_PORTS). The request lines are kept."""
+
+    def __init__(self):
+        self.servers = []
+        self.requests = []
+
+    def serve(self, body, status=200):
+        owner = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                owner.requests.append(self.path)
+                data = body.encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.servers.append(srv)
+        return srv.server_address[1]
+
+    def closed_port(self):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        return port
+
+    def stop(self):
+        for srv in self.servers:
+            srv.shutdown()
+            srv.server_close()
 
 
 def argv(r):
@@ -435,64 +469,64 @@ class LocalTest(Sandbox):
 
     # ---- probe-local ---------------------------------------------------
 
+    def models(self, *bodies, env=None):
+        """Serve each body on a port of its own and run probe-local against exactly those ports."""
+        servers = ModelServers()
+        self.addCleanup(servers.stop)
+        ports = [servers.serve(b) for b in bodies]
+        self.models_servers = servers
+        full = {"ACK_PROBE_PORTS": ",".join(str(p) for p in ports)}
+        full.update(env or {})
+        return ports, self.aw("probe-local", env=full)
+
     def test_probe_local_lists_models(self):
-        self.fake("curl", FAKE_CURL)
-        r = self.aw("probe-local")
+        (p1, p2), r = self.models(OLLAMA_REPLY, OTHER_REPLY)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.splitlines(), [
-            "local\thttp://127.0.0.1:11434\tgemma4:26b",
-            "local\thttp://127.0.0.1:11434\tqwen3.6",
-            "local\thttp://127.0.0.1:8000\torg/model-7b.Q4",
+            "local\thttp://127.0.0.1:%d\tgemma4:26b" % p1,
+            "local\thttp://127.0.0.1:%d\tqwen3.6" % p1,
+            "local\thttp://127.0.0.1:%d\torg/model-7b.Q4" % p2,
         ])
 
-    def test_probe_local_uses_the_documented_curl_flags(self):
-        self.fake("curl", FAKE_CURL)
-        self.aw("probe-local")
-        calls = sorted(self.home.glob("curl-args-*"))
-        self.assertEqual(len(calls), 4)
-        urls = sorted(c.read_text().split()[-1] for c in calls)
-        self.assertEqual(urls, sorted("http://127.0.0.1:%d/v1/models" % p for p in (1234, 8000, 8080, 11434)))
-        first = calls[0].read_text().splitlines()
-        self.assertEqual(first[:5], ["-s", "--noproxy", "*", "--max-time", "2"])
+    def test_probe_local_asks_for_v1_models_on_each_port_in_order(self):
+        (p1, p2, p3), r = self.models(OLLAMA_REPLY, "<html>not found</html>", OTHER_REPLY)
+        self.assertEqual(self.models_servers.requests, ["/v1/models"] * 3)
+        self.assertEqual([l.split("\t")[1] for l in r.stdout.splitlines()],
+                         ["http://127.0.0.1:%d" % p for p in (p1, p1, p3)])
+
+    def test_probe_local_does_not_use_a_proxy_from_the_environment(self):
+        proxy = {"HTTP_PROXY": "http://127.0.0.1:1", "http_proxy": "http://127.0.0.1:1"}
+        _, r = self.models(OTHER_REPLY, env=proxy)
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout + r.stderr)
 
     def test_probe_local_nothing_found_is_silent(self):
-        self.fake("curl", "#!/usr/bin/env bash\nexit 7\n")
-        r = self.aw("probe-local")
+        servers = ModelServers()
+        ports = ",".join(str(servers.closed_port()) for _ in range(3))
+        r = self.aw("probe-local", env={"ACK_PROBE_PORTS": ports})
         self.assertEqual(r.returncode, 0)
         self.assertEqual(r.stdout, "")
         self.assertEqual(r.stderr, "")
 
-    @unittest.skipIf(NT, "the sandbox PATH on Windows always includes the host tools")
-    def test_probe_local_without_curl_is_one_line_on_stderr(self):
-        # every tool the starter needs, but no curl
-        empty = self.root / "emptybin"
-        empty.mkdir()
-        for d in ("/usr/bin", "/bin"):
-            for n in os.listdir(d):
-                if n != "curl" and not os.path.lexists(str(empty / n)):
-                    os.symlink(os.path.join(d, n), str(empty / n))
-        bash = shutil.which("bash")
-        r = self.run_cmd(bash, AW, "probe-local", env={"PATH": str(empty)})
-        self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout, "")
-        self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
-        self.assertIn("curl", r.stderr)
+    def test_probe_local_needs_no_curl(self):
+        # the sandbox PATH has no curl that matters: nothing is spawned for the probe
+        self.fake("curl", "#!/usr/bin/env bash\necho curl-was-run >> \"$HOME/curl-ran\"\nexit 7\n")
+        _, r = self.models(OTHER_REPLY)
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout + r.stderr)
+        self.assertFalse((self.home / "curl-ran").exists())
 
     def test_probe_local_rejects_arguments(self):
-        self.fake("curl", "#!/usr/bin/env bash\nexit 7\n")
         self.assertEqual(self.aw("probe-local", "extra").returncode, 2)
 
     def test_probe_output_feeds_new_provider(self):
-        self.fake("curl", FAKE_CURL)
-        line = self.aw("probe-local").stdout.splitlines()[0].split("\t")
+        _, r = self.models(OLLAMA_REPLY)
+        line = r.stdout.splitlines()[0].split("\t")
         r = self.aw("new-provider", "found", "--url", line[1], "--model", line[2])
         self.assertEqual(r.returncode, 0, r.stderr)
 
     # ---- probe-local: only real model ids ------------------------------
 
     def probe(self, body):
-        self.fake("curl", "#!/usr/bin/env bash\ncat <<'EOB'\n%s\nEOB\n" % body)
-        r = self.aw("probe-local")
+        _, r = self.models(body)
         self.assertEqual(r.returncode, 0, r.stderr)
         return sorted(set(l.split("\t")[2] for l in r.stdout.splitlines()))
 
@@ -521,9 +555,8 @@ class LocalTest(Sandbox):
         self.assertEqual(self.probe('{"data":[{"object":"model","id":"f1"}]}'), ["f1"])
 
     def test_probe_prints_each_id_once_per_url(self):
-        self.fake("curl", "#!/usr/bin/env bash\necho '{\"data\":[{\"id\":\"d\"},{\"id\":\"d\"}]}'\n")
-        r = self.aw("probe-local")
-        self.assertEqual(len(r.stdout.splitlines()), 4)
+        _, r = self.models('{"data":[{"id":"d"},{"id":"d"}]}', '{"data":[{"id":"d"},{"id":"d"}]}')
+        self.assertEqual(len(r.stdout.splitlines()), 2)
 
     # ---- new-provider: reserved names ------------------------------------
 

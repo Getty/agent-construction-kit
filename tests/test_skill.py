@@ -312,10 +312,7 @@ class SkillTest(Sandbox):
         required = set(re.findall(r'\bemit\("([a-z:]+)", "missing", [^\n]*, true\);', doctor))
         required |= {"plugin:" + n for n in re.findall(r'^\s*pluginLine\("(\S+)", true\);',
                                                        doctor, re.M)}
-        # superpowers is required for the team build: Step 1 names it even while an older
-        # `ack-doctor` still prints its line as optional
-        required.add("plugin:superpowers")
-        self.assertGreaterEqual(len(required), 5, sorted(required))
+        self.assertEqual(len(required), 5, sorted(required))
         for name in sorted(required):
             self.assertIn("`%s`" % name, part["Step 1"], "Step 1 does not name `%s`" % name)
 

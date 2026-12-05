@@ -6,6 +6,6 @@ export { cksum } from "./cksum.ts";
 export { ACK_CLEAR_VARS, ACK_KNOWN_KEYS, clearEnv, exportName, loadProvider, Provider, providerNames, readDef } from "./provider.ts";
 export { keyRead } from "./keys.ts";
 export { findClaude, findProxy, isExecutable, onPath, proxyName, type FoundProxy } from "./find.ts";
-export { absDir, gitRefused, physDir, sameDir, shareSum, shown, type GitRefused } from "./dirs.ts";
+export { absDir, gitRefused, kitSum, physDir, sameDir, shareSum, shown, type GitRefused } from "./dirs.ts";
 export { runBounded, type Bounded } from "./bounded.ts";
 export { ACK_PROXY_UNIT, hasUserService, proxyEnsure, proxyReachable, proxyUnitFile, type EnsureIo, type Reachable } from "./proxy.ts";
