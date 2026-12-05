@@ -375,7 +375,9 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
 
   // ---------------------------------------------------------------- marketplace, plugins
   if (askedM) {
-    if (`${markets} `.includes(" getty ")) emit("marketplace:getty", "ok", "marketplace getty is configured", true);
+    // getty-next is the test marketplace the kit is listed in before 1.0: either name will do
+    const market = ["getty", "getty-next"].find((n) => markets.split(" ").includes(n));
+    if (market) emit("marketplace:getty", "ok", `marketplace ${market} is configured`, true);
     else emit("marketplace:getty", "missing", "marketplace getty is not configured; run: claude plugin marketplace add Getty/marketplace", true);
   } else {
     emit("marketplace:getty", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);

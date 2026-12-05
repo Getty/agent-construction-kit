@@ -131,6 +131,16 @@ describe("doctor", () => {
     expect(r.lines.get("runtime:skilletor")?.[1]).toContain("Install the plugin with: claude plugin install skilletor@getty, then run /reload-plugins.");
   });
 
+  test.skipIf(!posix)("the test marketplace getty-next counts, a longer name does not", async () => {
+    const sk = (sb: Sandbox) => sb.fakeBun("skilletor", 'console.log("1.2.3")');
+    let r = await run(GOOD, MARKETS.replaceAll("getty", "getty-next"), {}, sk);
+    expect(r.code).toBe(0);
+    expect(r.lines.get("marketplace:getty")).toEqual(["ok", "marketplace getty-next is configured"]);
+    r = await run(GOOD, MARKETS.replaceAll("getty", "getty-nextgen"), {}, sk);
+    expect(r.code).toBe(1);
+    expect(r.lines.get("marketplace:getty")?.[0]).toBe("missing");
+  });
+
   test.skipIf(!posix)("a failing claude warns and does not count as missing", async () => {
     const r = await run("", "", {}, (sb) => {
       sb.write("home dir/claude-fails", "");

@@ -126,6 +126,14 @@ class DoctorTest(Sandbox):
         self.assertEqual(r.returncode, 1)
         self.assertIn("marketplace:getty\tmissing\t", r.stdout)
 
+    def test_the_test_marketplace_counts_as_the_marketplace(self):
+        # the kit installed from getty-next: no second source is asked for
+        self.plugins("skilletor@getty-next")
+        self.marketplaces("getty-next")
+        r = self.doc()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("marketplace:getty\tok\tmarketplace getty-next is configured\n", r.stdout)
+
     def test_disabled_plugin_is_warn(self):
         self.plugins("skilletor@getty", disabled=("skilletor@getty",))
         self.marketplaces("getty")

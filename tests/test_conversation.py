@@ -217,6 +217,26 @@ class ConversationTest(unittest.TestCase):
                     continue
                 self.assertRegex(span, r'"<[a-z ]+>"$', "%s: `%s` names no directory" % (path.name, span))
 
+    def test_a_question_ends_the_message_and_the_scan_waits_for_its_answer(self):
+        # the first live run asked for the closed folders and scanned in the same message
+        # (mutation: drop the rule from either file, or move the wait behind the scan)
+        rule = ("A question ends your message. Run nothing and decide nothing until the answer is "
+                "there; what you asked in a message is not answered by your next tool call.")
+        raw = read(REFS / "setup-conversation.md")
+        self.assertIn(rule, squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0]))
+        self.assertIn(rule, squash(raw.partition("\n## Contents")[0]))
+        for path in (SKILL, REFS / "setup-conversation.md"):
+            self.assertEqual(squash(read(path)).count("A question ends your message"), 1, path.name)
+        scan = squash(raw.partition("\n## Scan")[2].partition("\n## ")[0])
+        order = ("say once where it goes", "Is there a folder I must never open?",
+                 "Then wait: the scan, a listing included, starts only after the answer",
+                 "`ack-survey signals")
+        for words in order:
+            self.assertIn(words, scan)
+        self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
+        self.assertIn("ask which folder stays closed, wait for the answer; then scan only this place",
+                      squash(read(SKILL)))
+
     def test_the_light_form_is_buildable_and_checked_by_hand(self):
         # (mutation: let `ack-team check` run on it, or let a no to the history end the setup)
         light = squash(read(REFS / "setup-conversation.md").partition("\n## The light form")[2])

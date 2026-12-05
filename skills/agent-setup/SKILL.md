@@ -8,9 +8,8 @@ disable-model-invocation: true
 
 End state: AI helpers that fit what the user does here, as small as the place allows: one agent with a short `CLAUDE.md`, a
 checked team for this folder's project, or, typed in the home folder, a team for each area the user confirms; built only
-after a talk and a plan the user accepted. The user needs to know nothing about the kit. Open a reference when its step names
-it, not before. Words typed after the command ("I have a small shop website here", "I have a homelab and want to develop things"):
-$ARGUMENTS
+after a talk and a plan the user accepted. The user need not know the kit. Open a reference only when its step names it.
+Typed after the command ("I have a small shop website here", "I have a homelab and want to develop things"): $ARGUMENTS
 
 Not in this version: an issue tracker as the board; asked for, say so in a sentence and build the team for this folder. Only
 the machine is wanted: that is `/agent-machine`; say so and stop. Presets: a skill this session lists whose description calls
@@ -19,11 +18,12 @@ every one yourself (Skill tool) and use its `## Answer sheet` ([team-answer-shee
 
 ## Talking with the user
 
+- A question ends your message. Run nothing and decide nothing until the answer is there; what you asked in a message is not
+  answered by your next tool call. One question per message, in everyday words, never flag names, never again what the user
+  already said; a decision with your recommendation (as in Step 0), a question about the user's own work without one. Count
+  every asking message, consents included: after seven, say how many remain and offer the minimum.
 - Run every kit command yourself; an `ack-*` command is never the user's homework. They type only a sign-in that needs a
   browser, a command of this kit (`/agent-machine`), and what you hand them (`/reload-plugins`, `/exit`, then `claude`).
-- One question per message, in everyday words, never flag names, never again what the user already said; a decision with
-  your recommendation ("Should this starter ask you before it changes files? I recommend yes."), a question about the user's
-  own work without one. Count every asking message, consents included: after seven, say how many remain and offer the minimum.
 - After each step, one sentence on what works now. Before the first command, say that Claude Code may ask them to allow
   each command: that is its normal safety question.
 - Nothing is written into the project before the user's yes to the short plan (Step 3), except the history of the folder
@@ -35,19 +35,21 @@ every one yourself (Skill tool) and use its `## Answer sheet` ([team-answer-shee
 
 ## Running the commands
 
-The base directory of this skill is shown when it loads; the commands are in `../../bin/` from there. Call each by that
-full path with `bash` in front, which also works on Windows: `bash "<skill base dir>/../../bin/ack-doctor"`. They print
-tab-separated lines; a non-zero exit is part of the answer, not a crash; each line and exit code, with its next step, is
-in the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)). If
-`bash` itself is not found (Windows without Git for Windows), say exactly that, offer to run `winget install Git.Git`, and
-start over in a new Claude Code session afterwards. No doctor line, exit 1, stderr starting with `getty-bun:`: the starter
-could not load Bun (often neither curl nor wget): pass the message on word for word, have one installed with a yes, run again.
+The base directory of this skill is shown when it loads; the commands are in `../../bin/` from there. Call each by that full
+path with `bash` in front, which also works on Windows: `bash "<skill base dir>/../../bin/ack-doctor"`. They print
+tab-separated lines; a non-zero exit is part of the answer, not a crash; a line or exit code the step does not explain is in
+the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)). If `bash`
+itself is not found (Windows without Git for Windows), say exactly that, offer to run `winget install Git.Git`, and start
+over in a new Claude Code session afterwards. No doctor line, exit 1, stderr starting with `getty-bun:`: the starter could
+not load Bun (often neither curl nor wget): pass the message on word for word, have one installed with a yes, run again.
 
 ## Step 0: the model of this session
 
-Run `ack-doctor` (it changes none of the user's files; skilletor may fetch and cache its program). Line `session-model`:
-`default` is the account's default model, `via <host>` another provider; a line without `via` proves no provider, so take
-the model from what your system prompt names, and ask once when provider or tier stay unknown.
+Run `ack-doctor` (it changes none of the user's files; skilletor may fetch and cache its program). Say its findings in
+everyday words, never "marketplace", "plugin" or "registry" unexplained: "One free add-on the setup needs is missing: <its
+effect, one sentence>. May I set it up? I recommend yes." Use the user's language once they wrote, before that the system's
+(`LANG`), or ask. Line `session-model`: `default` is the account's default model, `via <host>` another provider; a line
+without `via` proves no provider, so take the model your system prompt names, and ask once if provider or tier stay unknown.
 
 - Anthropic's Opus or Fable tier, or another provider's largest model: go on.
 - Anything else, local models included: stop. Say why in two sentences: setting up makes decisions every later session
@@ -57,11 +59,10 @@ the model from what your system prompt names, and ask once when provider or tier
 
 ## Step 1: the prerequisites
 
-`claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor` all `ok`: skip this
-step, unless `plugin:superpowers:codex` or `plugin:superpowers:hermes` warns that superpowers is missing or not enabled
-("could not ask" offers no install: run `ack-doctor` again). Else fix only those by step 1 of
-[machine.md](../agent-machine/references/machine.md), each add-on in one question ("The team needs one free add-on for
-Claude Code. May I install it? I recommend yes."). On Claude Code superpowers is required: no yes, no team. On Codex and
+`claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor` all `ok`: skip this step,
+unless `plugin:superpowers:codex` or `plugin:superpowers:hermes` warns that superpowers is missing or not enabled ("could not
+ask" offers no install: run `ack-doctor` again). Else, each in one question as in Step 0, fix only those by step 1 of
+[machine.md](../agent-machine/references/machine.md). On Claude Code superpowers is required: no yes, no team. On Codex and
 Hermes the doctor only warns (exit 0): offer it too; on a no go on without the brainstorming, say what is missing, and write
 no rule that names superpowers as installed. After an install, the user types `/reload-plugins`.
 
@@ -85,10 +86,9 @@ hosted: [team-second-copy.md](references/team-second-copy.md)) are offers after 
 Never build before you understand: [setup-conversation.md](references/setup-conversation.md) says how each
 part goes; its head is [house-and-goals.md](references/house-and-goals.md). In this order:
 
-1. **Scan**: say once where what you read goes, then scan only this place (the home folder: `ack-survey`, after its one
-   yes; more with `ack-survey signals`, each source after its own yes).
-2. **Understanding** (mandatory): mirror back, one open question, then one question per message, then "This is what I
-   understood: ..." and the user's yes.
+1. **Scan**: say once where what you read goes, ask which folder stays closed, wait for the answer; then scan only this place
+   (the home folder: `ack-survey`, after its one yes; more with `ack-survey signals`, each source after its own yes).
+2. **Understanding** (mandatory): mirror back, one open question, then "This is what I understood: ..." and the user's yes.
 3. **Topics and skills**: the cards of the topics the user confirmed, at most three now; then
    [skill-search.md](references/skill-search.md): few skills, each source after its own yes.
 4. **Brainstorming**, only where the confirmed picture leaves a real choice of structure (`superpowers:brainstorming`; on

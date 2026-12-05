@@ -1,8 +1,9 @@
 # The setup conversation: understand first, then build
 
-Instructions for you, the AI that sets up. Nothing here is a program: you read, ask and
-decide with the user. Every stage ends with the user's yes. The understanding is never
-skipped; the head of the whole procedure is [house-and-goals.md](house-and-goals.md).
+Instructions for you, the AI that sets up; nothing here is a program. A question ends your
+message. Run nothing and decide nothing until the answer is there; what you asked in a
+message is not answered by your next tool call. Every stage ends with the user's yes. The
+understanding is never skipped; the head is [house-and-goals.md](house-and-goals.md).
 
 ## Contents
 
@@ -30,12 +31,12 @@ Offer from below upwards, never force from above: a second area named later is a
 ## Scan
 
 Before you read anything of the user's, say once where it goes: "What I read here is sent to
-<the model service of the `session-model` line> so that I can work with it. Is there a
-folder I must never open?" A folder the user names is never opened and becomes a hazard line
-in the plan and in `CLAUDE.md`; say that an instruction is not a lock: what must stay unread
-belongs outside the folders the AI works in. If the user allows no traffic to that service
-and no local model can take the session (`/agent-machine`), stop before you read any of
-their data.
+<the model service of the `session-model` line> so that I can work with it. Is there a folder
+I must never open?" Then wait: the scan, a listing included, starts only after the answer. A
+folder the user names is never opened and becomes a hazard line in the plan and in
+`CLAUDE.md`; say that an instruction is not a lock: what must stay unread belongs outside the
+folders the AI works in. If the user allows no traffic to that service and no local model can
+take the session (`/agent-machine`), stop before you read any of their data.
 
 1. Read first what an earlier talk kept ([system-knowledge.md](system-knowledge.md)), so
    nothing is asked twice.
@@ -51,8 +52,7 @@ their data.
 5. What no command reports, you ask: Docker or Kubernetes contexts, network drives, which
    kinds of files fill a folder, a streaming program, the files of a game server.
 
-Never read keys, tokens, `.env` files, password stores or browser profiles. The lines of the
-signals section:
+Never read keys, tokens, `.env` files, password stores or browser profiles. Signals section:
 
 | Survey line | It says |
 |---|---|

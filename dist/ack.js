@@ -2166,8 +2166,9 @@ ack-doctor: reinstall agent-construction-kit.
     detail = `${detail} via ${host}`;
   emit("session-model", "info", detail);
   if (askedM) {
-    if (`${markets} `.includes(" getty "))
-      emit("marketplace:getty", "ok", "marketplace getty is configured", true);
+    const market = ["getty", "getty-next"].find((n) => markets.split(" ").includes(n));
+    if (market)
+      emit("marketplace:getty", "ok", `marketplace ${market} is configured`, true);
     else
       emit("marketplace:getty", "missing", "marketplace getty is not configured; run: claude plugin marketplace add Getty/marketplace", true);
   } else {

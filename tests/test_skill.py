@@ -299,9 +299,16 @@ class SkillTest(Sandbox):
         has("Talking with the user", "`/reload-plugins`", "`/exit`", "`/agent-machine`",
             "Nothing is written into the project before the user's yes to the short plan",
             "Nothing leaves this machine without their word")
+        # what the doctor finds is said to a layman, in the user's language (first live run)
+        has("Step 0", "Say its findings in everyday words",
+            'never "marketplace", "plugin" or "registry" unexplained',
+            "One free add-on the setup needs is missing: <its effect, one sentence>. May I set it "
+            "up? I recommend yes.",
+            "Use the user's language once they wrote, before that the system's (`LANG`), or ask")
+        has("Running the commands",
+            "a line or exit code the step does not explain is in the step's reference")
         has("Step 1", "`/reload-plugins`", "machine.md", "../agent-machine/references/machine.md",
-            "The team needs one free add-on for Claude Code. May I install it? "
-            "I recommend yes.", "all `ok`: skip this step")
+            "each in one question as in Step 0", "all `ok`: skip this step")
         has("Step 2", "`ack-repo inspect`", "`ack-repo init`", "`ack-repo disk-remote`",
             "question 1 first. Then `ack-team check`", "never overwrite an agent file unasked",
             "no scan, topics or brainstorming",
