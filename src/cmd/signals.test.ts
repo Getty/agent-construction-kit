@@ -863,7 +863,8 @@ describe("round three", () => {
     expect(touchableDirs("C:\\Windows;D:\\tools", "windows")).toEqual([]);
     const sb = sandbox();
     tools(sb, "real");
-    expect(commandCheck(sb.bin, hostPlatform)("real")).toBe(true);
+    // on Windows only the named local drives count: name the drive of the scratch folder
+    expect(commandCheck(sb.bin, hostPlatform, posix ? [] : [sb.bin.slice(0, 1).toUpperCase()])("real")).toBe(true);
     if (posix) expect(commandCheck(`/${sb.bin}`, "linux")("real")).toBe(false); // //tmp/... names the same folder, but is the network spelling
   });
 });
