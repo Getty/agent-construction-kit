@@ -20,8 +20,9 @@ a kit command.
 Exit 1 means a required line (`claude`, `git`, `marketplace:getty`, `plugin:skilletor`,
 `plugin:superpowers`, `runtime:skilletor`) is `missing`; otherwise 0. Exit 2 with no lines
 means the kit's own files are incomplete. Then offer to reinstall the kit
-(`claude plugin uninstall agent-construction-kit@getty`, then
-`claude plugin install agent-construction-kit@getty`) and start over in a new Claude Code
+(`claude plugin uninstall agent-construction-kit@<marketplace>`, then
+`claude plugin install agent-construction-kit@<marketplace>`, `<marketplace>` as in the line
+`marketplace:getty`) and start over in a new Claude Code
 session. Exit 1 with no lines and stderr starting with `getty-bun:`: the starter could not
 load Bun (often neither curl nor wget): pass the message on word for word, have one
 installed with a yes, run again; a package command it names (`sudo apt-get install ...`)
@@ -162,7 +163,7 @@ a `setup` one with a backup; for a foreign file it exits 3 and leaves it alone. 
 `claude_with_<name>.cmd` on Windows; its second line marks it as made by the kit, with
 provider and permissions. It runs `claude-with` from the kit's data directory
 (`ACK_DATA_DIR`, default `~/.local/share/agent-construction-kit`), which loads the
-provider definition, finds the key, sets the environment and starts `claude` with the
+provider definition, finds the key, sets the environment and runs `claude` with the
 user's arguments.
 
 Before the kit is there, `SETUP-PROVIDER.md` has the AI write a starter of the same name in
@@ -179,8 +180,8 @@ PATH, unless it belongs to a version manager (a path with `.nvm`, `.volta`, `.as
 when `claude` is there; `~/.local/bin`.
 
 Permissions: `ask` adds no flag, `allow` adds `--allow-dangerously-skip-permissions`,
-`skip` adds `--dangerously-skip-permissions`. `danger` is `skip` with no provider. A
-definition with `BARE=1` starts `claude --bare` and takes no permission flag.
+`skip` adds `--dangerously-skip-permissions`. A definition with `BARE=1` starts
+`claude --bare` and takes no permission flag.
 
 ## Provider definitions
 
@@ -290,8 +291,8 @@ Before it sets the provider's values, the starter unsets every variable of the t
 above, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_CUSTOM_HEADERS` and
 `CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`: nothing of the session it is started
 from (another starter, a Bedrock setup) carries over. It sends the key as
-`ANTHROPIC_AUTH_TOKEN`. `danger` has no provider and changes none of these: started from
-a starter's session, it runs on that starter's provider.
+`ANTHROPIC_AUTH_TOKEN`, and sets `ACK_STARTER` to its own name (`claude_with_<name>`): the
+start command the skills hand over for a restart. The starter of `SETUP-PROVIDER.md` sets it too.
 
 ## Exit codes of claude-with
 

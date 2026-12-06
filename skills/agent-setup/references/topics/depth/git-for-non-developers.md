@@ -17,9 +17,10 @@ decision, and the secret counts as leaked.
 
 ## A second copy
 
-Only on request, and only after you said what leaves the machine: a copy on a plugged-in
-drive ([team-second-copy.md](../../team-second-copy.md)) or on an account of the user at a
-hosting service. The user creates the account and signs in; no key is written into a file.
+Offered with a recommendation, and only after you said what leaves the machine: a copy on a
+plugged-in drive first ([team-second-copy.md](../../team-second-copy.md)); one on an account
+of the user at a hosting service only on request. The user creates the account and signs in;
+no key is written into a file.
 
 ## Words for the user
 

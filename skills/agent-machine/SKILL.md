@@ -29,11 +29,16 @@ A look at what is on this computer (projects, services, other systems) belongs t
 
 - Run every kit command yourself; an `ack-*` command is never the user's homework. They
   type only a sign-in that needs a browser, their key into an editor, and what you hand
-  them to type (`/reload-plugins`, `/exit`, `/agent-setup`, then `claude` in a terminal window).
-- One question per message, each with your recommendation, in everyday words ("Should
-  this starter ask you before it changes files? I recommend yes."), never flag names;
-  never again what the user already said. An answer that picks none of the ways you
-  offered ("yes" to a choice) gets one short question back, never your guess.
+  them to type (`/reload-plugins`, `/exit`, the start command, `/agent-setup`).
+- The start command is the one this session started with: what
+  `printf '%s' "${ACK_STARTER:-}"` prints, `claude` when empty. Each restart or change of
+  folder you hand over names it, never as a placeholder: `/exit`, then `cd "<folder>"` and
+  the start command. Empty, but `session-model` names a host after `via` (a starter the kit
+  did not make): ask once how they start this session; use that.
+- Ask as [talking.md](../agent-setup/references/talking.md) says, alike in all four commands:
+  one decision per message, the question dialog, the user's language. Each with your
+  recommendation, in everyday words ("Should this starter ask you before it changes files?
+  I recommend yes."), never flag names.
 - After each step, one sentence on what works now. Before the first command, say that
   Claude Code may ask them to allow each command: that is its normal safety question.
 - Say why in your reply, never only in your thinking (the user and `/agent-feedback` see
@@ -45,6 +50,8 @@ A look at what is on this computer (projects, services, other systems) belongs t
 - Keys stay with the user: never ask for one, never read or write a key file yourself,
   never print a variable that may hold one. If they paste a key into the chat, do not
   use or repeat it; recommend replacing it at the provider, as it now sits in the chat.
+- The user may stop at any time: say once what exists by then, delete nothing unasked, and
+  name `/agent-feedback`.
 - After the setup, one line per starter you created: the name to type and what it
   is for, e.g. "`claude_with_minimax`: Claude Code on MiniMax, asks before each action."
   If PATH was changed, add once that the starters work from a new terminal window on.
@@ -66,11 +73,14 @@ program). Line `session-model` names the model (`default`: the name your system 
 gives) and, after `via`, a provider's host. Judge it by that name alone: no web search or
 fetch, no search in the kit's files or the machine's configuration.
 
-- The name says Opus or Fable: go on.
+- The name says Opus or Fable, no host after `via`: go on.
 - Any other name, or none: one sentence (a smaller model gets more of the setup's lasting
   decisions wrong, unnoticed) and one question: "Shall I go on with this model? (For Opus or
   Fable, which I recommend, type `/model` first.)" Then wait; never decide yourself that the
   model is good enough. In the finished team, the model follows the work.
+- A host after `via` (a starter for another service): the same question without the `/model`
+  part; say that Opus and Fable need a Claude account, and that a provider's model slots are
+  often one and the same model.
 
 ## Step 1: the machine
 
@@ -86,5 +96,5 @@ where they apply), then one line per starter (above); on Windows, step 5 of mach
 Start-menu entry); then the offer of a team: "Shall I also build a team of agents for one of
 your projects? I recommend it." Claude cannot start a command, so the user types it:
 `/agent-setup` (in full `/agent-construction-kit:agent-setup`). For this folder: if a plugin
-was installed, they type `/reload-plugins` first. Another folder: they type `/exit`, start
-Claude there (`cd "<folder>"`, then `claude`) and type `/agent-setup`.
+was installed, they type `/reload-plugins` first. Another folder: they type `/exit`, then
+`cd "<folder>"` and the start command there, then `/agent-setup`.

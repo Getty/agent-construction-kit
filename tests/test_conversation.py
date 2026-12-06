@@ -2,7 +2,7 @@ import re
 import unittest
 
 from helpers import ROOT
-from test_skill import REFS, SKILL, MACHINE_SKILL, MACHINE, README, read, links, squash, tables, FENCE
+from test_skill import REFS, SKILL, MACHINE_SKILL, MACHINE, README, read, read_sheet, links, squash, tables, FENCE
 
 # The talk before the build: the flow, the topic overview and its cards, the user-level
 # system knowledge, other systems, the skill search. All text and data, no program: these
@@ -16,6 +16,8 @@ IDS = ["researcher", "homelab", "manager-split", "git-start", "decision-book",
        "gameserver", "streaming-and-vibe-coding"]
 FORMS = ("skill-only", "agent", "subagents", "hub", "proposal")
 FRESH = [i for i in IDS if i not in ("manager-split", "git-start", "decision-book")]
+# crosscheck fix 2, L1: the three procedures left the catalogue; their steps load their cards
+CATALOGUE = FRESH
 NEW_REFS = ("setup-conversation.md", "system-knowledge.md", "reaching-systems.md",
             "skill-search.md", "house-and-goals.md")
 # the words of the user-level place: only the two files that describe it may use them
@@ -38,7 +40,9 @@ def new_files():
 class ConversationTest(unittest.TestCase):
     def test_the_overview_is_slim_and_lists_every_topic(self):
         found = entries()
-        self.assertEqual(sorted(found), sorted(IDS))
+        self.assertEqual(sorted(found), sorted(CATALOGUE))
+        for ident in ("manager-split", "git-start", "decision-book"):
+            self.assertNotIn("id: " + ident, read(ACTIVITIES), ident)
         self.assertLessEqual(len(read(ACTIVITIES).splitlines()), 160)
         tags = set(re.findall(r"(?m)^\s+tag: (\S+)", read(SIGNALS)))
         for ident, text in found.items():
@@ -61,12 +65,13 @@ class ConversationTest(unittest.TestCase):
                 self.assertRegex(src, r'where: "<check', "a source pointer is a place to check, no promise")
         self.assertIn("platform: windows", found["windows-daily"])
         self.assertNotIn("platform:", "".join(t for i, t in found.items() if i != "windows-daily"))
-        self.assertIn("hub", [re.search(r"(?m)^    form: (\S+)", t).group(1) for t in found.values()])
+        # crosscheck fix 2: manager-split (form hub) is loaded by its step, no topic of the overview
+        for t in found.values():
+            self.assertIn(re.search(r"(?m)^    form: (\S+)", t).group(1), FORMS)
         self.assertIn("an admin is a possible form, never a given", squash(read(ACTIVITIES).replace("#", "")))
         # a browser profile is on nearly every computer and is never read: it points at no topic;
         # a missing history is told by ack-repo inspect, not by the signal `git`
         self.assertNotIn("browser-profile", read(ACTIVITIES))
-        self.assertRegex(found["git-start"], r"(?m)^    signals: \[\]$")
         self.assertRegex(found["gameserver"], r"(?m)^    form: agent$")
         for ident in IDS:
             self.assertNotIn("browser-profile", read(TOPICS / (ident + ".md")), ident)
@@ -112,10 +117,10 @@ class ConversationTest(unittest.TestCase):
         for words in ("talk first", "setup-conversation.md", "house-and-goals.md", "`ack-survey signals`",
                       "**Understanding** (mandatory)", "This is what I understood", "the user's yes",
                       "say once where what you read goes", "each source after its own yes",
-                      "only where the confirmed picture leaves a real choice of structure",
+                      "for every team, short where the confirmed picture leaves little choice",
                       "its document and plan steps are replaced by item 5",
                       '"Only the bare minimum", said at any point: one question, then item 5 in the light form',
-                      "skill-search.md", "`superpowers:brainstorming`", "`skill_view`",
+                      "skill-search.md", "`superpowers:brainstorming`",
                       "only a yes leads on", "system-knowledge.md", "reaching-systems.md",
                       "each after its own question"):
             self.assertIn(words, step)
@@ -125,16 +130,16 @@ class ConversationTest(unittest.TestCase):
         self.assertIn("one yes per system", squash(read(REFS / "setup-conversation.md")))
         flow = squash(read(REFS / "setup-conversation.md"))
         for words in ("Every stage ends with the user's yes", "only the bare minimum", "Understand",
-                      "Mirror back", "Ask openly before the catalogue asks", "one question per message",
+                      "Mirror back", "Ask openly before the catalogue asks", "one decision per message, never a form",
                       "Press until the picture holds", "This is what I understood",
                       "Which services are there to manage here? Do you run services of your own?",
                       "Can I reach other systems from here?", 'skill_view("superpowers:brainstorming")',
-                      "The understanding is never skipped", "a hint is a guess",
+                      "The understanding is never skipped",
                       "you do the matching, not a program", "at most two follow-ups per open point",
                       "Confirm each topic in one sentence, at most three now",
                       "is not built in this version; it becomes a proposal card",
                       "a `<topic>-admin`", "no admin at all", "a single folder, no repository",
-                      "one agent or a skill with a short `CLAUDE.md`", "Offer from below upwards"):
+                      "a single folder: one agent or a skill (the light form)", "Offer from below upwards"):
             self.assertIn(words.lower(), flow.lower(), words)
         self.assertNotRegex(flow, r"(?i)\bmust (?:have|create) an admin")
 
@@ -168,7 +173,7 @@ class ConversationTest(unittest.TestCase):
                       "Say honestly what a skill costs in context"):
             self.assertIn(words, search)
         card = squash(read(TOPICS / "researcher.md"))
-        self.assertIn("is shown, accepted and pinned first", squash(read(REFS / "team-answer-sheet.md")))
+        self.assertIn("is shown, accepted and pinned first", squash(read_sheet()))
         web = read(REFS / "web-research.md")
         self.assertNotIn("@latest", web, "web-research.md: a package without a fixed version")
         self.assertLess(web.index("## Check before you propose"), web.index("## The question"))
@@ -195,16 +200,16 @@ class ConversationTest(unittest.TestCase):
                       "stop before you read any of their data",
                       "scan only that folder, never the home folder",
                       "always with the directory (without one it scans the home folder)",
-                      "In a folder without code, open files only after a yes that names their kind",
+                      "in a folder without code, a yes that names the kind",
                       "what they do not name (Docker or Kubernetes contexts, network drives",
-                      "Never read keys, tokens, `.env` files, password stores or browser profiles"):
+                      "keys, tokens, `.env` files, password stores or browser profiles, a folder that holds them"):
             self.assertIn(words, scan)
         self.assertLess(scan.index("say once where it goes"), scan.index("`ack-survey signals"))
         for words in ("This is not a permission to connect", "mark the point as unchecked",
                       "A narrower scan that misses something makes it unknown, not gone"):
             self.assertIn(words, flow)
         skill = squash(read(SKILL))
-        self.assertIn("What you read already goes to this session's model service: before the answer to "
+        self.assertIn("What you read goes to this session's model service: before the answer to "
                       "the question that says so (Step 3)", skill)
         self.assertIn("what you read goes to this session's model service",
                       squash(read(REFS / "house-and-goals.md")))
@@ -223,11 +228,14 @@ class ConversationTest(unittest.TestCase):
         # (mutation: drop the rule from either file, or move the wait behind the scan)
         rule = ("A question ends your message: no tool call follows it, and nothing runs or is decided "
                 "until the answer is there.")
+        # crosscheck fix 2: the rule stands once, in talking.md, which every command's talk names
         raw = read(REFS / "setup-conversation.md")
-        self.assertIn(rule, squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0]))
-        self.assertIn(rule, squash(raw.partition("\n## Contents")[0]))
-        for path in (SKILL, REFS / "setup-conversation.md"):
-            self.assertEqual(squash(read(path)).count("A question ends your message"), 1, path.name)
+        self.assertIn("[talking.md](references/talking.md)",
+                      read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0])
+        self.assertIn(rule, squash(read(REFS / "talking.md")))
+        for path in (SKILL, REFS / "setup-conversation.md", REFS / "talking.md"):
+            self.assertEqual(squash(read(path)).count("A question ends your message"),
+                             1 if path.name == "talking.md" else 0, path.name)
         scan = squash(raw.partition("\n## Scan")[2].partition("\n## ")[0])
         order = ("say once where it goes", "Is there a folder I must never open?",
                  "Then wait: the scan, a listing included, starts only after the answer",
@@ -248,7 +256,7 @@ class ConversationTest(unittest.TestCase):
                           "`default`: the name your system prompt gives",
                           "Judge it by that name alone: no web search or fetch, no search in the kit's "
                           "files or the machine's configuration",
-                          "The name says Opus or Fable: go on",
+                          "The name says Opus or Fable, no host after `via`: go on",
                           "Any other name, or none: one sentence",
                           "Then wait; never decide yourself that the model is good enough"):
                 self.assertIn(words, step, path.parent.name)
@@ -290,15 +298,16 @@ class ConversationTest(unittest.TestCase):
         for name, row in (("setup-conversation.md", "Scan"), ("house-and-goals.md", "Scan"),
                           ("skill-search.md", "Topics and skills"), ("team-analysis.md", "The plan")):
             self.assertIn("(references/%s)" % name, files[row])
-        for row in ("Understanding", "Brainstorming"):
-            self.assertIn("nothing new", files[row])
+        self.assertIn("nothing new", files["Understanding"])
+        # crosscheck fix 2: the brainstorming ends in the list of agents to pick
+        self.assertEqual(files["Brainstorming"], "[agents-to-pick.md](references/agents-to-pick.md)")
         self.assertIn("`share/activities.yaml`", files["Topics and skills"])
         # before Step 3 only hub mode links a team file, for after the confirmed picture
         head = text.partition("\n## Step 3:")[0]
         self.assertEqual(re.findall(r"\]\(references/((?:team|kind)-[a-z-]+\.md)\)", head),
                          ["team-home.md", "kind-admin.md"])
         step2 = squash(re.search(r"^## Step 2:.*?(?=^## )", text, re.S | re.M).group(0))
-        self.assertIn("Its lines are read with the plan; only a `git` line other than `ok` or `missing` "
+        self.assertIn("The lines are read with the plan; only a `git` line other than `ok` or `missing` "
                       'sends you to "Reading the repository" in team-analysis.md now', step2)
         self.assertIn("its `## Answer sheet` counts with the plan", flat)
         self.assertIn("never search files, folders or plugin caches for one", flat)
@@ -324,10 +333,10 @@ class ConversationTest(unittest.TestCase):
         # about the closed folders (mutation: drop a command or the stop, or name a listing in Step 0)
         text = read(SKILL)
         talk = squash(text.partition("\n## Talking with the user")[2].partition("\n## ")[0])
-        order = ("What you read already goes to this session's model service",
+        order = ("What you read goes to this session's model service",
                  "before the answer to the question that says so (Step 3)",
                  "list, search or read nothing of theirs", "(no `ls`, `find`, `du`)",
-                 "only `ack-doctor`, `ack-repo inspect` and `LANG`")
+                 "only `ack-doctor`, `ack-repo inspect`, `LANG`, `ACK_STARTER`, the kit's notes and ACK file")
         for words in order:
             self.assertIn(words, talk)
         self.assertEqual([talk.index(w) for w in order], sorted(talk.index(w) for w in order))
@@ -349,20 +358,20 @@ class ConversationTest(unittest.TestCase):
         for words in order:
             self.assertIn(words, scan)
         self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
-        self.assertIn("never list a folder that holds them (`.ssh`, `.gnupg`)", scan)
+        self.assertIn("a folder that holds them (`.ssh`, `.gnupg`), a folder the user closed | nothing: never read, never listed", scan)
 
     def test_an_answer_that_picks_no_offered_way_is_asked_back(self):
         # runs 3: a bare "Ja" to "switch with /model, or build small?" was read as one way by one AI
         # and as the other by the next (mutation: drop the rule, or bring the either-or back)
         # runs 5, Kanzlei: "Ja, so stimmt es." to the three ways after "nothing may leave" was read as one
         # (mutation: drop the three-way example from /agent-setup)
-        for path, question, example in (
-                (SKILL, '"Shall I go on with this model, build small', '("yes" or "that\'s right" to a choice of three)'),
-                (MACHINE_SKILL, '"Shall I go on with this model?', '("yes" to a choice)')):
+        self.assertIn("An answer that picks none of the ways you offered (\"yes\" to a choice of three) gets "
+                      "one short question back, never your guess", squash(read(REFS / "talking.md")))
+        for path, question in (
+                (SKILL, '"Shall I go on with this model, build small'),
+                (MACHINE_SKILL, '"Shall I go on with this model?')):
             text = read(path)
-            talk = squash(text.partition("\n## Talking with the user")[2].partition("\n## ")[0])
-            self.assertIn("An answer that picks none of the ways you offered %s gets one short question back, "
-                          "never your guess" % example, talk, path.parent.name)
+            self.assertIn("talking.md)", text.partition("\n## Talking with the user")[2].partition("\n## ")[0])
             step = squash(re.search(r"^## Step 0:.*?(?=^## )", text, re.S | re.M).group(0))
             self.assertIn(question, step, path.parent.name)
             self.assertIn("(For Opus or Fable, which I recommend, type `/model` first.)", step, path.parent.name)
@@ -407,9 +416,8 @@ class ConversationTest(unittest.TestCase):
         scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
         self.assertIn('never what is inside a file. Name any folder I must leave out." It is one consent '
                       "with its exceptions; ask nothing beside it.", scan)
-        self.assertIn('Is there a folder I must never open?" (the home folder: item 3)', scan)
-        self.assertIn("One question per message, a consent too,",
-                      squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0]))
+        self.assertIn('Is there a folder I must never open?" (the home folder: item 2)', scan)
+        self.assertIn("One decision per message, never a form.", squash(read(REFS / "talking.md")))
         readme = squash(read(ROOT / "README.md"))
         self.assertIn("Name any folder I must leave out.", readme)
         self.assertNotIn("asks whether there is a folder it must never open. Then it asks", readme)
@@ -423,20 +431,23 @@ class ConversationTest(unittest.TestCase):
 
     def test_the_ask_count_stays_silent(self):
         # runs 4, Ines: "Ask count: 1 of 7", "my question (2 of 7)" (mutation: drop "silently")
-        talk = squash(read(SKILL).partition("\n## Talking with the user")[2].partition("\n## ")[0])
-        self.assertIn("Count asking messages silently, consents included; only after seven tell the user how "
-                      "many remain and offer the minimum.", talk)
+        # crosscheck fix 2: a consent does not count, and no number of questions still to come
+        talk = squash(read(REFS / "talking.md"))
+        self.assertIn("Count the asking messages silently; a consent (a yes to read, install, send or write) "
+                      "does not count. After seven, ask once whether to keep it shorter, and offer the minimum",
+                      talk)
+        self.assertIn("never a number of questions still to come", talk)
         self.assertNotIn("Count every asking message", talk)
 
     def test_in_a_folder_the_survey_is_the_listing(self):
         # runs 5, Mara: `Glob **/*` on the start folder before `ack-survey signals`
         # (mutation: drop a tool, "before or after it", the locked folder, or keep the rule home-only)
         scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
-        order = ("2. Started in a folder:", "3. Started in the home folder:",
-                 "4. In both, a folder the user locked goes as `--skip NAME`",
+        order = ("1. Started in a folder:", "2. Started in the home folder:",
+                 "3. In both, a folder the user locked goes as `--skip NAME`",
                  "the survey's lines, `entry` included, are the whole scan",
                  "no `ls`, `find`, `Glob` or `Grep` on the user's files before or after it",
-                 "no `Read` without a yes that names the kind")
+                 "no `Read` beyond the table below")
         for words in order:
             self.assertIn(words, scan)
         self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
@@ -466,7 +477,7 @@ class ConversationTest(unittest.TestCase):
     def test_the_hardware_is_said_only_where_a_step_needs_it(self):
         # runs 5, Mara: cores and free disk told unasked after the survey
         # (mutation: drop the limit)
-        rows = {r[0]: r[1] for _, r in tables(read(REFS / "setup-conversation.md"), "Survey line")}
+        rows = {r[0]: r[1] for _, r in tables(read(REFS / "survey-lines.md"), "Survey line")}
         self.assertIn("memory, cores and free disk, said only where a step needs them",
                       rows["`signals`, `read`, `local`, `hardware`"])
 
@@ -481,17 +492,16 @@ class ConversationTest(unittest.TestCase):
                       "What is the one task I should help with here?"):
             self.assertIn(words, light)
         skill = squash(read(SKILL))
-        for words in ("only after seven tell the user how many remain and offer the minimum",
-                      "The user may stop at any time: say once what exists by then, and delete nothing "
-                      "unasked",
+        for words in ("The user may stop at any time: say once what exists by then, delete nothing "
+                      "unasked, and name `/agent-feedback`",
                       "its agreed files, its check by hand, then Step 6",
                       "are offers after the understanding"):
             self.assertIn(words, skill)
         analysis = squash(read(REFS / "team-analysis.md"))
         for words in ("Questions 1 and 2 are offers in plain words, made after the understanding; a no "
                       "ends nothing",
-                      "Shall I keep a history of this folder, like undo for the whole folder? It stays "
-                      "on this computer. I recommend yes.",
+                      "Shall I keep a history of this folder, like undo for its files (not for big media "
+                      "files and archives)? It stays on this computer. I recommend yes.",
                       "read it by hand, no `ack-team check`",
                       "other people's documents only after asking",
                       "`git rev-parse --git-path info/exclude`"):
@@ -519,8 +529,13 @@ class ConversationTest(unittest.TestCase):
         # (mutation: move the place back into the data folder, or let a scan overwrite an answer)
         know = squash(read(REFS / "system-knowledge.md"))
         for words in ("`<stateDir>/system/`", "Not the kit's data folder",
-                      "Shall I keep what we just confirmed as notes on this computer, in `<the folder>`, "
-                      "so you are not asked again? I recommend yes.", "No: keep nothing",
+                      # crosscheck fix 2 (L4, Codex 4): a plan line with its default, and honest about
+                      # where the notes go once a session reads them
+                      "Keeping them is a line of the plan with its default, no question of its own",
+                      "I keep what we confirmed as notes on this computer, in `<the folder>`, so you are "
+                      "not asked again. They are stored only here; a later session that reads them sends "
+                      "them to its model service, like anything it reads.",
+                      "The user takes the line out: keep nothing",
                       "say that saving is blocked and hold the confirmed notes in the talk",
                       "A scan replaces only earlier observations of the same field from the same source",
                       "what the user decided, excluded or allowed stays until the user changes it",
@@ -551,7 +566,7 @@ class ConversationTest(unittest.TestCase):
     def test_the_cards_keep_their_hard_lines(self):
         cards = {i: squash(read(TOPICS / (i + ".md"))) for i in IDS}
         for ident, words in (
-                ("gameserver", "one agent, `server`; no admin"),
+                ("gameserver", "one agent, `<game>-server`; no admin"),
                 ("gameserver", "An example, not a rule for every game"),
                 ("gameserver", "First find where the game keeps its passwords"),
                 ("gameserver", "is ignored or split off before the history begins"),
@@ -648,21 +663,22 @@ class ConversationTest(unittest.TestCase):
         self.assertNotIn("placeholder", card)
         self.assertNotIn("not written yet", card)
         structure = squash(card.partition("\n## Structure")[2].partition("\n## ")[0])
-        for words in ("one agent per system the user names or the scan shows",
-                      "never one agent for the whole lab",
+        # Fable M5: few agents, one per system the user names; one the scan shows is asked about first
+        for words in ("one per system the user names, never one agent for the whole lab",
+                      "a system only the scan shows is asked about first",
                       "Proxmox", "NAS", "router", "firewall", "backup", "Docker", "Kubernetes",
                       "DNS", "reverse proxy", "monitoring", "home automation",
                       "its own tool, its own damage, its own rules",
                       "The lab's repositories get their own roles in addition; they never replace "
                       "an agent of a system",
-                      "Many agents are right here: each one clearly tied to one thing the user does"):
+                      "One agent per separate, recurring thing; none without a job of its own; no upper limit."):
             self.assertIn(words, structure)
         self.assertNotIn("only for fields the scan or the user proves", structure)
         # the analysis and the agent texts derive agents from what the user does, not from repositories
         rules = squash(read(REFS / "setup-conversation.md").partition("\n## Skills, then brainstorming")[2]
                        .partition("\n## ")[0])
-        self.assertIn("Systems the user runs (a homelab, servers): one agent per system, each with its "
-                      "own access and damage; the count follows the user's duties, never the number of "
+        self.assertIn("Systems the user runs (a homelab, servers): one agent per system the user names, "
+                      "each with its own access and damage; the count follows the user's duties, never the number of "
                       "repositories", rules)
         agents = squash(read(REFS / "team-agents.md"))
         self.assertIn("Agents follow what the user does, never the number of repositories", agents)
@@ -675,8 +691,9 @@ class ConversationTest(unittest.TestCase):
         # review M4: no anchor that keeps the count small; examples with one agent only where it fits
         intro = squash(read(SKILL).partition("\n## Talking with the user")[0])
         self.assertNotIn("as small as the place allows", intro)
-        for words in ("one agent for each clearly separate thing the user does",
-                      "many agents are welcome, none without a job of its own"):
+        # Fable M5: the one sentence on the count, the same in SKILL.md and the references
+        for words in ("one agent per separate, recurring thing the user does",
+                      "none without a job of its own", "no upper limit"):
             self.assertIn(words, intro)
         self.assertNotIn("`harbor-servers`", read(REFS / "team-home.md"))
         self.assertNotIn("with one agent", read(ROOT / "README.md"))
@@ -744,12 +761,12 @@ class ConversationTest(unittest.TestCase):
         self.assertIn("An admin folder (its rules header holds `shape=hub`): the kit was here before; "
                       "\"Again in the admin\" of team-home.md first, before Step 3", step2)
         # review M1: only a setup the kit built asks; a team built by hand takes the usual way
-        self.assertIn("Built by the kit (a committed rules file whose first line starts with "
-                      "`<!-- ack:`)", step2)
-        self.assertIn("Built by hand (no such line): no refresh question", step2)
+        self.assertIn("Built by the kit (a committed rules file whose first line starts "
+                      "`<!-- ack:`): an update", step2)
+        self.assertIn("By hand: no refresh question", step2)
         mirror = squash(read(REFS / "setup-conversation.md").partition("\n## Understand")[2].partition("\n## ")[0])
         self.assertNotIn("the refresh question of Step 2 of SKILL.md", mirror)
-        rows = {r[0]: r[1] for _, r in tables(read(REFS / "setup-conversation.md"), "Survey line")}
+        rows = {r[0]: r[1] for _, r in tables(read(REFS / "survey-lines.md"), "Survey line")}
         self.assertIn("there it first asks what to refresh", rows["`hub`"])
         again = squash(read(REFS / "team-home.md").partition("\n## Again in the admin")[2])
         first = again.index("what to refresh now")
@@ -801,7 +818,7 @@ class ConversationTest(unittest.TestCase):
     def test_a_count_in_the_survey_is_files_not_their_content(self):
         # persona run, Ines: "an SSH configuration with exactly one host"; it held four
         # (mutation: drop the sentence)
-        rows = {r[0]: r[1] for _, r in tables(read(REFS / "setup-conversation.md"), "Survey line")}
+        rows = {r[0]: r[1] for _, r in tables(read(REFS / "survey-lines.md"), "Survey line")}
         self.assertIn("its number counts files (`ssh-hosts 1`: one config file, not one host), never what "
                       "is in them", rows["`readable`"])
         self.assertIn("files found, not what is in them", rows["`profile`"])
@@ -823,14 +840,16 @@ class ConversationTest(unittest.TestCase):
         rule = self.where_folders_go()
         for words in ("On Windows the home folder is the user profile (`%USERPROFILE%\\<name>`, in "
                       "Git Bash `~/<name>`)",
-                      "never `Documents`, `Desktop` or another folder OneDrive syncs (Known Folder Move)",
+                      "never `Documents`, `Desktop` or another folder a service keeps online",
                       "`.git` and session files there bring sync conflicts and uploads",
-                      "A place below `%OneDrive%` or `%OneDriveCommercial%`: say so and propose the profile",
+                      # S: ack-repo inspect prints `sync<TAB>onedrive|icloud|dropbox`
+                      "A place where `ack-repo inspect` (on it, or its parent while it is new) prints "
+                      "`sync<TAB><service>`: say so and propose the profile",
                       "Short names: a path stops at 260 characters without `LongPathsEnabled`"):
             self.assertIn(words, rule)
         self.assertNotIn("Documents/", read(REFS / "team-home.md"))
         holders = [p.name for p in [SKILL] + sorted(REFS.rglob("*.md"))
-                   if "Known Folder Move" in squash(read(p))]
+                   if "another folder a service keeps online" in squash(read(p))]
         self.assertEqual(holders, ["team-home.md"], "the Windows place stands once")
 
     def test_an_existing_folder_becomes_a_place_only_after_a_question(self):
@@ -838,8 +857,9 @@ class ConversationTest(unittest.TestCase):
         # about a place for projects, and question 2 built in an existing folder without a
         # question (mutation: drop the question, or let question 2 or the card skip it)
         rule = self.where_folders_go()
-        self.assertIn("An existing folder as the place of a team (an area, an admin, a topic team) is "
-                      "always one yes/no question with your recommendation", rule)
+        # Fable L2: a folder the user named is a plan line; one inferred is a question
+        self.assertIn("A folder the user named as the place of a team is a plan line. One you inferred "
+                      "(from the survey, a sign) is one yes/no question with your recommendation", rule)
         self.assertIn("never taken unasked", rule)
         questions = squash(read(REFS / "team-home.md").partition("\n## The questions, in order")[2]
                            .partition("\n## ")[0])
@@ -850,8 +870,8 @@ class ConversationTest(unittest.TestCase):
         # (mutation: bring back "only where still open", or drop the exception or the half-sentence)
         self.assertNotIn("only where still open", questions)
         self.assertIn("load them now), except a folder as a team's place", questions)
-        self.assertIn("2. Per confirmed area: its folder. A folder the survey or the user named is not "
-                      "answered by that: its yes/no question of \"Where folders go\" stands", questions)
+        self.assertIn("2. Per confirmed area: its folder. One the user named is a plan line; one the "
+                      "survey suggested gets the yes/no question of \"Where folders go\"", questions)
         card = squash(read(TOPICS / "homelab.md"))
         self.assertIn("an existing lab folder (`~/homelab`) only after its question", card)
 
@@ -860,7 +880,7 @@ class ConversationTest(unittest.TestCase):
         # (mutation: bring back "at most three", drop a care example, or a pointer)
         ask = re.search(r'(?m)^    ask: "(.*)"', entries()["windows-daily"]).group(1)
         self.assertNotIn("at most", ask)
-        self.assertIn("I recommend one helper for each problem you name", ask)
+        self.assertIn("I recommend one helper in a Windows team for each problem that comes back", ask)
         for words in ("updates", "backup", "disk space", "printer"):
             self.assertIn(words, ask)
         card = squash(read(TOPICS / "windows-daily.md"))
@@ -871,11 +891,10 @@ class ConversationTest(unittest.TestCase):
         # assistant does not do it itself (mutation: let the assistant build or do the care)
         self.assertIn("the assistant only points to it", card)
         admin = squash(read(REFS / "kind-admin.md"))
-        self.assertIn("That care is no work of the assistant itself: it is its first card (below), "
-                      "built later as an area of its own", admin)
-        self.assertIn("the assistant only points to it", admin)
+        self.assertIn("that care is a team the user builds later if they want, as an area", admin)
         self.assertNotIn("This version builds none of that care yet", admin)
-        for words in ("One specialist per problem the user names, without an upper limit",
+        for words in ("One helper per separate, recurring problem, none without a job of its own, no "
+                      "upper limit",
                       "updates and drivers", "backup", "WSL", "disk space and clean-up", "printer",
                       "office", "browser", "text from images", "dictation",
                       "the card for this computer of [kind-admin.md](../kind-admin.md) is this topic"):
@@ -888,8 +907,8 @@ class ConversationTest(unittest.TestCase):
         # the hand-over says the same: the care is a team of its own the admin points to
         handover = squash(read(REFS / "using-the-team.md"))
         self.assertNotIn("Windows' own duties", handover)
-        self.assertIn("a team of its own, built from a card on the admin's board; the admin only points "
-                      "to it", handover)
+        self.assertIn("is the Windows team, one helper per problem, built from that card; the assistant "
+                      "only points to it", handover)
 
     def test_machine_offers_a_start_menu_entry_on_windows(self):
         # Getty: "einen Agenten-konfigurieren-Button in sein Startmenü"; asked, after the starters
@@ -912,12 +931,15 @@ class ConversationTest(unittest.TestCase):
                       "`ack-machine shortcut --remove --name \"<name>\"`",
                       # A-M3: an entry the kit made keeps its name and program
                       "First `ack-machine shortcut --show`",
-                      "`shortcut<TAB><name><TAB><program><TAB><arguments><TAB><folder>`",
+                      # crosscheck fix 2, S1: `--show` names the kind of each entry (setup or open)
+                      "`shortcut<TAB><kind><TAB><name><TAB><program><TAB><arguments><TAB><folder>`",
+                      "kind `setup` is this entry, `open` one that opens a team",
                       "keep its name and its program (`claude_with_<provider>.cmd`: `--with <provider>`; "
-                      "`claude.exe`: no `--with`)", "without `--name` every entry the kit made",
-                      # A-M2: the program this session runs on, not `claude` for everyone
-                      "recommends what this session runs on: `claude` with a Claude account, else "
-                      "the user's starter",
+                      "`claude.exe`, or `claude.cmd` from an npm install: no `--with`)",
+                      "without `--name` every entry the kit made, of both kinds",
+                      # A-M2: the program this session runs on, not `claude` for everyone; since the
+                      # cross-check (Codex B1) through the one start command rule of SKILL.md
+                      "recommends the start command (\"Talking with the user\" in SKILL.md)",
                       # A-N2: the folder the entry opens is the admin's where there is one
                       "in <your home folder, or your admin's folder where you have one>",
                       # A-L1: exit 2 is a name Windows cannot take
@@ -937,8 +959,8 @@ class ConversationTest(unittest.TestCase):
         build = squash(read(REFS / "team-home.md").partition("\n## The build and the hand-over")[2]
                        .partition("\n## ")[0])
         # several entries the kit made: each gets its own plan line (fix round, concern 3)
-        self.assertIn("On Windows, each entry `ack-machine shortcut --show` printed before the plan (none is "
-                      "made here) gets a plan line", build)
+        self.assertIn("On Windows, each `setup` entry `ack-machine shortcut --show` printed before the "
+                      "plan (none is made here) gets a plan line", build)
         self.assertIn("`ack-machine shortcut --name \"<its name>\" --dir \"<folder>\"`, `--with <p>` for "
                       "`claude_with_<p>`", build)
 

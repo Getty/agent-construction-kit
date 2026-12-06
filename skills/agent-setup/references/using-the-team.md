@@ -2,7 +2,8 @@
 
 What you tell the user when the team is built and checked, in plain words, and what
 stays in `CLAUDE.md` for later (its section: [team-rules.md](team-rules.md)). Say it in
-one message; offer Remote Control at the end, in a sentence, and explain it only on a yes.
+one message; offer Remote Control at the end, in a sentence, only when the start command is
+`claude`, and explain it only on a yes.
 
 ## Contents
 
@@ -10,18 +11,20 @@ one message; offer Remote Control at the end, in a sentence, and explain it only
 - Giving work
 - Nothing leaves without your word
 - Remote Control: the team on the phone
+- The Start menu
 - Next steps
 - With a hub
 
 ## The hand-over message
 
-Example for `harbor`, with a copy on the drive 'BACKUP':
+Example for `harbor`, started with `claude_with_minimax`, with a copy on the drive 'BACKUP':
 
 > The team for `harbor` is ready and checked.
 > - Start Claude in this folder. The session you talk to hands the work to the right
 >   agent.
-> - First type `/exit`, then start `claude` in this folder again: the agents exist only
->   for sessions started after they were written.
+> - First type `/exit`, then start `claude_with_minimax` in this folder again: the agents
+>   exist only for sessions started after they were written.
+> - Always start with `claude_with_minimax`, never with `claude`: only it reaches MiniMax.
 > - Give work in one sentence, as you would to a colleague. Small things, like a typo or
 >   a question, the session does itself; everything else becomes a card in `BOARD.md`,
 >   goes to an agent, is checked by `harbor-reviewer` and saved as a commit.
@@ -29,18 +32,27 @@ Example for `harbor`, with a copy on the drive 'BACKUP':
 >   costs", which needs your answer: which countries you ship to.
 > - Nothing is uploaded, released or posted without your word. The one exception you
 >   allowed: the copy on 'BACKUP' is updated after every saved change.
+> - "Only reads" or "only this server" in an agent's text are instructions it follows;
+>   enforced are only the tools it does not get and the rights of the access it uses.
 > - Everything I set up is saved as one commit, here and on 'BACKUP'.
-> - One install of the kit brought skilletor too. Until its standalone binary is
->   switched on, skilletor needs Node.js 18 or newer.
-> - You can also follow and steer the team from your phone (Remote Control). Shall I
->   tell you how?
+> - Following the team from your phone (Remote Control) needs Claude itself with a
+>   subscription; through MiniMax it does not work.
+> - Something went wrong or felt odd: type `/agent-feedback`. It writes one file for the
+>   kit's developer, on this computer; nothing is sent.
 
 The start sentence is fixed: "Start Claude in this folder. The session you talk to hands
 the work to the right agent." Say it in the user's language, translated faithfully; in
-`CLAUDE.md` it stays English, like the rest of that file. Name each first card
+`CLAUDE.md` it stays English, like the rest of that file. Every `/exit` line names the start
+command ("Talking with the user" in SKILL.md), filled in; when it is not `claude`, the line
+"Always start with ..., never with `claude`" says it once, plainly, with the service it reaches.
+Say once which limits are instructions (read only, only this system) and which are enforced
+(`disallowedTools` in an agent file, the rights of the access an agent uses); for another
+system, recommend an access with read rights only where it has one. Name each first card
 ([team-board.md](team-board.md)) and, for one that needs the user's input, what it needs;
 none: say the board is empty. Name what `ack-team check` reported as `warn` in one
 sentence each, and what you left out on purpose (a second copy declined, no tests yet).
+Media, archives or files over about 50 MB left out of the history: "These files have no undo
+and are not in the second copy."
 The last lines follow the second copy:
 
 - A copy at GitHub or a similar service, file board: "It is not uploaded yet: shall I?"
@@ -60,7 +72,7 @@ The last lines follow the second copy:
   `BOARD.md` (with karr: `karr board`).
 - The session does something itself that an agent should do: "Give that to the
   worker." The project rules say which work goes where.
-- An agent does not start: type `/exit` and start `claude` again. Still not: the
+- An agent does not start: type `/exit` and the start command again. Still not: the
   session runs the check ("Verification" in [team-rules.md](team-rules.md)) and says what
   is wrong.
 - A card for something an issue tracker or an error report says: the user copies the
@@ -88,12 +100,29 @@ says how:
 
 It needs the same claude.ai account in both places, a subscription (it does not work
 with an API key), and the computer stays on with Claude running. It works only with the
-normal `claude` (`claude_with_danger` is that too, with the permission questions
-skipped), not with a starter for another service (`claude_with_<name>`).
+normal `claude`, not with a starter for another service (`claude_with_<name>`): with such a
+start command the hand-over says that in one sentence instead of the offer, as above.
+
+## The Start menu
+
+On Windows, after the lines above, one question for all teams built now (the dialog; several
+teams: `multiSelect`): "Shall I add an entry to the Start menu that opens <team> in its folder?
+I recommend yes." The entry's name is in the user's language ("Open <team>" in English).
+Each yes: `ack-machine shortcut --open --dir "<team folder>" --name "<name>"`, with
+`--with <p>` when the start command is `claude_with_<p>`. It answers
+`shortcut<TAB>created|updated<TAB><path>`, then a `launch` line; a click then starts the start
+command in that folder, with no command typed. Exit 2 or 3 (a name Windows cannot take, an
+entry of that name the kit did not make): as step 5 of
+[machine.md](../../agent-machine/references/machine.md) says. Elsewhere it prints
+`shortcut<TAB>skipped`: nothing to offer. The admin's own entries (kind `setup`) follow
+team-home.md.
 
 ## Next steps
 
 After the hand-over, a sentence or two each, for what applies; nothing else:
+
+- Always: "Something went wrong or felt odd? Type `/agent-feedback`: it writes one file for
+  the kit's developer, on this computer; nothing is sent."
 
 - After real work has accumulated, recommend: "You can manually type `/agent-tune`
   (in full `/agent-construction-kit:agent-tune`) to review this team's project-scoped work
@@ -109,17 +138,19 @@ After the hand-over, a sentence or two each, for what applies; nothing else:
   or services: "Type `/agent-setup` in your home folder: it looks, with your permission, at
   what is on this computer and sets up a team for each area you confirm; for several areas
   it can add one folder, the admin, that keeps track of them."
-- Only where the user wants this computer itself looked after: "The admin that
-  `/agent-setup` can set up in your home folder looks after this computer, on every
-  platform." On Windows add: "Its care (updates, installed programs, the search path (PATH)
-  and other settings, services, WSL, Git for Windows) is a team of its own, built from a card
-  on the admin's board; the admin only points to it. A project agent hands such work over
-  instead of changing the system on the side."
+- Only where the user wants this computer itself looked after: "In your home folder,
+  `/agent-setup` can set up an assistant that holds a card for this computer's care, on every
+  platform; the team for that care you build when you want." On Windows add: "That care
+  (updates, installed programs, the search path (PATH) and other settings, services, WSL, Git
+  for Windows) is the Windows team, one helper per problem, built from that card; the
+  assistant only points to it. A project agent hands such work over instead of changing the
+  system on the side."
 - Only if the user asked for it, an issue tracker as the board: "That comes with a later
   version of the kit; until then you bring single entries in as cards."
 - A preset named starters (`provider`): nothing of that was installed during the build.
   Name each one whose state `ack-wrappers list` shows as `absent` and say that `/agent-machine`
-  sets them up: the user types it in the new session, after the `/exit` and `claude` above.
+  sets them up: the user types it in the new session, after the `/exit` and the start
+  command above.
   Do not set them up inside `/agent-setup`.
 
 ## With a hub

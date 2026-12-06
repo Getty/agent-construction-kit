@@ -3,7 +3,9 @@
 # AI and by no program: the AI does the matching. A signal is a hint, never a verdict; the
 # user decides, and the AI may propose a topic that is not listed.
 #
-#   id        short, stable; the card is topics/<id>.md
+#   id        short, stable; the card is topics/<id>.md. Three cards are no topic here: they
+#             are loaded by the step that needs them (manager-split from house-and-goals.md,
+#             git-start from the history question, decision-book from team-without-code.md)
 #   name      what the user reads
 #   signals   tags of share/signals.yaml that point at the topic (names and counts only)
 #   hint      what else shows it, from ack-repo inspect or from the user's words
@@ -43,33 +45,6 @@ topics:
     sources:
       - {name: "Getty/skills", purpose: "device and platform skills", where: "<check: skilletor available, by device>", license: check}
 
-  - id: manager-split
-    name: Splitting work among managers
-    signals: []
-    hint: the user names more than one world of work (other access, customers, rhythm, language)
-    ask: "Do these areas have different people, access or rhythm? I recommend one lead per area only if they do."
-    form: hub
-    gates: [new-folder, new-agent]
-    card: topics/manager-split.md
-
-  - id: git-start
-    name: Bringing the user to git
-    signals: []
-    hint: ack-repo inspect says git missing, or a team is wanted in a folder without history
-    ask: "Shall I keep a history of this folder, like undo for the whole folder? I recommend yes; it stays on this computer."
-    form: skill-only
-    gates: [git-init, first-save, remote, push]
-    card: topics/git-start.md
-
-  - id: decision-book
-    name: A book of decisions in plain words
-    signals: []
-    hint: a complex situation without code, rules the user keeps repeating
-    ask: "Are there decisions you want kept, so new work is checked against them? I recommend writing each as 'we decided X because Y'."
-    form: agent
-    gates: [write-decision, change-decision]
-    card: topics/decision-book.md
-
   - id: software-development
     name: Software development
     signals: [git, javascript, typescript, python, rust, go, perl, java, dotnet, docker, vscode, jetbrains, vim]
@@ -99,7 +74,7 @@ topics:
     name: Everyday Windows problems
     signals: [powershell, winget, scoop, file-sync]
     hint: the platform line says windows
-    ask: "What bothers you on this computer, or should be looked after: updates, backup, disk space, printer, office, browser, text from images, dictation? I recommend one helper for each problem you name."
+    ask: "What bothers you on this computer, or should be looked after: updates, backup, disk space, printer, office, browser, text from images, dictation? I recommend one helper in a Windows team for each problem that comes back; one that comes once I solve now or put on a card."
     form: subagents
     gates: [uac, close-program, change-settings]
     card: topics/windows-daily.md

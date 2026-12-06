@@ -8,9 +8,9 @@ prepare or also read the numbers? I recommend preparing only."
 
 ## Structure
 
-One agent per platform, named by its purpose (`<platform>-manager`), with a skill for the
-posting mechanics. Drafts are files in a fixed folder. The browser may read; the human
-publishes, always. A recurring job only on request.
+One agent per platform, named by its purpose (`<prefix>-<platform>`), that writes drafts for
+the platform's form (length, tags, picture sizes); it never posts. Drafts are files in a fixed
+folder. The browser may read; the human publishes, always. A recurring job only on request.
 
 ## Rules to carry
 

@@ -8,7 +8,7 @@ server." A server at a hoster is another's service: noted, nothing is managed th
 
 ## Structure
 
-One folder per server (`<game>-server`) with one agent, `server`; no admin. For the
+One folder per server (`<game>-server`) with one agent, `<game>-server`; no admin. For the
 confirmed game, version and way of hosting it derives and checks how to save, stop, back up,
 configure and update. An example, not a rule for every game: save, quit, back up, mirror the
 live configuration into the folder; update and change configuration only while stopped.

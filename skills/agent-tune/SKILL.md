@@ -16,6 +16,21 @@ or source; a skipped step; a departure from this text) with its reason and what 
 (survey line, file, answer); on a failure or doubt, what you tried, what came back, what you
 now assume.
 
+## Talking with the user
+
+Ask as [talking.md](../agent-setup/references/talking.md) says, alike in all four commands:
+one decision per message, the question dialog, the user's language, `/agent-feedback` named
+at a failure or a stop. Everyday words, never flag names or terms of this text.
+
+## Step 0: the model of this session
+
+Run `bash "<skill base dir>/../../bin/ack-doctor"` (it changes none of the user's files). Its
+line `session-model` names the model and, after `via`, a provider's host; judge by that name
+alone. Opus or Fable, no host after `via`: go on. Any other name, or none: one sentence (a
+smaller model misreads more of the history) and one question: "Shall I go on with this model?
+(For Opus or Fable, which I recommend, type `/model` first.)" Then wait. A host after `via`:
+the question without the `/model` part; Opus and Fable need a Claude account.
+
 ## Establish scope and baseline
 
 1. Confirm the current project, checkout and time range. This invocation authorizes only
@@ -25,11 +40,16 @@ now assume.
    before judging old work. Do not recommend a change that the actual current setup already
    resolved. An existing team without `OWNERS` is a visible ownership limitation: report the
    missing assignment, do not invent one, and continue the history analysis.
-3. Find `<!-- ack-tune: since=<UTC-ISO-8601> schema=1 -->` immediately below the first
+3. Read the ACK file ([ack-file.md](../agent-setup/references/ack-file.md)): an agent left out
+   or declined there is proposed again only with a new finding, and says so.
+4. Find `<!-- ack-tune: since=<UTC-ISO-8601> schema=1 -->` immediately below the first
    `ack:` header. Preserve the original marker; tuning never moves it forward. Without a
    reliable marker, ask for an accepted start date or history range. Do not infer or assume
    an exact known date. An explicit user-provided date overrides the default baseline for
    this review and does not rewrite the marker.
+5. Before reading any history, name its scope and ask: "May I read the sessions of <project>
+   since <date> (about <n> files)? What I read goes to this session's model service." The date:
+   the marker's, or the one agreed. Only after the yes.
 
 ## Read evidence safely
 
@@ -83,7 +103,8 @@ the proposal, and no split is split further in the same review.
 
 ## Report, then stop
 
-Produce a short, prioritized report with:
+Produce a short, prioritized report in everyday words (an agent by its job, a share as
+"about a third of the work"; no term of this text unexplained), with:
 
 1. scope, baseline, history coverage and limitations;
 2. observed workload counts, denominator, distribution and unknown attribution;

@@ -17,18 +17,24 @@ on, and stop here on a no.
 
 ## 2. Install it, after a yes
 
-Use the project's own way:
+Install one fixed release, never the `main` branch or whatever is newest: `v0.1.51`
+(published 2026-12-04, read 2026-12-06). A newer tag on the releases page: read its notes
+first, say what changed, and use it only after the user's yes. Each way checks the download against its checksum:
 
-- macOS or Linux with Homebrew (`brew` is on PATH):
-  `brew install raine/claude-code-proxy/claude-code-proxy`
-- macOS or Linux without Homebrew, the project's installer script:
-  `curl -fsSL https://raw.githubusercontent.com/raine/claude-code-proxy/main/scripts/install.sh | bash`
-- Windows: give the user the releases page,
-  https://github.com/raine/claude-code-proxy/releases, and ask them to download the
-  Windows file of the latest release and tell you where it is. Put
-  `claude-code-proxy.exe` (unpacked, if it came as an archive) into `~/.local/bin`
-  yourself (create the folder if needed): the kit looks there even when that folder is
-  not on PATH.
+- macOS or Linux, the project's installer script of that tag, told which release to fetch:
+  `curl -fsSL https://raw.githubusercontent.com/raine/claude-code-proxy/v0.1.51/scripts/install.sh | CLAUDE_CODE_PROXY_VERSION=v0.1.51 bash`.
+  It compares the archive with its `.sha256` file itself; where neither `sha256sum` nor
+  `shasum` exists it skips that check: then do it by hand, as for Windows.
+- macOS or Linux with Homebrew (`brew` is on PATH), when the user prefers it:
+  `brew install raine/claude-code-proxy/claude-code-proxy`; Homebrew checks the formula's
+  checksum. `brew info claude-code-proxy` must name `0.1.51`; another version: say so.
+- Windows: download `claude-code-proxy-windows-amd64.zip` (`-arm64` on ARM) and its
+  `claude-code-proxy-windows-amd64.sha256` from
+  `https://github.com/raine/claude-code-proxy/releases/download/v0.1.51/`, compare
+  `sha256sum` of the zip (Git Bash; PowerShell: `Get-FileHash <zip> -Algorithm SHA256`) with
+  the value in the `.sha256` file; a difference: delete both, stop and say so. Then put
+  `claude-code-proxy.exe` from the zip into `~/.local/bin` (create the folder if needed): the
+  kit looks there even when that folder is not on PATH.
 
 Then run `ack-proxy status`. Its `binary` line shows where the program is; "(not on
 PATH)" after the path is fine, the kit finds it there. If `binary` is still `missing`,

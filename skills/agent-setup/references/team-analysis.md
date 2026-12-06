@@ -39,39 +39,39 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
   check that the test command reaches them. `flat`: one folder.
 - `team<TAB>agents<TAB><n>`, `team<TAB>rules<TAB><n>`, `team<TAB>skills<TAB><n>`: team parts. `team<TAB>board<TAB>karr`,
   `file` or `none`: the board that exists; keep it. `team<TAB>skilletor<TAB>yes`: a skilletor config; read
-  `.claude/skilletor.json` for sources, skills and bundles. Before authoring, discover available installed skills and
-  trusted source catalogs; load one with the Skill tool to read it. An agent names a skill only for a named gap, usually none
-  to two per agent ("Search and rate" in [skill-search.md](skill-search.md)).
+  `.claude/skilletor.json` for sources, skills and bundles; load an installed skill with the Skill tool to read it.
+  An agent names one only for a named gap, usually none to two per agent ("Search and rate" in [skill-search.md](skill-search.md)).
 - `account<TAB><service><TAB><source><TAB><name>`: an account at `github`, `gitlab` or `codeberg` on this machine.
   Source `gh` or `glab`: that tool is signed in as `<name>`; `ssh` or `gitconfig`: only the host is known.
+- `sync<TAB><service>`: a folder that `onedrive`, `icloud` or `dropbox` keeps in step online: no history (question 1).
 - `sibling<TAB><dir>`: a neighbour repository, same name start. `prefix<TAB><name>`: from the folder name; a name in the
   project's manifest wins (`prefix` in [team-answer-sheet.md](team-answer-sheet.md)).
 
-Then read, without asking, in a folder with code: `README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`, `docs/adr/`,
-design material, signals and CI config: deliverables; planned/existing code/runtime parts; commands, traps, release
-path, conventions, checks, dependencies, tools/data and authority. A folder without code: only after the yes that names
-the kind of files ("Scan" in [setup-conversation.md](setup-conversation.md)); a folder the user closed, never.
-`ack-doctor` `tool:karr` decides the board; superpowers is the base skill set (required), `plugin:mattpocock-skills`
-only an extra.
+After the yes of "What you read" in [setup-conversation.md](setup-conversation.md), read in a folder with code:
+`README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`, `docs/adr/`, design material, signals and CI config:
+deliverables; planned/existing code/runtime parts; commands, traps, release path, conventions, checks, dependencies,
+tools/data and authority. A folder without code: only after the yes that names the kind of files; a folder the user
+closed, never. `ack-doctor` `tool:karr` decides the board; superpowers is the base skill set (required),
+`plugin:mattpocock-skills` only an extra.
 
 ## An existing team
 
 Agent files in `.claude/agents/` mean a team exists: `team<TAB>agents` above `0`, or `.local.*.md` files there (agents
-skilletor installed; that line does not count them). A `CLAUDE.md` with at most one agent file and no rules file is the
-light form: read it by hand, no `ack-team check`; it grows into a team only when the user wants that. Never build a
-second team; without a repository of its own, question 1 comes first. Run `ack-team check`, then say what the team has
-and what is missing ("The team has <its agents, the board>. N things are missing: <each in a few words>."). Only what it
-lacks is built, the check's findings and what the user asks for, as for a new team: questions, a plan naming the fixes
-and their one commit (made only after this yes), build order, Verification, the commit, the full hand-over. An existing
-agent file changes only with its own yes. A rules file starting with `<!-- ack: ... -->` keeps the earlier answers; ask
-only about what the user wants changed.
+skilletor installed; that line does not count them). A `CLAUDE.md` with at most one agent file and no rules file is
+the light form: read it by hand, no `ack-team check`; it grows into a team only when the user wants that. Never build
+a second team; without a repository of its own, question 1 comes first. Reading its files follows "What you read" in
+setup-conversation.md; only after the scan's question `ack-team check`, then say what the team has and what is missing
+("The team has <its agents, the board>. N things are missing: <each in a few words>."). Only what it lacks is built,
+the check's findings and what the user asks for, as for a new team: questions, a plan naming the fixes and their one
+commit (made only after this yes), build order, Verification, the commit, the full hand-over. An existing agent file
+changes only with its own yes. A rules file starting with `<!-- ack: ... -->` keeps the earlier answers; ask only
+about what the user wants changed.
 
 ## From one sentence to a structure
 
 Propose a structure from the confirmed picture (an empty folder: what will be made), existing design material and
 planned work; the user confirms or changes it. For every deliverable or workflow, identify acceptance, dependencies,
-tools/data, knowledge and authority; choose agents only for a useful boundary. An empty folder can still have planned
-parts, while a direct job may need one owner.
+tools/data, knowledge and authority; choose agents only for a useful boundary.
 
 | The user says, or the repository shows | Propose |
 |---|---|
@@ -86,9 +86,11 @@ parts, while a direct job may need one owner.
 First load the presets this session lists ("Presets" in [team-answer-sheet.md](team-answer-sheet.md)). Questions 1 and 2
 are offers in plain words, made after the understanding; a no ends nothing.
 
-1. **Repository**, only with `git<TAB>missing`, `home`, or `inside` for this folder alone. `missing`: "Shall I keep a
-   history of this folder, like undo for the whole folder? It stays on this computer. I recommend yes." No: the light
-   form ("The light form" in setup-conversation.md); say once what it lacks. Yes: `ack-repo init` prints
+1. **Repository**, only with `git<TAB>missing`, `home`, or `inside` for this folder alone. A `sync` line: no history
+   (the service would copy each saved version); the light form in place, never moving the user's files. `missing`: "Shall
+   I keep a history of this folder, like undo for its files (not for big media files and archives)? It stays on this
+   computer. I recommend yes." No: the light form ("The light form" in setup-conversation.md); say once what it lacks.
+   Yes, and git is new to the user: [topics/git-start.md](topics/git-start.md). Yes: `ack-repo init` prints
    `git<TAB>created<TAB><dir>` and writes a `.gitignore` (local settings, key files), or `git<TAB>ok<TAB><dir>` for a
    bare one: nothing changed; ask for the folder with the files. `home`: "Your home folder keeps a history of its own,
    `<top>`. A team needs one of its own; your files stay where they are. May I create it? I recommend yes." (No: the
@@ -130,7 +132,8 @@ it names:
 - `commits<TAB>0`: the first save of the user's own files: count files and size per top folder, list up to about 50
   files, beyond that folders with counts. Out by default, into `.gitignore`, each with its reason: caches and build
   output (`__pycache__/`, `node_modules/`), apparent keys (`.env`, `*.pem`), media, archives, databases, game worlds,
-  files over about 50 MB; other people's documents only after asking. The user may move any file in or out.
+  files over about 50 MB; other people's documents only after asking. The user may move any file in or out. Media,
+  archives or big files out: the plan says "These files have no undo and are not in the second copy."
 - Files dirty before the build stay out of the team's commits; a build-changed `.gitignore`, `CLAUDE.md` or
   `.claude/settings.json` is named here, and the yes covers it. A repository whose remote other people use (a
   customer's, an employer's): ask whether the team's files go into its history or stay local (recommended for a
@@ -139,11 +142,12 @@ it names:
 - Intended deliverables, planned parts and selected capabilities: purpose, routing, acceptance check, skills (a named
   gap each) and authority. Use [team-agents.md](team-agents.md) only for a useful boundary; agents may share skills, but routing
   stays narrow.
-- Who commits: explicitly select `<prefix>-release-manager`, the session (`committer` `main`) or the user (`user`). A
-  release manager is not always built; record the selected hand-off rule.
+- Who commits: explicitly select `<prefix>-release-manager` (not always built), the session (`committer` `main`) or the user.
 - Ready skills: superpowers (required; Step 1 installed it), mattpocock-skills, if installed, only as an extra; and each
-  skill source with what "Trust and freshness" in [skill-search.md](skill-search.md) shows for it.
-- The name and e-mail from question 4, the copy on a drive and its updates, the board (karr, downloaded into the folder
+  skill source with what "Trust and freshness" in [skill-search.md](skill-search.md) shows for it (pinned; superpowers,
+  the kit's marketplace, `Getty/skills` and karr follow their branch).
+- The ACK file ([ack-file.md](ack-file.md)); the default and cost lines of "The plan" in setup-conversation.md.
+- The name and e-mail from "The name in the history", the copy on a drive and its updates, the board (karr, downloaded into the folder
   `ack-wrappers dir` prints, and with `dir<TAB>missing` the line `ack-wrappers path-fix` adds to the shell's startup
   file), and what is not included that the user might expect, each with why ("karr can come later": not ready here).
 
@@ -160,7 +164,7 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
 
 ## After the yes: build order
 
-1. Question 4 asked: `git config user.name "<name>"`, `git config user.email "<e-mail>"`, without `--global`, so it
+1. "The name in the history" asked: `git config user.name "<name>"`, `git config user.email "<e-mail>"`, without `--global`, so it
    holds for this repository only.
 2. `commits<TAB>0`: the user's files first. Add the plan's lines below what `.gitignore` already holds;
    `git status --short -uall` must show exactly the listed files (a key file: into `.gitignore`, tell the user);
@@ -183,13 +187,13 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
    `skilletor install <skill>@<source> --project` ([team-answer-sheet.md](team-answer-sheet.md) names the source); none
    has it: stop before any agent file, tell the user which. Then `<prefix>-core` ([team-agents.md](team-agents.md)).
 5. Agents: select only the accepted capabilities ([team-agents.md](team-agents.md)).
-6. `OWNERS`, project rules, `.claude/settings.json`, `CLAUDE.md`: create the accepted map after agents exist;
-   [team-ownership.md](team-ownership.md), then [team-rules.md](team-rules.md).
+6. `OWNERS`, project rules, `.claude/settings.json`, `CLAUDE.md`, the ACK file ([ack-file.md](ack-file.md)): the
+   accepted map after agents exist; [team-ownership.md](team-ownership.md), then [team-rules.md](team-rules.md).
 7. The file board: [team-board.md](team-board.md); a family also [team-family.md](team-family.md).
 8. Check: "Verification" in [team-rules.md](team-rules.md), until no line is `missing`.
 9. One commit of what the build created or changed, with no changelog entry (the team is no change for the project's
-   users): the files you wrote and those skilletor reported (`commit it`: `.claude/skilletor.json`,
+   users): the files you wrote (the ACK file too) and those skilletor reported (`commit it`: `.claude/skilletor.json`,
    `.claude/.gitignore`, `.worktreeinclude`, `.claude/settings.json`). `git status --short -uall` first, against the
    list from before the build: a file on that list stays out, unless the plan named it as one the build changes.
 10. A copy on a drive: `git push <name>` (`<name>` from `ack-repo`; no push lines yet:
-    [team-second-copy.md](team-second-copy.md)). Then [using-the-team.md](using-the-team.md).
+    [more/team-repair.md](more/team-repair.md)). Then [using-the-team.md](using-the-team.md).

@@ -18,6 +18,7 @@ Derive agents from intended deliverables, workflows, tools, knowledge and author
 code/runtime parts. Agents follow what the user does, never the number of repositories: systems the user runs
 get one agent each ([topics/homelab.md](topics/homelab.md)). Establish acceptance checks, dependencies and approval boundaries first; choose a capability
 only for a useful context, resource, authority or parallelism boundary. Unnecessary hand-offs cost more than they save; no fixed or universal roster.
+One agent per separate, recurring thing the user does; none without a job of its own; no upper limit.
 
 The core is `worker` and `reviewer`: one owner changes, an independent check follows (a
 folder with nothing to check: the worker alone, say so in the plan). Every other pattern is

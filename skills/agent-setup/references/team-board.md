@@ -111,18 +111,10 @@ user's word for those board pushes.
 
 ### What it needs
 
-From karr's README (release 0.602). The kit has tested none of these installs.
-
-| System | Install |
-|---|---|
-| Linux, x86_64 or aarch64 | a ready program, no Perl: from the release page download `karr-<version>-linux-x86_64` (or `-aarch64`) and `karr-<version>-checksums.txt`, run `sha256sum -c --ignore-missing karr-<version>-checksums.txt`, then `chmod +x` it and move it as `karr` into the folder `ack-wrappers dir` prints (the kit's folder for starters; create it if needed; never `sudo`); `dir<TAB>missing`: that folder is not on the `PATH` yet, so `ack-wrappers path-fix` after the user's yes; it adds one line ending in `# agent-construction-kit` to the shell's startup file (`.bashrc`, `.zshrc`), and the plan names that line, so its yes covers it. It needs the system libraries libssl, libcrypto, libssh2, libz and libzstd, present on a normal Linux |
-| any system with Perl and `cpanm` | `cpanm App::karr` |
-| macOS | no ready program named in the README: `cpanm App::karr` |
-| Windows | Strawberry Perl and Git for Windows; then in PowerShell `$env:CMAKE_GENERATOR = 'MinGW Makefiles'`, `cpanm Alien::Libgit2`, `cpanm --notest Git::Libgit2 Git::Native`, `cpanm App::karr`. Over HTTPS set `SSL_CERT_FILE` to a CA bundle; ssh remotes need nothing |
-
 A ready program exists only for Linux; elsewhere karr needs Perl, so the analysis asks
-about karr only when it is ready ("karr can come later"). `ack-doctor` shows `tool:karr`
-`ok` once `karr` is on the `PATH`.
+about karr only when it is ready ("karr can come later"). How to install it on each system:
+[more/karr-install.md](more/karr-install.md). `ack-doctor` shows `tool:karr` `ok` once
+`karr` is on the `PATH`.
 
 ### Setting it up
 
@@ -159,7 +151,7 @@ Card lines with karr:
 | Role | Card lines |
 |---|---|
 | worker, test-writer, doc-writer, adr-auditor | "Work the karr card you were handed: note progress on it, block it with a reason when stuck, hand it to `review` when the card's result is complete, not after a step that leaves it unfinished (a failing test). Never `done`, never create cards." |
-| reviewer | "Note your verdict on the card, naming the files and the check you ran; never move it to `done`." |
+| reviewer | "Your verdict, naming the files and the check you ran, goes into your report; the main agent notes it on the card. Never write to the board." |
 | release-manager | "move the card to `done` with a note naming the commit hash" |
 | scout, researcher | none |
 

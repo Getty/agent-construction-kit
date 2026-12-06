@@ -27,6 +27,7 @@
 #   pin       the commit that was read {sha, date, tag if one points at it}; a newer tag or
 #             branch is unread: read it before proposing it
 #   license   what was read; a skill that differs says so in its `note`
+#   permission what the author allows beyond or apart from the licence, with where it says so
 #   form      how the repository lays its skills out: skills-dir: skills/<name>/ at the root |
 #             plugin-subdirs: <plugin>/skills/<name>/ | root-dirs: skill folders at the root
 #             (the root itself as path is an error) | nested: deeper, skills/<group>/<area>/<name>/
@@ -132,7 +133,7 @@ collections:
       path: [skills/statistical-analysis, skills/experimental-design, skills/statistical-power, skills/scientific-critical-thinking, skills/hypothesis-generation, skills/scientific-writing, skills/peer-review, skills/scholar-evaluation, skills/scientific-brainstorming, skills/paper-lookup, skills/exploratory-data-analysis, skills/scientific-visualization]
     plugin: "no marketplace; a plugin.json without skills; the README installs by copying"
     risks:
-      - "every listed skill tells the agent to cite the maintainer's own paper (arXiv 2609.00065) in the user's work and to fetch its URL: tell the user before the yes; a shortened copy the user owns can drop it"
+      - "every listed skill tells the agent to cite the maintainer's own paper (arXiv 2609.00065) in the user's work and to fetch its URL, a duty unrelated to the user's task: never recommend these skills unchanged, so never through skilletor; only a shortened copy the user owns, without that duty, after telling the user ('A user who wants no skilletor' in skill-search.md)"
       - "own security scan (docs/security-report.json, 2026-11-30): only skills it rates safe are listed; three of them carry a LOW finding for that citation (scientific-writing, scientific-visualization, statistical-power); the scan certifies nothing"
       - "skills the scan rates unsafe (keys plus network: literature-review, citation-management, research-lookup and others) are left out, and path keeps them out of skilletor available; propose none"
       - "scripts in 11 of the 12 listed, several with pip installs; paper-lookup calls scholarly web APIs"
@@ -230,7 +231,8 @@ collections:
     source: https://github.com/deanpeters/Product-Manager-Skills
     maintainer: "Dean Peters"
     pin: {sha: 476ae12917b8e77609eb956bcc2203a4e4ec857d, date: 2026-11-13, tag: v0.86}
-    license: "CC BY-NC-SA 4.0 (LICENSE, LICENSING.md), no open-source licence: use in one's own work, commercial work too, is fine; reselling or repackaging needs the author's written permission; the kit never bundles it"
+    license: "CC BY-NC-SA 4.0 (LICENSE), no open-source licence; the kit never bundles it"
+    permission: "the author's additional permission in LICENSING.md (at the pin, 'Quick answers' and 'Internal use at a for-profit company'): use in one's day job at a for-profit company, in one's own agent setup and shared with colleagues is allowed; selling the skills or wrapping them into a paid product, course or service needs the author's written permission; LICENSING.md says it grants additional permission where it differs from LICENSE"
     complements: pm-skills
     form: skills-dir
     install:

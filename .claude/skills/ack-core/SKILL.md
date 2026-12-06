@@ -21,9 +21,10 @@ A Claude Code plugin that sets up a machine and a repository for agent teams
   use it as the oracle of `src/lib` and `ack-wrappers install` copies it into the starters' data
   folder; `share/claude-with`: the launcher behind every `claude_with_<name>`
   starter; `share/providers/*.conf`: one provider definition each.
-- `skills/agent-setup`, `skills/agent-machine`, `skills/agent-tune`: the three commands
-  (SKILL.md each, `disable-model-invocation`); `references/*.md`: opened only when a step
-  names it.
+- `skills/agent-setup`, `skills/agent-machine`, `skills/agent-tune`, `skills/agent-feedback`:
+  the four commands (SKILL.md each, `disable-model-invocation`); `references/*.md`: opened only
+  when a step names it (`references/more/`: only from the reference that needs it); the rules
+  of talking shared by all four: `agent-setup/references/talking.md`.
 - `tests/`: Python `unittest`, one `test_*.py` per command plus `test_skill.py`;
   `tests/helpers.py` (`Sandbox`: a fresh HOME with a space in its name, a fake `claude`
   first on PATH); `tests/fake/`: fake `claude` and `skilletor`.

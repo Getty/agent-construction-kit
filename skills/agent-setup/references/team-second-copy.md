@@ -3,7 +3,10 @@
 Question 2 of [team-analysis.md](team-analysis.md), asked only once this folder has a
 repository of its own (`git` `ok`, or `created` by question 1) and `ack-repo inspect`
 printed no `remote` line: a second copy of the history, so that a broken disk loses
-nothing. Take the first way that fits; each needs the user's yes.
+nothing. Offer it with your recommendation; each way needs the user's yes. A folder of code:
+the first way below that fits. A folder without code (documents, letters, photos): a drive
+first, and a hosted copy only when the user asks for one, since it puts those files on a
+service's computers.
 
 ## Contents
 
@@ -29,9 +32,12 @@ Nothing is pushed there until the hand-over asks ([using-the-team.md](using-the-
 
 ## A copy on a drive
 
-No account: look for drives yourself, the folders in `/media/$USER/` and
-`/run/media/$USER/` (Linux), in `/Volumes/` (macOS, except the system disk), drive letters
-other than `C:` (Windows). "I see a drive '<label>'. Shall I keep a second copy of this
+No account, or a folder without code: look for drives yourself, the folders in
+`/media/$USER/` and `/run/media/$USER/` (Linux), in `/Volumes/` (macOS, except the system
+disk), drive letters other than `C:` (Windows). A drive whose kind you cannot tell (a
+letter, a network share): ask what it is before offering it ("Is '<label>' a USB drive, a
+second disk, a network drive or a cloud drive?"). A cloud drive is a hosted copy: only on
+the user's request. "I see a drive '<label>'. Shall I keep a second copy of this
 project there? I recommend it, and I would update that copy after every saved change,
 without asking each time. OK?" Several: name them, ask which. None: "Do you have a USB
 drive, a second disk or a network drive for a copy? Plug it in and tell me; I will look
@@ -50,13 +56,7 @@ because this folder has no repository of its own: question 1 first. Exit 1 after
 line: only the push failed; the next push repeats it. Without one: relay it and do what its
 second line says.
 
-A drive copy (a `remote` line of kind `disk`) made by an older kit has no push lines:
-`git config --get-all remote.<name>.push` prints nothing, and `git push <name>` carries
-only the current branch; to an `origin` without upstream it fails. Complete it once with
-`ack-repo disk-remote <its drive folder> [--name <name>]`, the folder that holds
-`<project>.git` (`--name` for a name other than `origin` or `backup`): it answers
-`remote<TAB>updated<TAB><name><TAB><path>`, adds the missing push lines and pushes. An
-updated `origin` carries no `refs/karr`, since karr syncs it itself.
+A drive copy made by an older kit, without push lines: [more/team-repair.md](more/team-repair.md).
 
 The yes covers the updates after every commit: the project rules write that down ("A copy
 on a drive" in [team-rules.md](team-rules.md)), and build item 10 makes the first push.

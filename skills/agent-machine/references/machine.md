@@ -21,8 +21,8 @@ and offer the optional ones each in its own message (other statuses:
 
 | Line | Fix |
 |---|---|
-| `marketplace:getty` | `claude plugin marketplace add Getty/marketplace` |
-| `plugin:skilletor` | `claude plugin install skilletor@getty` |
+| `marketplace:getty` | `claude plugin marketplace add https://github.com/Getty/marketplace.git` (the https form) |
+| `plugin:skilletor` | `claude plugin install skilletor@<marketplace>`, `<marketplace>` the name the line `marketplace:getty` says is configured (`getty`) |
 | `git` | macOS: `xcode-select --install`. Linux: the user runs `sudo apt install git` (or their system's equivalent) in a terminal window, as it asks for their password |
 | `claude` | not on PATH: Claude Code's installer, below the table |
 | `plugin:superpowers` (required) | `claude plugin install superpowers` (the built-in directory): planning, brainstorming, test-first work, review; see "superpowers" below |
@@ -67,7 +67,7 @@ On Claude Code the kit declares superpowers in `.claude-plugin/plugin.json` as a
 from the built-in marketplace `anthropic-plugin-directory` (every account has it; `claude-plugins-official` is a separate marketplace that exists only after `claude plugin marketplace add anthropics/claude-plugins-official`), so `claude plugin install` fetches it too.
 A plugin from another marketplace is installed as a dependency only when the marketplace
 that lists the kit allows it (`allowCrossMarketplaceDependenciesOn` holds
-`anthropic-plugin-directory`; `getty-next` has it, `getty` later), or the user has already installed superpowers in the same
+`anthropic-plugin-directory`), or the user has already installed superpowers in the same
 scope. Tell the user in one sentence when this matters: "Claude Code only installs a
 plugin from another source with this allowance; if the kit does not load, install
 superpowers first, then reload." Without superpowers (disabled or removed) the kit does not
@@ -76,33 +76,36 @@ line `plugin:superpowers` says "disabled".
 
 ## Skilletor
 
-The kit declares skilletor as a dependency: its one install (`agent-construction-kit@getty`)
+The kit declares skilletor as a dependency: its one install (`agent-construction-kit@<marketplace>`)
 brings both plugins, and the `plugin:skilletor` row above matters only when it was removed
-or disabled. The kit itself needs neither Node.js nor Python 3. skilletor does, until its
-standalone binary is switched on: it needs Node.js 18 or newer.
+or disabled. Neither the kit nor skilletor uses Node.js or Python 3: both run on the shared
+runtime getty-bun, which the first start fetches into `~/.getty`.
 
 `ack-doctor` takes `plugin:*` from `claude plugin list`; for `runtime:skilletor` it runs
 `skilletor --version` and prints it. Found but silent: `warn` with the first error line,
 and its advice follows that line: a program named as missing, install it; anything else,
-`claude plugin update skilletor@getty`. Not found: `missing`, and its advice follows the
+`claude plugin update skilletor@<marketplace>`. Not found: `missing`, and its advice follows the
 plugin's state: installed and enabled, update it; enabled only in a project scope,
 `claude plugin enable skilletor --scope user` (or `--scope project` for this project only);
 disabled, `claude plugin enable skilletor`; not installed,
-`claude plugin install skilletor@getty`; state unknown, update or install. Each
+`claude plugin install skilletor@<marketplace>`; state unknown, update or install. Each
 `claude plugin` advice ends with `/reload-plugins`.
 
 ## 2. Starters for other services
 
 Ask openly, not from a list: "Besides Claude, do you want to use other model services for
 your agents (a ChatGPT or Codex subscription, an API service like DeepSeek or Kimi) or
-models on your own hardware?" No: the machine setup is done; their normal `claude` keeps
-working. A ChatGPT or Codex subscription is step 3, own hardware step 4. A service
+models on your own hardware?" No: the machine setup is done; they go on starting with the
+start command, as before. A ChatGPT or Codex subscription is step 3, own hardware step 4. A service
 `ack-wrappers list` shows as `installed` is ready; any other: [other-services.md](other-services.md).
 
 Then ask once, for all starters: may they act unasked? `ask`: each asks before it changes
 files or runs commands (recommend this). `allow`: asks, but the user can switch the
-questions off during a session. `skip`: never asks, every action runs at once; it is theirs
-to choose. The answer is `<mode>` everywhere below. Per service:
+questions off during a session. `skip` is never offered: only when the user asks for it
+in their own words, and then first the sentence "It deletes and changes without asking."
+Never `skip` for a starter that opens a folder whose agents reach other systems (a homelab,
+servers, an admin): say so and keep `ask` there. The answer is `<mode>` everywhere below.
+Per service:
 
 1. `ack-wrappers install <provider> --permissions <mode>`. On `path<TAB>missing` (a new
    terminal would not find the starter): ask, then run `ack-wrappers path-fix`. On
@@ -123,10 +126,7 @@ to choose. The answer is `<mode>` everywhere below. Per service:
      [providers.md](providers.md); do not debug the provider.
    - `ok`: it works; in a new terminal window the user types the starter's name.
 
-`claude_with_danger` is Claude itself with every permission question skipped (started inside
-a starter's session, it keeps that provider). Offer it once, in those words. If wanted:
-`ack-wrappers install danger`, then `ack-wrappers test danger`. MiniMax with `tool:uvx` not
-`ok`: see "MiniMax and uvx" in the providers reference.
+MiniMax with `tool:uvx` not `ok`: see "MiniMax and uvx" in the providers reference.
 
 ## 3. OpenAI with a ChatGPT subscription
 
@@ -150,17 +150,19 @@ Ollama too).
 
 Only on Windows, after the starters and before the offer of `/agent-setup`. First
 `ack-machine shortcut --show`: one line per entry the kit made,
-`shortcut<TAB><name><TAB><program><TAB><arguments><TAB><folder>`, none when there is none. Such
-an entry is changed, never made twice: ask whether to change it, and keep its name and its
-program (`claude_with_<provider>.cmd`: `--with <provider>`; `claude.exe`: no `--with`) unless
-the user changes them (a new name: `ack-machine shortcut --remove --name "<its name>"` first).
+`shortcut<TAB><kind><TAB><name><TAB><program><TAB><arguments><TAB><folder>`, none when there is
+none; kind `setup` is this entry, `open` one that opens a team (its hand-over offers those). A
+`setup` entry is changed, never made twice: ask whether to change it, and keep its name and its
+program (`claude_with_<provider>.cmd`: `--with <provider>`; `claude.exe`, or `claude.cmd` from
+an npm install: no `--with`) unless the user changes them (a new name:
+`ack-machine shortcut --remove --name "<its name>"` first).
 Without one, one question, with the entry's name in the user's language: "Shall I put an
 entry "Configure agents" into your Start menu? A click starts Claude Code with `/agent-setup`
 in <your home folder, or your admin's folder where you have one>, so you can set up or change
 your agents later without typing. I recommend yes." It goes into the user's own Start menu,
 without administrator rights. Where there are starters, the question names the program and
-recommends what this session runs on: `claude` with a Claude account, else the user's starter
-(the one whose host `session-model` names after `via`).
+recommends the start command ("Talking with the user" in SKILL.md): `claude_with_<p>` is
+`--with <p>`, `claude` no `--with`.
 
 On a yes: `ack-machine shortcut --name "<name>"`, with `--with <provider>` for a starter and
 `--dir "<folder>"` when the user has an admin (this folder's rules header holds `shape=hub`, or
@@ -176,5 +178,5 @@ where that is installed.
 - Exit 1: two lines, what is missing and what to do; relay them.
 
 `ack-machine shortcut --remove --name "<name>"` removes one (`shortcut<TAB>removed`, or
-`absent` when there was none); without `--name` every entry the kit made, one `removed` line
-each.
+`absent` when there was none); without `--name` every entry the kit made, of both kinds, one
+`removed` line each.

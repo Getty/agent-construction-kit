@@ -23,17 +23,22 @@ The core holds what every member needs, in its own `.claude/skills/`: the skill
 `<family>-conventions`. The other repositories install them from the core through
 skilletor, which reads a repository's own `.claude/skills/` like a published source:
 
-- `skilletor add <family> <core address> --project`, with the `<url>` of the `remote`
-  line for `origin` that `ack-repo inspect <core folder>` prints, credentials already
-  stripped (`https://github.com/acme/harbor-core.git`).
-- Every member repository runs `skilletor install <family>-coordination@<family> --project`,
-  and the same for `<family>-conventions` if it exists.
+- During the build the core's new skills exist only on this computer (nothing is pushed
+  before the user's yes), so each member takes the core from its folder first:
+  `.claude/skilletor.local.json` (not committed), `"sources"` with
+  `"<family>": { "local": "<core folder>" }` and an `install` entry for
+  `<family>-coordination@<family>` (and `<family>-conventions` if it exists), then
+  `skilletor sync`.
+- Only once the user allowed the core's upload and it is pushed: `skilletor add <family>
+  <core address> --project`, with the `<url>` of the `remote` line for `origin` that
+  `ack-repo inspect <core folder>` prints, credentials already stripped
+  (`https://github.com/acme/harbor-core.git`), the source other machines use; every member
+  then runs `skilletor install <family>-coordination@<family> --project`, the same for
+  `<family>-conventions`, and drops its local entries. A fresh clone on another machine asks
+  once: `skilletor trust <family>`.
 
-A fresh clone on another machine asks once: `skilletor trust <family>`. A core without a
-hosted remote (no `remote` line, or only one of kind `disk`: a copy on a drive) has no address
-another machine could use; for this machine only, write it into
-`.claude/skilletor.local.json` (not committed): `"sources"` with
-`"<family>": { "local": "<core folder>" }`, and the same `install` entry, then `skilletor sync`.
+A core without a hosted remote (no `remote` line, or only one of kind `disk`: a copy on a
+drive) has no address another machine could use: the local source stays.
 
 ## The skill `<family>-coordination`
 

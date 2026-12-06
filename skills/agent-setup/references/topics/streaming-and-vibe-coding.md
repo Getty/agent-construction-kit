@@ -13,7 +13,7 @@ live, no code changes) and the build agent of the project
 ([software-development.md](software-development.md)). No admin. A program the user wants
 built (a chat command, a clip tool) is the build agent's work: per command or workflow the
 plan names the trigger, who may call it, what it does and where the user's yes stands. On a
-Windows computer the Windows agent of [windows-daily.md](windows-daily.md) only on request.
+Windows computer the Windows team of [windows-daily.md](windows-daily.md) only on request.
 
 ## Rules to carry
 

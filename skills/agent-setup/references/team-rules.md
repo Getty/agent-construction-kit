@@ -80,6 +80,9 @@ worktree, so the board stays here. Per task, the owning agent is told to skip th
 prompt's commit step; the reviewer (none selected: the main agent) checks `git status` and
 `git diff HEAD`; then the committer writes history. Never `general-purpose`: built-in agents get
 none of the team's skills. Brainstorming and the plan stay with the main agent: they need the user.
+Before any software install and any new flow (an agent chain, an automation, a schedule): first
+brainstorming, then a plan and its steps, for every kind of work, writing and design too. Not for
+a small thing (a typo, a setting the user named): there one sentence on why not.
 
 ## Outside input
 
@@ -118,17 +121,19 @@ Fill it like this:
 
 ## `.claude/settings.json`
 
-Merge into the existing file, never overwrite it (skilletor's sync may have put `skilletor@getty`
-and its marketplace there: "updated — commit it"); none yet: create it. The team needs at least:
+Merge into the existing file, never overwrite it (skilletor's sync may have put
+`skilletor@<marketplace>` and its marketplace there: "updated — commit it"; an entry it wrote stays
+as written); none yet: create it. `<marketplace>` is the name in `ack-doctor`'s line
+`marketplace:getty` (`getty`, whose repository is `marketplace`). The team needs at least:
 
 ```json
 {
   "enabledPlugins": {
-    "skilletor@getty": true
+    "skilletor@<marketplace>": true
   },
   "extraKnownMarketplaces": {
-    "getty": {
-      "source": { "source": "github", "repo": "Getty/marketplace" }
+    "<marketplace>": {
+      "source": { "source": "git", "url": "https://github.com/Getty/<its repository>.git" }
     }
   }
 }
@@ -137,7 +142,10 @@ and its marketplace there: "updated — commit it"); none yet: create it. The te
 Every enabled plugin outside the built-in marketplaces (`anthropic-plugin-directory`, `claude-plugins-official`) needs its marketplace in
 `extraKnownMarketplaces`. A plugin whose skills an agent names goes into `enabledPlugins`
 (`superpowers@anthropic-plugin-directory` when installed with a bare `claude plugin install superpowers`). No `permissions` lists: they make Claude ask at every
-other step; keep the user's. `disallowedTools` in an agent takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
+other step; keep the user's. One named exception: where agents reach other systems (a homelab, a
+server's admin), a short `ask` list, named in the plan, so these always wait for the user's click:
+`"permissions": { "ask": ["Bash(ssh:*)", "Bash(docker:*)", "Bash(reboot:*)", "Bash(systemctl:*)",
+"Bash(qm:*)", "Bash(pct:*)"] }`. `disallowedTools` in an agent takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
 
 ## The section in `CLAUDE.md`
 
@@ -182,17 +190,7 @@ fixes: stop that part and report it, hand nothing over as checked. Each `warn`: 
 | `settings` | `.claude/settings.json` (and `settings.local.json` when it exists) enables no plugin the team no longer uses | merge as above |
 | `board` | karr refs, or `BOARD.md` with the four headings | add what the text names |
 | `claude-md` | `CLAUDE.md` names every agent | add the name to the section |
+| `ack` | the ACK file ([ack-file.md](ack-file.md)): the one that counts, readable, nothing in it that looks like a key; `warn` when there is none (its file is `.ack.md`, the one to write), several, or a key-like line (its number, never the value) | write it at build item 6; several: ask which counts; a key-like line: take it out, and tell the user to replace that key at its provider |
 | `git` | a repository, and a remote | no remote: fine when the user chose "only on this computer". `missing` with "git cannot read the repository: <reason>": the reason (dubious ownership, a broken `.git`); tell the user, change nothing until they fixed it |
-
-A skill that Claude Code loads at an agent's start is checked once by hand, in a scratch folder:
-
-```bash
-d="$(mktemp -d)"; mkdir -p "$d/.claude/agents"
-printf '%s\n' '---' 'name: probe-worker' 'description: probe' 'skills:' '  - no-such-skill' '---' > "$d/.claude/agents/probe-worker.md"
-bash "<skill base dir>/../../bin/ack-team" check "$d" | grep '^skill'; rm -rf "$d"
-```
-
-Expected: a line `skill<TAB>missing<TAB>no-such-skill<TAB>` whose text names `probe-worker.md`.
-Any other result means the team is not checked: never hand it over as checked.
 
 New agents start only in a new session (Claude Code reads agent files when a session starts); the hand-over says so ([using-the-team.md](using-the-team.md)).

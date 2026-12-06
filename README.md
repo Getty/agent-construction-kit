@@ -2,6 +2,59 @@
 
 # agent-construction-kit
 
+AI helpers for what you do on your computer, set up in a conversation. You say what you do;
+the kit proposes a few helpers, each with one job, and builds them only after your yes.
+Your documents, your servers or your software: each folder gets the helpers that fit it.
+
+## At a glance
+
+**What you get.** In each folder you work in: a few helpers with one job each (one sorts
+the receipts, one checks the sums; one changes the code, one checks it), a list of open
+work, and rules that hold for all of them. You keep talking to one Claude Code window; it
+hands each job to the right helper. With several areas, one folder on top keeps track.
+
+**What you need.** A computer with Linux, macOS or Windows; Claude Code with a Claude plan
+that includes it, or an account at another model provider (see
+**[SETUP-PROVIDER.md](SETUP-PROVIDER.md)** below); git, which the setup helps you install.
+
+**Three steps.**
+
+1. Install the kit in Claude Code: three lines ([Install](#install)).
+2. Open a terminal, start `claude` in your home folder and type `/agent-setup`.
+3. Answer its questions, one at a time; read its short plan and say yes. After `/exit` and a
+   new start of Claude Code your helpers are there.
+
+**On Windows** "a terminal" is Windows Terminal or PowerShell (Start menu, type
+"Terminal"). After the setup the kit offers an entry in your Start menu for each team, so
+one click opens it.
+
+**What it costs.** The kit is free. Claude Code runs on your Claude plan or your
+provider's credit, and a team uses more of it than a chat: each helper reads what its job
+needs on its own, and the checking helper runs on the strongest model. The setup itself is
+a long conversation, best on Opus or Fable. Its plan says so before anything is built.
+
+**What never happens.** Nothing is written before your yes to the plan, and nothing is
+pushed, published or sent without your word. No key or password is asked for, read or
+shown. The setup moves and deletes none of your files, and a folder you close stays
+closed. You never have to type the kit's own commands.
+
+**An example without code.** A folder with a year's receipts for the tax return gets one
+helper that turns them into an overview and one that checks the sums against the bank
+statements and changes nothing ([the whole example](#example-a-team-that-does-not-write-software)).
+
+## Three ways in
+
+- **Everyday and documents** (receipts, letters, photos, writing): start in that folder.
+  Without a history of its files it stays light: one helper and a checklist
+  ([Your first team](#your-first-team)).
+- **Computer and servers** (a homelab, a game server, everyday Windows trouble): start in
+  your home folder; it looks at what you work on and builds a team for each area
+  ([Start in your home folder](#start-in-your-home-folder)).
+- **Software**: start in the repository; it reads how the project is built and tested
+  ([Example: a team for a software project](#example-a-team-for-a-software-project)).
+
+## What it is
+
 A Claude Code plugin that turns one long chat into a team of agents. You keep talking to
 one session; it puts each job on a board and hands it to an agent made for that kind of
 work, which starts with exactly the know-how it needs. One agent changes the code, another
@@ -16,8 +69,9 @@ services and on local models.
 folders, from your home folder, and a project install would exist in that one folder only
 ([Install](#install)). **Only an account at another model provider, no Claude
 subscription?** Give **[SETUP-PROVIDER.md](SETUP-PROVIDER.md)** to the AI you already use
-(a chat or an agent): it gets Claude Code running on your provider; then you install the
-kit, and `/agent-machine` builds the proper starter.
+(a chat or an agent): it gets Claude Code running on your provider and makes your
+starter, `claude_with_<name>`, right away; type it wherever this README says `claude`. Then
+you install the kit, and `/agent-machine` replaces that starter with its own.
 
 You work with it through four commands; each asks one question at a time and does the work:
 
@@ -45,9 +99,15 @@ short name works as long as no other plugin uses it.
 
 ## Before you start
 
-- [Claude Code](https://code.claude.com/docs/en/setup), installed and signed in.
-- git. On Windows, [Git for Windows](https://git-scm.com/downloads/win): the kit's
-  commands run in its bash. If git is missing, the setup helps you install it.
+- [Claude Code](https://code.claude.com/docs/en/setup), installed and signed in. In a
+  terminal on Linux and macOS: `curl -fsSL https://claude.ai/install.sh | bash`; on
+  Windows in PowerShell: `irm https://claude.ai/install.ps1 | iex`. Then start `claude`
+  and sign in (with a provider instead: **[SETUP-PROVIDER.md](SETUP-PROVIDER.md)**).
+- git. On Windows, [Git for Windows](https://git-scm.com/downloads/win), installed first:
+  the kit's commands run in its bash. On Linux and macOS the setup helps you install git
+  if it is missing.
+- The internet at the first start: the kit's first command fetches its runtime (Bun) into
+  `~/.getty`, once; nothing else needs to be installed for it.
 
 What the plugin the kit brings along still needs, and what is proven so far:
 [Status](#status).
@@ -57,33 +117,26 @@ What the plugin the kit brings along still needs, and what is proven so far:
 In Claude Code, type:
 
 ```
-/plugin marketplace add https://github.com/Getty/getty-next.git
-/plugin install agent-construction-kit@getty-next
+/plugin marketplace add https://github.com/Getty/marketplace.git
+/plugin install agent-construction-kit@getty
 /reload-plugins
 ```
 
 If Claude Code asks where to install it, choose the user scope; in a terminal that is
-`claude plugin install agent-construction-kit@getty-next --scope user` (the default). The kit
+`claude plugin install agent-construction-kit@getty --scope user` (the default). The kit
 works from your home folder across all your folders; installed for one project it would
 be missing everywhere else.
 
 One install brings the plugins an agent team builds on: this kit, skilletor, which
 installs skills and rules into a project and keeps them current, and superpowers, which
-the kit needs to plan, brainstorm and check a team. The kit declares both as
-dependencies. Claude Code installs superpowers, a plugin of another marketplace
-(the built-in `anthropic-plugin-directory`), only when the marketplace that lists the kit allows it
-(`allowCrossMarketplaceDependenciesOn`) or you have installed it yourself; if the kit does
-not load, run `claude plugin install superpowers` and then
-`/reload-plugins`. Until 1.0 the kit is listed only in the `getty-next` marketplace, which
-sets `allowCrossMarketplaceDependenciesOn` for `anthropic-plugin-directory`; the `getty`
-marketplace does not. Without superpowers the kit does not load on Claude Code. On Codex and
-Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the brainstorming runs
-much worse; install superpowers there yourself (`codex plugin add superpowers@openai-curated-remote`,
-`hermes plugins install obra/superpowers --enable`; both forms come from those tools'
-documentation and source, not run on a host). `/reload-plugins` makes the new plugin available at once; restarting Claude Code does the
-same. Then type `/agent-setup` in your home folder to set up a team for each area you
-work in, or in a project folder to build that one team. `/agent-machine`, before or
-after, sets up starters for other model services.
+the kit needs to plan, brainstorm and check a team. Claude Code installs both along with
+the kit. If `/agent-setup` does not appear after that, superpowers is missing: type
+`/plugin install superpowers`, then `/reload-plugins` (why, and Codex and Hermes:
+[Dependencies, Codex and Hermes](#dependencies-codex-and-hermes)). `/reload-plugins` makes
+the new plugin available at once; restarting Claude Code does the same. Then type
+`/agent-setup` in your home folder to set up a team for each area you work in, or in a
+project folder to build that one team. `/agent-machine`, before or after, sets up starters
+for other model services.
 
 ## Start in your home folder
 
@@ -96,7 +149,8 @@ between them and holds a card for this computer. The assistant is optional. Agen
 and new project checkouts lie side by side directly in your home folder (it asks first if
 you keep projects somewhere, such as `~/dev`), never one repository inside another.
 
-1. Open a terminal and start Claude Code in your home folder: `cd`, then `claude`.
+1. Open a terminal (on Windows: Windows Terminal or PowerShell) and start Claude Code in
+   your home folder: `cd ~`, then `claude`.
 2. Type `/agent-setup`. It says once that what it reads goes to the model service this
    session runs on, and asks one question: "May I look at the folder names in your home
    folder? I read names, whether files exist and the date of each repository's last
@@ -114,7 +168,9 @@ you keep projects somewhere, such as `~/dev`), never one repository inside anoth
    admin with `AREAS`, the list of the teams it steers, and its board. It checks them and
    saves one commit per folder.
 6. Type `/exit`, then `cd assistant` (or the admin's folder; without one: the folder of
-   your first area) and `claude`: Claude Code loads agents only when a session starts.
+   your first area) and `claude`: Claude Code loads agents only when a session starts. On
+   Windows it offers a Start-menu entry for each team, "Open <team>" in your language,
+   that opens Claude Code in that folder with one click.
 
 Afterwards, for a user with the web shop `harbor` and its servers:
 
@@ -131,9 +187,9 @@ Afterwards, for a user with the web shop `harbor` and its servers:
 
 Nothing is written into the home folder itself. With one area nothing sits above it: its
 team is built as in a project folder (a homelab's team: an agent for each system), and an
-assistant on top is only offered where the result is thin. The admin holds a card for this
-computer on Linux, macOS and Windows alike; subagents that look after the computer are
-still to come (see the [Roadmap](#roadmap)). If an admin already exists, no second one is
+assistant on top is only offered where the result is thin. The assistant holds a card for
+this computer's care; that care becomes a team of its own when you want one (on Windows a
+helper for each problem that comes back), built like any other area. If an admin already exists, no second one is
 built: start Claude in its folder (`cd assistant`, or the admin's folder, then `claude`)
 and type `/agent-setup` there. The admin never edits, commits or pushes in an area: work
 for an area goes there as a card, and you start Claude in that folder to have it done.
@@ -146,7 +202,8 @@ starters alone are no earlier setup, since `/agent-machine` offers this start at
 
 ## Your first team
 
-1. Open a terminal and start Claude Code in your project folder:
+1. Open a terminal (on Windows: Windows Terminal or PowerShell) and start Claude Code in
+   your project folder:
    `cd "<your project>"`, then `claude`. An empty folder works too; the kit then asks
    what will be made in it.
 2. Type `/agent-setup`. A sentence after it helps:
@@ -156,11 +213,13 @@ starters alone are no earlier setup, since `/agent-machine` offers this start at
    conventions are written down, which repositories sit next to it), says what it
    understood and asks only what it could not read, one question at a time; after seven
    it offers the short way. "Only the bare minimum" is always an answer: then you get one
-   helper and a short `CLAUDE.md`, nothing else.
+   helper, a short `CLAUDE.md` and the small `.ack.md`, nothing else.
 4. It shows a short plan and asks "Shall I build it?". Nothing is written into the
    project before that yes, except a history of the folder (a git repository) and a
    second copy of it, each offered with a yes of its own; a no ends nothing.
-5. It builds the team, checks it, saves it as one commit and tells you how to use it.
+5. It builds the team, checks it, saves it as one commit and tells you how to use it. What
+   it decided, and why, it keeps in a small file `.ack.md` in the folder, so a later check
+   does not ask again.
 6. Type `/exit` and start `claude` in the same folder again: Claude Code loads agents
    only when a session starts.
 7. Give work in one sentence, as you would to a colleague.
@@ -187,8 +246,9 @@ in plain words what it saw and what it guesses, and asks what you would most lik
 with, one question at a time. It builds on nothing until it has said "This is what I
 understood: ..." and you agreed. Then it checks a list of topics (a home lab, a game
 server, documents, software, and a few more) for ones that fit, may look for skills that
-help and says what each costs in context, brainstorms with you only where there is a real
-choice of structure, and shows a plan. Each stage ends with your yes, "only the bare
+help a job that has a gap and says what each costs in context, brainstorms the team with
+you (briefly where the choice is clear), lets you pick its agents from a short list, and
+shows a plan. Each stage ends with your yes, "only the bare
 minimum" is possible at any time, and nothing else leaves the computer without your word.
 What it learns about your system it keeps, with your yes, in one place under your own
 user, which you can read, change and delete; the projects it sets up never refer to it.
@@ -282,8 +342,7 @@ harbor/
 
 Before it calls the team ready, the kit checks it: every agent file, every skill an agent
 names (each must exist, since Claude Code skips an unknown name without a word), the
-rules, the board and `CLAUDE.md`, and once, in a scratch folder, that a missing skill
-shows up as a `skill` line.
+rules, the board, `CLAUDE.md` and the ACK file.
 
 From the next session on, work looks like this:
 
@@ -366,7 +425,9 @@ the versions of the kit, Claude Code and your system. Keys, tokens, passwords, p
 addresses, e-mail addresses, your home path and your user name are always hidden; each
 hidden piece reads `<hidden:token>` or similar, and the end of the file counts them. Hiding
 works on patterns, so look inside before you pass the file on. The command sends nothing:
-you decide where the file goes, an issue on GitHub or a mail to the maintainer.
+you decide whether it goes anywhere. It holds your conversation, so send it only privately,
+by mail to the maintainer (the address in `.claude-plugin/plugin.json`), never as a public
+issue.
 
 ## Set up the machine
 
@@ -376,22 +437,16 @@ goes roughly like this:
 
 > **You:** `/agent-machine`
 >
-> **Claude:** I checked the machine and changed nothing. Claude Code, git and
-> skilletor are in place. superpowers, a free add-on that gives agents planning,
-> brainstorming, test-first work and review, and that building a team needs, is not
-> installed yet. May I install it? I recommend yes.
->
-> **You:** yes
->
-> **Claude:** Installed; it works once you type `/reload-plugins`. Besides Claude, do you
+> **Claude:** I checked the machine and changed nothing. Claude Code, git, skilletor and
+> superpowers are in place. Besides Claude, do you
 > want to use other model services for your agents: a ChatGPT or Codex subscription, an
 > API service like DeepSeek or Kimi, or models on your own hardware?
 >
 > **You:** I have ChatGPT Plus, a Kimi account, and Ollama runs on my PC.
 >
 > **Claude:** Then you get three starters. One question for all of them: should they ask
-> you before they change files or run commands? I recommend yes. You can also have them
-> never ask; then every action runs at once.
+> you before they change files or run commands? I recommend yes. Or they ask too, but you
+> can switch the questions off during a session.
 >
 > **You:** ask
 >
@@ -417,14 +472,15 @@ What it can set up:
 - The plugins agent teams build on: skilletor and superpowers (both required),
   mattpocock-skills (an optional extra).
 - One starter per provider you pick, for example `claude_with_kimi`. Type it in any
-  terminal instead of `claude`; it takes the same arguments.
-- If you want it, `claude_with_danger`: Claude Code as usual, with every permission
-  question skipped.
+  terminal instead of `claude`; it takes the same arguments. Always start Claude Code with
+  your starter, also after `/exit` and in another folder: plain `claude` runs without the
+  provider. The kit's commands name it whenever they ask for a restart.
 - Starters for models on your own machine, or on a model server in your network that
   speaks the Anthropic Messages API.
 - On Windows, if you want it, an entry "Configure agents" (named in your language) in your
   own Start menu: a click starts Claude Code with `/agent-setup` in your home folder, or in
-  your admin's folder once you have one. No administrator rights are needed.
+  your admin's folder once you have one. No administrator rights are needed. The hand-over
+  of `/agent-setup` adds one entry per team that just opens it.
 
 Nothing is installed or changed without your yes. A few things are yours to do: you
 paste each API key into a text editor that opens for it, you sign in to ChatGPT in your
@@ -523,11 +579,10 @@ What is proven, and what is not yet:
   code); the lab and the blog posts became cards on the admin's board. Ways 2 and 3 of
   handing work over (a running session, a headless run) are not exercised. On macOS and
   Windows only the automated tests have run.
-- Until its standalone binary is switched on, the plugin the kit brings along needs a
-  runtime: skilletor needs Node.js 18 or newer. The kit's own commands are TypeScript on
-  a shared Bun runtime (getty-bun), started by small bash files, and use neither
-  Node.js nor Python; the team check reads agent files, skill folders and
-  `settings.json` as text.
+- The kit's own commands and skilletor are TypeScript on a shared Bun runtime (getty-bun),
+  started by small bash files; the first start fetches it into `~/.getty`. Neither uses
+  Node.js nor Python; the team check reads agent files, skill folders and `settings.json`
+  as text.
 - Six of the twelve providers are set up from their documentation and not yet tried with
   the kit ([Providers](#providers)).
 
@@ -545,8 +600,7 @@ What is proven, and what is not yet:
    the home folder: the area that covers the rest, or the optional assistant. Done for the
    admin and for software, a family and a folder without code. An area whose topic has a
    card (a homelab with an agent for each system; writing to publish; everyday Windows
-   problems) is built from that card, with no real run yet. Still to come: the assistant's
-   subagents for this computer (until then it holds a card for it), `pipeline` (material
+   problems) is built from that card, with no real run yet. Still to come: `pipeline` (material
    that comes in to be processed) and a lead over several projects on one topic beside
    other areas. Until then each is a card on the admin's board.
 5. More boards: issue trackers.
@@ -612,7 +666,7 @@ in the plugin's `bin/` folder:
   address.
 
 - `ack-team` checks a finished team: every agent, every skill it names, the rules, the
-  board, and that every skill an agent names exists:
+  board, the ACK file, and that every skill an agent names exists:
 
   ```
   ack-team check
@@ -624,11 +678,13 @@ in the plugin's `bin/` folder:
   ack-proxy status
   ```
 
-- `ack-machine` puts the entry "Configure agents" into your Start menu on Windows, shows the
-  entries it made (`--show`) and removes them again; on Linux and macOS it does nothing:
+- `ack-machine` puts the entry "Configure agents" into your Start menu on Windows, and one
+  per team that opens its folder (`--open --dir`); it shows the entries it made (`--show`)
+  and removes them again; on Linux and macOS it does nothing:
 
   ```
   ack-machine shortcut --name "Configure agents"
+  ack-machine shortcut --open --dir "C:\Users\sam\tax-2026" --name "Open tax-2026"
   ```
 
 - `ack-feedback` lists the kit's sessions and writes the export described in
@@ -639,6 +695,23 @@ in the plugin's `bin/` folder:
   session 3f2a9c1e-5b7d-4e8a-9c0f-1a2b3c4d5e6f
   hidden  token    3
   ```
+
+## Dependencies, Codex and Hermes
+
+The kit declares skilletor and superpowers as dependencies. Claude Code installs
+superpowers, a plugin of another marketplace (the built-in `anthropic-plugin-directory`),
+only when the marketplace that lists the kit allows it (`allowCrossMarketplaceDependenciesOn`)
+or you have installed it yourself. The kit is listed in the `getty` marketplace
+(`https://github.com/Getty/marketplace.git`); whether superpowers comes along depends on
+that allowance there. Without superpowers the kit
+does not load on Claude Code, so none of its commands can offer it: install it yourself
+(`claude plugin install superpowers`, then `/reload-plugins`).
+
+On Codex and Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the
+brainstorming runs much worse; install superpowers there yourself
+(`codex plugin add superpowers@openai-curated-remote`,
+`hermes plugins install obra/superpowers --enable`; both forms come from those tools'
+documentation and source, not run on a host).
 
 ## Platforms
 
@@ -669,9 +742,9 @@ The commands sit in the plugin's `bin/` folder; Claude can run them for you.
 5. On Windows, if `/agent-machine` put an entry into your Start menu:
    `ack-machine shortcut --remove` removes every entry the kit made, whatever its name
    (`ack-machine shortcut --show` lists them). An entry the kit did not make stays.
-6. In Claude Code: `/plugin uninstall agent-construction-kit@getty-next`.
+6. In Claude Code: `/plugin uninstall agent-construction-kit@getty`.
    skilletor is a plugin of its own; if no team of yours uses it any more:
-   `/plugin uninstall skilletor@getty-next`.
+   `/plugin uninstall skilletor@getty`.
 
 claude-code-proxy, if you installed it, is a program of its own: remove it the way you
 installed it (with Homebrew: `brew uninstall claude-code-proxy`).
