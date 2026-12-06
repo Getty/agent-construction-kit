@@ -405,6 +405,16 @@ class DoctorTest(Sandbox):
         self.assertNotIn("wrapper:ollama", out)
         self.assertIn("wrapper-dir\tok\t", out)
 
+    def test_a_setup_starter_is_warn_and_install_replaces_it(self):
+        # SETUP-PROVIDER.md has the AI write claude_with_<name> before the kit is there; doctor
+        # names it, so /agent-machine installs the kit's (mutation: drop the doctor line)
+        self.good()
+        self.fake("claude_with_zai", "#!/usr/bin/env bash\n# agent-construction-kit setup-provider v1 provider=zai\nexec claude \"$@\"\n")
+        out = self.doc().stdout
+        self.assertIn("wrapper:zai\twarn\t", out)
+        self.assertIn("claude_with_zai (the starter from the setup guide; ack-wrappers install replaces it)", out)
+        self.assertNotIn("wrapper:zai\tinfo", out)
+
     def test_wrapper_dir_off_path_is_warn(self):
         self.good()
         out = self.doc().stdout

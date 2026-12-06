@@ -24,7 +24,9 @@ means the kit's own files are incomplete. Then offer to reinstall the kit
 `claude plugin install agent-construction-kit@getty`) and start over in a new Claude Code
 session. Exit 1 with no lines and stderr starting with `getty-bun:`: the starter could not
 load Bun (often neither curl nor wget): pass the message on word for word, have one
-installed with a yes, run again. Statuses: `ok`, `missing`, `warn`, `info`.
+installed with a yes, run again; a package command it names (`sudo apt-get install ...`)
+you show the user and run only after their yes, or they type it themselves with `! ` in
+front. Statuses: `ok`, `missing`, `warn`, `info`.
 
 | Line | Status | Meaning and next step |
 |---|---|---|
@@ -47,6 +49,7 @@ installed with a yes, run again. Statuses: `ok`, `missing`, `warn`, `info`.
 | `kit-data` | `warn` | the starters run an older copy of the kit's files than the plugin has (it updated since); take one `wrapper:<name>` line with status `ok` and run `install <name> --permissions <mode>` with the permissions it shows, which refreshes the copy for every starter (no such line: nothing runs the copy; leave it) |
 | `wrapper:<name>` | `ok` | a starter made by the kit, with its permissions |
 | `wrapper:<name>` | `info` | a file of that name the kit did not make (`foreign`) |
+| `wrapper:<name>` | `warn` | the starter `SETUP-PROVIDER.md` had written (`setup`); step 2 of [machine.md](machine.md): `install` replaces it, with a backup |
 
 ### ack-wrappers
 
@@ -57,7 +60,8 @@ error or unknown provider; 3 a foreign file is in the way, nothing changed.
 
 - `wrapper<TAB>installed|updated<TAB><name><TAB><path>`: the starter is in place. On
   Windows a `cmd<TAB>...` line follows for the `.cmd` file next to it.
-- `backup<TAB><path><TAB><backup path>`: with `--replace`, the old file was kept there.
+- `backup<TAB><path><TAB><backup path>`: with `--replace`, or without it for a `setup`
+  starter (below), the old file was kept there.
 - `note<TAB>untested<TAB><name>`: this definition follows the provider's documentation,
   but nobody has tried it with the kit yet. Tell the user exactly that: "I set it up
   the way the provider describes it; it has not been tried with this kit, so it may
@@ -105,6 +109,7 @@ any long piece of the key in a reason shows as `***`:
 | Reason starts with | What to tell the user, and the next step |
 |---|---|
 | `no wrapper installed at` | the starter is not there yet; run `install` for it yourself |
+| `the setup starter at` | the starter from `SETUP-PROVIDER.md` (state `setup`); run `install` for it yourself, then test again |
 | `no key yet` | the key is missing; `key-edit` as in step 2 of [machine.md](machine.md) |
 | `the account has no credit` | the key works, but the account at the provider has no balance or no active plan; they top it up there, then test again |
 | `the provider rejected the key` | the key is wrong, expired or without credit; ask them to check it on the provider's website, then `key-edit` again to replace it |
@@ -147,8 +152,8 @@ definition is a local model that needs none).
 `local<TAB><url><TAB><model>` per model. No line: no server found. The probe needs no
 curl: it asks over HTTP itself.
 
-`ack-wrappers uninstall <name>` removes a starter the kit made (`wrapper<TAB>removed<TAB>...`);
-for a foreign file it exits 3 and leaves it alone. `ack-wrappers dir` prints
+`ack-wrappers uninstall <name>` removes a starter the kit made (`wrapper<TAB>removed<TAB>...`),
+a `setup` one with a backup; for a foreign file it exits 3 and leaves it alone. `ack-wrappers dir` prints
 `dir<TAB>ok|missing<TAB><folder>`: where starters go, and whether that is on PATH.
 
 ## How a starter works
@@ -159,6 +164,14 @@ provider and permissions. It runs `claude-with` from the kit's data directory
 (`ACK_DATA_DIR`, default `~/.local/share/agent-construction-kit`), which loads the
 provider definition, finds the key, sets the environment and starts `claude` with the
 user's arguments.
+
+Before the kit is there, `SETUP-PROVIDER.md` has the AI write a starter of the same name in
+the same folder, which sets the variables itself; its second line is
+`# agent-construction-kit setup-provider v1` (`rem` in its `.cmd`). `list` shows it as
+`setup`, not `installed`, and `test` does not run it: it is not done yet. `install` replaces
+it without asking or `--replace` and keeps a `.bak-<date>` copy (a key may have gone in);
+tell the user: "your starter from the setup is replaced by the kit's; you keep typing
+`claude_with_<name>`."
 
 The starter folder is the first of: `--dir`; the folder of a `claude_with_*` already on
 PATH, unless it belongs to a version manager (a path with `.nvm`, `.volta`, `.asdf`,

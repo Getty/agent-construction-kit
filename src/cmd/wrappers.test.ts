@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { loadProvider } from "../lib/index.ts";
 import { Sandbox } from "../lib/testlib.ts";
 import { maskKey, modelIds, runWrappers } from "./wrappers.ts";
 import { repoRoot, runIn } from "./testcmd.ts";
@@ -13,6 +14,31 @@ const bindir = () => join(sb.home, ".local", "bin");
 const conf = (p = "") => join(sb.home, ".config/agent-construction-kit", p);
 const env = (extra = {}) => sb.env({ OSTYPE: "linux-gnu", SHELL: "/bin/bash", ...extra });
 const aw = (argv: string[], extra = {}) => runIn(runWrappers, argv, env(extra));
+
+/** The starter template of SETUP-PROVIDER.md step 3 for bash or cmd, read from the guide itself. */
+function template(lang: "bash" | "bat"): string {
+  const guide = readFileSync(join(repoRoot, "SETUP-PROVIDER.md"), "utf8");
+  const m = new RegExp(`^\`\`\`${lang}\n([\\s\\S]*?)^\`\`\``, "m").exec(guide);
+  if (m === null) throw new Error(`SETUP-PROVIDER.md has no ${lang} block`);
+  return m[1]!;
+}
+/** The guide's rule: <...> from the definition, a line whose definition line is missing left out, the empty key only with API_KEY_EMPTY=1. */
+function render(lang: "bash" | "bat", name: string): string {
+  const prov = loadProvider(name, join(repoRoot, "share"), env());
+  const out: string[] = [];
+  for (const line of template(lang).split("\n")) {
+    if (lang === "bash" && line === "export ANTHROPIC_API_KEY=''" && prov.get("API_KEY_EMPTY") !== "1") continue;
+    let missing = false;
+    const filled = line.replace(/<([A-Za-z_]+)>/g, (_, k: string) => {
+      if (k === "name") return name;
+      const v = prov.get(k);
+      if (v === "") missing = true;
+      return v;
+    });
+    if (!missing) out.push(filled);
+  }
+  return out.join(lang === "bat" ? "\r\n" : "\n");
+}
 
 beforeEach(() => {
   for (const d of [bindir(), conf(), join(sb.home, ".local/share"), join(sb.home, ".local/state")]) rmSync(d, { recursive: true, force: true });
@@ -209,6 +235,83 @@ describe("ack-wrappers", () => {
     expect(r.code).toBe(1);
     expect(r.out).toBe(`test\tmissing\tno wrapper installed at ${join(bindir(), "claude_with_minimax")} — run: ack-wrappers install minimax\n`);
     for (const bad of ["abc", "0", "-3", "1.5", "08"]) expect((await aw(["test", "minimax"], { ACK_TEST_TIMEOUT: bad })).code).toBe(2);
+  });
+
+  test.skipIf(!posix)("a starter from SETUP-PROVIDER.md is setup in list and test; install and uninstall keep a .bak of it", async () => {
+    mkdirSync(bindir(), { recursive: true });
+    const wrapper = join(bindir(), "claude_with_minimax");
+    const text = render("bash", "minimax");
+    writeFileSync(wrapper, text, { mode: 0o755 });
+    expect((await aw(["list"])).out).toContain(`minimax\tsetup\t-\t${wrapper}\t`);
+    const t = await aw(["test", "minimax"]);
+    expect(t.code).toBe(1);
+    expect(t.out).toBe(`test\tmissing\tthe setup starter at ${wrapper} is not the kit's yet — run: ack-wrappers install minimax\n`);
+    const r = await aw(["install", "minimax"]);
+    expect(r.code).toBe(0);
+    const out = r.out.split("\n");
+    expect(out[0]).toMatch(new RegExp(`^backup\\t${wrapper}\\t${wrapper}\\.bak-\\d{4}-\\d\\d-\\d\\d$`));
+    expect(out[1]).toBe(`wrapper\tinstalled\tminimax\t${wrapper}`);
+    expect(readFileSync(out[0]!.split("\t")[2]!, "utf8")).toBe(text);
+    expect(readFileSync(wrapper, "utf8").split("\n")[1]).toBe("# agent-construction-kit wrapper v1 provider=minimax permissions=ask");
+    expect((await aw(["list"])).out).toContain(`minimax\tinstalled\task\t${wrapper}\t`);
+    // uninstall of a setup starter: the same backup, then it is gone
+    writeFileSync(wrapper, text, { mode: 0o755 });
+    const u = await aw(["uninstall", "minimax"]);
+    expect(u.code).toBe(0);
+    expect(u.out).toMatch(new RegExp(`^backup\\t${wrapper}\\t${wrapper}\\.bak-[-\\d]+\\nwrapper\\tremoved\\tminimax\\t${wrapper}\\n$`));
+    expect(existsSync(wrapper)).toBe(false);
+  });
+
+  test.skipIf(!posix)("the bash starter of SETUP-PROVIDER.md sets the kit's values, and refuses to start without the key", () => {
+    sb.fakeBun("claude", "console.log(JSON.stringify({ argv: process.argv.slice(2), env: process.env }))");
+    for (const name of ["minimax", "openrouter"]) {
+      const prov = loadProvider(name, join(repoRoot, "share"), env());
+      const keyVar = prov.get("KEY_VAR");
+      const text = render("bash", name);
+      expect(text).not.toMatch(/<[A-Za-z_]+>/);
+      expect(text.split("\n")[1]).toBe(`# agent-construction-kit setup-provider v1 provider=${name}`);
+      const f = join(sb.root, `claude_with_${name}`);
+      writeFileSync(f, text, { mode: 0o755 });
+      const base = { HOME: sb.home, PATH: `${sb.bin}:/usr/bin:/bin`, ANTHROPIC_API_KEY: "stale" };
+      const ok = Bun.spawnSync(["bash", f, "-p", "two words"], { env: { ...base, [keyVar]: "dummy-key-123" } });
+      expect(ok.exitCode).toBe(0);
+      const seen = JSON.parse(ok.stdout.toString()) as { argv: string[]; env: Record<string, string> };
+      expect(seen.argv).toEqual(["-p", "two words"]);
+      expect(seen.env["ANTHROPIC_AUTH_TOKEN"]).toBe("dummy-key-123");
+      // every other variable the starter sets is the kit's own export, with the same value
+      const kit = new Map(prov.exports().map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+      const set = [...text.matchAll(/^export ([A-Z_]+)=/gm)].map((m) => m[1]!).filter((n) => !["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"].includes(n));
+      expect(set.length).toBeGreaterThan(5);
+      for (const n of set) expect(`${n}=${seen.env[n]}`).toBe(`${n}=${kit.get(n)}`);
+      expect(seen.env["ANTHROPIC_API_KEY"]).toBe(prov.get("API_KEY_EMPTY") === "1" ? "" : undefined);
+      const none = Bun.spawnSync(["bash", f], { env: base });
+      expect(none.exitCode).toBe(1);
+      expect(none.stdout.toString()).toBe("");
+      expect(none.stderr.toString()).toBe(`claude_with_${name}: ${keyVar} is not set in this terminal.\nclaude_with_${name}: add it as in step 2 of SETUP-PROVIDER.md, then open a new terminal.\n`);
+    }
+  });
+
+  test.skipIf(!posix)("on Windows the .cmd of SETUP-PROVIDER.md is setup too; install replaces it and keeps a .bak", async () => {
+    // Git Bash on Linux: OSTYPE msys, a bash on PATH for the .cmd to name
+    const win = { OSTYPE: "msys", PATH: `${sb.bin}:/usr/bin:/bin` };
+    mkdirSync(bindir(), { recursive: true });
+    const wrapper = join(bindir(), "claude_with_minimax");
+    const cmdf = `${wrapper}.cmd`;
+    const text = render("bat", "minimax");
+    expect(text).not.toMatch(/<[A-Za-z_]+>/);
+    expect(text.split("\r\n")[1]).toBe("rem agent-construction-kit setup-provider v1 provider=minimax");
+    writeFileSync(cmdf, text);
+    expect((await aw(["list"], win)).out).toContain(`minimax\tsetup\t-\t${wrapper}\t`);
+    expect((await aw(["test", "minimax"], win)).out).toStartWith("test\tmissing\tthe setup starter at ");
+    const r = await aw(["install", "minimax"], win);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`wrapper\tinstalled\tminimax\t${wrapper}\n`);
+    expect(r.out).toMatch(new RegExp(`backup\\t${cmdf}\\t${cmdf}\\.bak-[-\\d]+\\ncmd\\tinstalled\\tminimax\\t${cmdf}\\n`));
+    expect(readdirSync(bindir()).filter((n) => n.includes(".bak-")).map((n) => readFileSync(join(bindir(), n), "utf8"))).toEqual([text]);
+    expect((await aw(["list"], win)).out).toContain(`minimax\tinstalled\task\t${wrapper}\t`);
+    // the kit's bash file with a setup .cmd beside it: cmd and PowerShell still run the setup one
+    writeFileSync(cmdf, text);
+    expect((await aw(["list"], win)).out).toContain(`minimax\tsetup\t-\t${wrapper}\t`);
   });
 
   test("the repository root layout holds what the data copy needs", () => {

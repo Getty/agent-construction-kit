@@ -498,6 +498,8 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
       const p = (path ?? "").replaceAll("\r", "");
       if (st === "installed") emit(`wrapper:${n}`, "ok", `${p} (permissions ${perm})`);
       else if (st === "foreign") emit(`wrapper:${n}`, "info", `${p} (not made by this kit)`);
+      // written by the AI from SETUP-PROVIDER.md before the kit was there: not done yet
+      else if (st === "setup") emit(`wrapper:${n}`, "warn", `${p} (the starter from the setup guide; ack-wrappers install replaces it)`);
     }
   } else {
     emit("wrapper:list", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");

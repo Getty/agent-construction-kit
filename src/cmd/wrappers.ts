@@ -59,6 +59,8 @@ import { launchable } from "../lib/winexec.ts";
 import { guarded, Quit, type Ctx } from "./console-io.ts";
 
 const MARK = "agent-construction-kit wrapper v1";
+/** Line 2 of the starter SETUP-PROVIDER.md has the AI write before the kit is installed. */
+const SETUP_MARK = "agent-construction-kit setup-provider v1";
 const PROMPT = "Reply with the single word OK";
 const WIN = process.platform === "win32";
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -451,7 +453,7 @@ class Wrappers {
 
   // ---- state of a wrapper file ----
 
-  private fileState(f: string): { state: "absent" | "installed" | "foreign"; perm: string } {
+  private fileState(f: string): { state: "absent" | "installed" | "setup" | "foreign"; perm: string } {
     if (isLink(f)) return { state: "foreign", perm: "-" };
     if (!present(f)) return { state: "absent", perm: "-" };
     if (!isFile(f)) return { state: "foreign", perm: "-" };
@@ -469,7 +471,16 @@ class Wrappers {
       if (sp >= 0) perm = perm.slice(0, sp);
       return { state: "installed", perm };
     }
+    // the starter of SETUP-PROVIDER.md: the kit replaces it, keeping a backup in case a key went in after all
+    if (l2.startsWith(`# ${SETUP_MARK}`) || l2.startsWith(`rem ${SETUP_MARK}`)) return { state: "setup", perm: "-" };
     return { state: "foreign", perm: "-" };
+  }
+
+  /** The state of a starter: the bash file's, but `setup` when a setup .cmd sits beside it on Windows, since cmd and PowerShell run that one. */
+  private starterState(file: string): { state: "absent" | "installed" | "setup" | "foreign"; perm: string } {
+    const st = this.fileState(file);
+    if (st.state !== "foreign" && this.isWindows && this.fileState(`${file}.cmd`).state === "setup") return { state: "setup", perm: "-" };
+    return st;
   }
 
   private wrapperText(name: string, perm: string, data: string): string {
@@ -826,7 +837,7 @@ class Wrappers {
         }
       }
       const file = `${this.findWrapperDir(n)}/claude_with_${n}`;
-      const st = this.fileState(file);
+      const st = this.starterState(file);
       this.out(`${n}\t${st.state}\t${st.perm}\t${file}\t${desc}`);
     }
     return 0;
@@ -900,7 +911,11 @@ class Wrappers {
       }
       const s = this.fileState(p);
       let st = "installed";
-      if (s.state === "foreign") {
+      if (s.state === "setup") {
+        const b = this.backup(p);
+        if (b === null) return 1;
+        this.out(b);
+      } else if (s.state === "foreign") {
         if (this.opts.replace) {
           const b = this.backup(p);
           if (b === null) return 1;
@@ -954,7 +969,12 @@ class Wrappers {
     for (const p of files) {
       const kind = p === cmdf ? "cmd" : "wrapper";
       const s = this.fileState(p).state;
-      if (s === "installed") {
+      if (s === "setup") {
+        const b = this.backup(p);
+        if (b === null) return 1;
+        this.out(b);
+        this.out(`${kind}\tremoved\t${name}\t${p}`);
+      } else if (s === "installed") {
         rmSync(p, { force: true });
         this.out(`${kind}\tremoved\t${name}\t${p}`);
       } else if (s === "absent" && kind === "wrapper") this.out(`wrapper\tabsent\t${name}\t${p}`);
@@ -1304,7 +1324,12 @@ class Wrappers {
     this.opts.perm = "";
     this.select(name);
     const file = `${this.findWrapperDir(name)}/claude_with_${name}`;
-    if (this.fileState(file).state !== "installed") {
+    const st = this.starterState(file).state;
+    if (st === "setup") {
+      this.out(`test\tmissing\tthe setup starter at ${file} is not the kit's yet — run: ack-wrappers install ${name}`);
+      return 1;
+    }
+    if (st !== "installed") {
       this.out(`test\tmissing\tno wrapper installed at ${file} — run: ack-wrappers install ${name}`);
       return 1;
     }
