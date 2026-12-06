@@ -178,3 +178,4 @@ before assigning or reviewing, look up touched/planned paths in `OWNERS` (the lo
 fixing unknown ownership in `OWNERS` first. One card per result, not per owner. Configuration or docs need a selected
 owner rule in `OWNERS`, for a specialist or `main`. The main or coordinator never bypasses or overrides
 `OWNERS`; registry upkeep follows its mapped writer. Map the changelog with the committer in `OWNERS` when selected.
+A large application split by path, with the committer as dispatcher: [team-patterns.md](team-patterns.md).

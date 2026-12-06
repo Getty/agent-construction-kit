@@ -115,7 +115,7 @@ Fill it like this:
   and its quick part; CI on platforms this machine lacks: "Every report names the platforms that
   ran." A rule of an existing `CLAUDE.md` that is such a hazard moves here and leaves one line in
   `CLAUDE.md` pointing to the rules file. Accounts, portals or personal documents here: always
-  the secrets hazard of [team-without-code.md](team-without-code.md). None found: no section.
+  the secrets hazard of [team-without-code.md](team-without-code.md). How to word one: [more/team-practice.md](more/team-practice.md). None found: no section.
 - `headless` `on`: one line "Starting sessions from a session: skills `claude-headless`
   and `model-routing`."
 

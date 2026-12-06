@@ -2003,5 +2003,68 @@ class SkillTest(Sandbox):
         self.assertIn("/plugin marketplace add https://github.com/Getty/marketplace.git", read(README))
 
 
+    # c62: team practice and the finished team references
+
+    def test_team_practice_is_linked_from_its_three_readers(self):
+        for name in ("team-patterns.md", "team-rules.md", "team-analysis.md"):
+            self.assertIn("more/team-practice.md", read(REFS / name), name)
+        rules = squash(read(REFS / "team-rules.md"))
+        hazards = rules.partition("- **Hazards**:")[2].partition("- **")[0]
+        self.assertIn("[more/team-practice.md](more/team-practice.md)", hazards)
+        analysis = squash(read(REFS / "team-analysis.md"))
+        self.assertIn("[more/team-practice.md](more/team-practice.md)", analysis)
+        self.assertTrue((REFS / "more" / "team-practice.md").is_file())
+
+    def test_a_hazard_is_worded_as_mechanism_trap_and_fix(self):
+        text = squash(read(REFS / "more" / "team-practice.md"))
+        section = text.partition("## Wording the hazards")[2].partition("## Settings")[0]
+        for words in ("The mechanism, not the moral",
+                      "The trap that makes the wrong thing look right",
+                      "The fix in one clause, with its command"):
+            self.assertIn(words, section)
+
+    def test_team_practice_holds_codex_settings_and_the_live_check(self):
+        text = squash(read(REFS / "more" / "team-practice.md"))
+        self.assertIn("`.codex/agents/*.toml`", text)
+        self.assertIn("Write `name` with underscores (`<prefix>_worker`)", text)
+        self.assertIn("never create it, never put a decision into it, never commit it", text)
+        self.assertIn("`.claude/settings.local.json`", text)
+        self.assertIn("It answers without calling the `Skill` tool: its `skills:` loaded", text)
+        self.assertIn("It reaches for `Skill`: they did not", text)
+
+    def test_team_practice_audits_an_existing_team(self):
+        text = squash(read(REFS / "more" / "team-practice.md"))
+        audit = text.partition("## An existing team")[2]
+        for words in ("Commit, changelog or release skills on a worker, test-writer or doc-writer: remove them",
+                      "A doc-writer briefed with a whole release skill only for the documentation format: "
+                      "brief the skill that describes the format instead",
+                      "the old `kanban-issues-karr-cli`: a working role gets `kanban-issues-karr-ticket`",
+                      "A read-only release checker: the pattern is the release-manager",
+                      "A project rules file that repeats a skill or a house rule"):
+            self.assertIn(words, audit)
+
+    def test_the_dispatcher_routes_by_owners_and_is_the_only_committer(self):
+        text = squash(read(REFS / "team-patterns.md"))
+        section = text.partition("## A large application: owners by path and a dispatcher")[2]
+        for words in ("Not for a library or a small service",
+                      "The dispatcher is the committer, `<prefix>-release-manager`, so it stays the only one that commits",
+                      "which owner a path has, looked up in `OWNERS`",
+                      "never a copy in its body",
+                      "its description names the routing and the gates, no paths",
+                      "the dispatcher names the split and starts no agent"):
+            self.assertIn(words, section)
+
+    def test_adr_numbers_rise_from_0001_and_are_never_reused(self):
+        text = squash(read(REFS / "team-patterns.md"))
+        self.assertIn("Numbers rise from `0001`, on from the highest ADR; a number is never reused.", text)
+
+    def test_no_maintainer_specific_team_names_in_the_skills(self):
+        for p in (ROOT / "skills").rglob("*"):
+            if p.is_file():
+                low = read(p).lower()
+                for bad in ("karr-foundation", "getty-agent-team", "author::getty"):
+                    self.assertNotIn(bad, low, "%s names %r" % (p.relative_to(ROOT), bad))
+
+
 if __name__ == "__main__":
     unittest.main()

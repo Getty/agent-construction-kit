@@ -65,7 +65,7 @@ setup-conversation.md; only after the scan's question `ack-team check`, then say
 the check's findings and what the user asks for, as for a new team: questions, a plan naming the fixes and their one
 commit (made only after this yes), build order, Verification, the commit, the full hand-over. An existing agent file
 changes only with its own yes. A rules file starting with `<!-- ack: ... -->` keeps the earlier answers; ask only
-about what the user wants changed.
+about what the user wants changed. Beyond the check: [more/team-practice.md](more/team-practice.md).
 
 ## From one sentence to a structure
 

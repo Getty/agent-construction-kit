@@ -2,10 +2,13 @@
 
 Templates for the patterns of the table in [team-agents.md](team-agents.md) that need a reason
 of their own; fill the placeholders as there (`<project>`, `<base>`, `<card lines>`, `<where findings go>`).
+Practice for any team (wording hazards, Codex, the live check, an existing team):
+[more/team-practice.md](more/team-practice.md).
 
 ## Contents
 
 - Templates
+- A large application: owners by path and a dispatcher
 
 ## Templates
 
@@ -52,6 +55,11 @@ You are the <prefix>-doc-writer for **<project>**. Write as <where the format is
 described> says. Never commit. <card lines> Apply the skills above silently.
 ```
 
+The `adr-auditor` records a decision only where one was made on purpose: a choice touching the
+public interface, a seam between parts or a mechanism across the project, and a deliberate keep
+(a structure a review was tempted to change and the project kept). Local style, naming and code
+used once get none. The project's ADR format skill, if it has one, joins its `skills:`.
+
 ```markdown
 ---
 name: <prefix>-adr-auditor
@@ -61,7 +69,27 @@ skills:
   - <prefix>-core
   - <base>
 ---
-You are the <prefix>-adr-auditor for **<project>**. Walk the structure (modules, seams, data
-shapes), confirm each reason from git history and code; old plans only confirm. Number from the
-highest ADR. Report ADRs written and gaps left. Never commit. <card lines> Apply the skills above silently.
+You are the <prefix>-adr-auditor for **<project>**. Walk the structure first (modules, seams, data
+shapes; in a fork, the diff to its upstream lists the decisions), then confirm each reason from git
+history, the code and the board; old plans only confirm. Write an ADR for a deliberate choice or a
+deliberate keep, never for style or naming. Numbers rise from `0001`, on from the highest ADR; a
+number is never reused. A decision another repository owns becomes a card there, not an ADR
+here. Report ADRs written and gaps left. Never commit. <card lines> Apply the skills above silently.
 ```
+
+## A large application: owners by path and a dispatcher
+
+An application too large for one worker per part splits by the paths each agent owns, not by
+activity: one agent per surface (`<prefix>-web`, `<prefix>-cli`, `<prefix>-schema`,
+`<prefix>-auth`, `<prefix>-frontend`), each with its rows in `OWNERS`. Not for a library or a
+small service: three good agents beat fourteen thin ones; every path needs an obvious owner, and
+an unclear owner is worse than no split.
+
+The dispatcher is the committer, `<prefix>-release-manager`, so it stays the only one that
+commits; with `committer` `main` or `user` the main agent dispatches and the commit stays where
+that line puts it. Its body gains two jobs. It routes: which owner a path has, looked up in
+`OWNERS`, the routing table ([team-ownership.md](team-ownership.md)), never a copy in its body;
+its description names the routing and the gates, no paths. It gates: the project's pre-commit and
+release-readiness checklists, written in its body. It writes no feature code and pushes only
+where the project rules allow it. A task across two surfaces: the main agent starts both owners
+in parallel when their paths do not overlap; the dispatcher names the split and starts no agent.

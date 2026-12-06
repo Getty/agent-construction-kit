@@ -2,6 +2,15 @@ Revision history for agent-construction-kit
 
 {{$NEXT}}
 
+    - Team building takes over general practice: a dispatcher beside the
+      domain specialists for a large application (it routes by owners and is
+      the only committer), the ADR-auditor method (numbers rise from 0001
+      and are never reused), hazards worded as mechanism, trap and fix,
+      settings.local.json, Codex agents, a live check of a briefed agent,
+      and an audit when a team already exists. The new reference
+      more/team-practice.md holds them; nothing in it is tied to one
+      maintainer's names.
+
     - superpowers now comes from claude-plugins-official: the manifest
       names superpowers@claude-plugins-official, and the settings the kit
       writes enable that name and know that marketplace. If /plugin does not
