@@ -2,6 +2,13 @@ Revision history for agent-construction-kit
 
 {{$NEXT}}
 
+    - The admin can run a bulk job: one change in many areas under one yes
+      for its scope, as a fourth way of handing work to an area. It is the
+      one named exception to "never edit, commit or push in an area's
+      folder"; push, tag, release and publishing stay outside it, and
+      ack-team check runs before and after in each area. The new reference
+      more/admin-bulk-job.md holds the steps.
+
     - Team building takes over general practice: a dispatcher beside the
       domain specialists for a large application (it routes by owners and is
       the only committer), the ADR-auditor method (numbers rise from 0001

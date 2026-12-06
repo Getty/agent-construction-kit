@@ -2003,6 +2003,41 @@ class SkillTest(Sandbox):
         self.assertIn("/plugin marketplace add https://github.com/Getty/marketplace.git", read(README))
 
 
+    # c61: the bulk job, the one exception to the admin's folder rule
+
+    def test_the_bulk_job_is_the_named_exception_in_the_admin_prose_and_rules_template(self):
+        admin = squash(read(REFS / "kind-admin.md"))
+        self.assertIn("It never edits, commits or pushes in an area's folder", admin)
+        self.assertIn("The one exception is the bulk job (way 4).", admin)
+        self.assertIn('the admin writes only a card, save a bulk job in the scope the user said yes to, '
+                      'never a push.', admin)
+        self.assertIn("[more/admin-bulk-job.md](more/admin-bulk-job.md)", admin)
+        self.assertIn("the one exception to the folder rule; never a push or tag", admin)
+
+    def test_the_bulk_job_text_holds_one_yes_for_its_scope_and_the_gates(self):
+        text = squash(read(REFS / "more" / "admin-bulk-job.md"))
+        for words in ("the one exception to \"never edit, commit or push in an area's folder\"",
+                      "only under one yes of the user, given for its scope",
+                      "in which areas", "(this session itself in each area's folder, or a headless run there)",
+                      "what it costs", "whether each area gets a local commit",
+                      "with no question per area or per run",
+                      "Anything outside it is a new question",
+                      "Never with that yes: push, tag, release, publishing",
+                      "first `ack-team check \"<folder>\"`",
+                      "Then `ack-team check \"<folder>\"` again",
+                      "This job's card holds one line per area: folder, check before and after",
+                      "A failure stops only its own area, left as it is: report it, go on with the next"):
+            self.assertIn(words, text)
+
+    def test_the_bulk_job_names_no_command_but_ack_team_check(self):
+        text = read(REFS / "more" / "admin-bulk-job.md")
+        real = {p.name for p in (ROOT / "bin").iterdir() if p.name.startswith("ack-")}
+        self.assertIn("ack-team", real)
+        named = set(re.findall(r"\back-[a-z]+(?: [a-z]+)?", text))
+        self.assertTrue(named)
+        for cmd in named:
+            self.assertEqual(cmd, "ack-team check", "the bulk job names %r" % cmd)
+
     # c62: team practice and the finished team references
 
     def test_team_practice_is_linked_from_its_three_readers(self):

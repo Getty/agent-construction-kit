@@ -231,7 +231,10 @@ this computer's care; that care becomes a team of its own when you want one (on 
 helper for each problem that comes back), built like any other area. If an admin already exists, no second one is
 built: start Claude in its folder (`cd assistant`, or the admin's folder, then `claude`)
 and type `/agent-setup` there. The admin never edits, commits or pushes in an area: work
-for an area goes there as a card, and you start Claude in that folder to have it done.
+for an area goes there as a card, and you start Claude in that folder to have it done. The
+one exception is a bulk job, one and the same change in several areas (a new kit version, a
+retired plugin): one yes from you covers its scope, the admin checks each area's team before
+and after and notes one line per area on its card, and it never pushes, tags or publishes.
 What the look noticed and you did not confirm, or the kit does not build yet, becomes a
 card on the admin's board: from then on, start Claude in the admin's folder, and type
 `/agent-setup` there to add a team or refresh what is there; in any folder with a team the
@@ -614,9 +617,9 @@ What is proven, and what is not yet:
   `ledger`, which already had a hand-made team, got only a `BOARD.md` (named in the
   plan); its own check still reports `settings` missing, which a card on the admin's
   board covers. Only today's kinds were built (software, a family, a folder without
-  code); the lab and the blog posts became cards on the admin's board. Ways 2 and 3 of
-  handing work over (a running session, a headless run) are not exercised. On macOS and
-  Windows only the automated tests have run.
+  code); the lab and the blog posts became cards on the admin's board. Ways 2 to 4 of
+  handing work over (a running session, a headless run, a bulk job) are not exercised. On
+  macOS and Windows only the automated tests have run.
 - The kit's own commands and skilletor are TypeScript on a shared Bun runtime (getty-bun),
   started by small bash files; the first start fetches it into `~/.getty`. Neither uses
   Node.js nor Python; the team check reads agent files, skill folders and `settings.json`

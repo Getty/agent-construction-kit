@@ -162,7 +162,7 @@ repositories are shared or public, and the admin is private to this computer.
   names (create it if missing), which changes no committed file; check again.
 - No committed file of the area names the admin; its rules header keeps `manager=none`. An
   existing team is not changed: steering it adds its `AREAS` row and this file only.
-- Its board stays its own; the admin writes cards there by way 1 of kind-admin.md.
+- Its board is its own: the admin writes a card there, files only in a bulk job (kind-admin.md).
 
 ## What is built, what becomes a proposal
 

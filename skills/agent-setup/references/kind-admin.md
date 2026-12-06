@@ -36,10 +36,10 @@ Its prefix is the folder's name; a clear admin's prefix is its field's name (`<l
 `~/<lab>-admin`), as its agents are named (`<lab>-proxmox`, `<lab>-scout`). Read first; a
 change to a system only on the user's yes.
 - It holds no other area's work: no area's files, code or notes live here. It reaches an
-  area only by the three ways below and never spawns an area's agents: they start only in
+  area only by the four ways below and never spawns an area's agents: they start only in
   a session in their own folder, with that folder's rules and skills.
-- It never edits, commits or pushes in an area's folder; its one write there is a card
-  (way 1), so that the area's team and its `OWNERS` decide there.
+- It never edits, commits or pushes in an area's folder, so that the area's team and its `OWNERS`
+  decide there: its one write there is a card (way 1). The one exception is the bulk job (way 4).
 - Its cards carry no customer data: "work on X" and the folder. The admin is the one place
   where all areas meet; the details stay on the area's board.
 
@@ -56,13 +56,13 @@ with karr; `board` and `outside_input` are answered as for any team) is:
 - `headless=off`; `headless=on` only when the plan names way 3 below: then build item 4
   installs `claude-headless` and `model-routing`, and the rules carry their line.
 
-Filled for the admin: `## Lanes` has the scout's row (a clear admin: its field's agents
-too). `## What the main agent does itself`: answers, `AREAS`, the board and the cards it
-hands to areas. `## Check and commits`: `ack-team check` is the check, since it holds each
-`AREAS` row to a finished team. `## Hazards` gains "Never edit, commit or push in an area's
-folder: that area's team and `OWNERS` decide there; the admin writes only a card." `OWNERS`
-([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`, `CLAUDE.md`, `OWNERS` and
-`.claude/` to `main`, a clear admin's field files to their agents.
+Filled for the admin: `## Lanes` has the scout's row (a clear admin: its field's agents too).
+`## What the main agent does itself`: answers, `AREAS`, the board and the cards it hands to areas.
+`## Check and commits`: `ack-team check` is the check, since it holds each `AREAS` row to a finished
+team. `## Hazards` gains "Never edit, commit or push in an area's folder: that area's team and
+`OWNERS` decide there; the admin writes only a card, save a bulk job in the scope the user said yes
+to, never a push." `OWNERS` ([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`,
+`CLAUDE.md`, `OWNERS` and `.claude/` to `main`, a clear admin's field files to their agents.
 
 `CLAUDE.md` gets team-rules.md's section and one line: "This folder <its own job> and steers
 the folders in `AREAS`; work for an area goes there as a card (skill `<prefix>-hub`)."
@@ -134,9 +134,9 @@ steered; never copy it.
 
 ## Handing work to an area
 
-Never edit, commit or push in an area's folder, and never start an area's agents here:
-that area's team, rules and `OWNERS` decide there. <The three ways of "Handing work to an
-area" in kind-admin.md, one line each, with this admin's board and folder name.>
+Never edit, commit or push in an area's folder but in a bulk job, nor start its agents here: its
+team, rules and `OWNERS` decide there. <The four ways of "Handing work to an area" in kind-admin.md,
+one line each, with this admin's board and folder; then "A bulk job" from more/admin-bulk-job.md.>
 
 ## Gates
 
@@ -149,7 +149,8 @@ area" in kind-admin.md, one line each, with this admin's board and folder name.>
 
 Derived like any team's ([team-agents.md](team-agents.md)): at least a read-only scout; a
 clear admin also its field's agents, by its topic card, with `<prefix>-hub` as their project
-skill. No agent edits an area's repository. Committer: the main agent.
+skill. No agent edits an area's repository. Committer: the main agent. With karr,
+`kanban-issues-karr-coordination` joins `skills:` ([team-board.md](team-board.md)).
 
 ```markdown
 ---
@@ -169,8 +170,6 @@ Report per area what is open, in progress and done, and what you could not read.
 here or in an area, through any tool, shell and MCP included. Apply the skills above silently.
 ```
 
-With karr, `kanban-issues-karr-coordination` joins `skills:` ([team-board.md](team-board.md)).
-
 ## Handing work to an area
 
 1. **A card**, always possible: with karr on the area's board (skill
@@ -181,10 +180,11 @@ With karr, `kanban-issues-karr-coordination` joins `skills:` ([team-board.md](te
    local sessions (list them, send one a message); the kit installs none. If one runs in that area's
    folder: send it the card, wait for its report, then accept the result from the area's board and
    its commit. Else way 1.
-3. **A headless run** in the area's folder, through the skill `claude-headless`, only after
-   the user's yes for this run, which names the folder, the permission mode and that the run
-   costs. It works the card there with that area's own team; the admin reads the result from
-   the area's board and its commit.
+3. **A headless run** in the area's folder through the skill `claude-headless`, only after the
+   user's yes for this run, naming the folder, the permission mode and that the run costs. It works
+   the card with the area's own team; the admin reads the result from its board and commit.
+4. **The bulk job** ([more/admin-bulk-job.md](more/admin-bulk-job.md)): the same change in several
+   areas under one yes for its scope, the one exception to the folder rule; never a push or tag.
 
 Work between two areas goes the same way, as a card the admin hands over: no direct route.
 
