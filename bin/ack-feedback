@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# ack-feedback: put a redacted export of the Claude Code sessions that ran a command of the
+# kit (/agent-setup, /agent-machine, /agent-tune) into one file, for the user to look at and
+# pass on. It reads only and sends nothing; it writes only that file.
+#   ack-feedback list
+#   ack-feedback write [--no-hosts] [--max-kb N] [SESSION...]
+# The sessions are the transcripts ${CLAUDE_CONFIG_DIR:-~/.claude}/projects/*/*.jsonl that ran
+# one of those commands, with their subagent files. Output is tab separated:
+#   session<TAB>ID<TAB>YYYY-MM-DD HH:MM<TAB>FOLDER<TAB>COMMANDS<TAB>FIRST
+#                                     list: one per session, newest first; the time of its
+#                                     last message (UTC), its folder (~ for home), the kit's
+#                                     commands it ran, its first message (80 characters)
+#   none<TAB>DIR                      no such session in DIR (exit 1)
+#   file<TAB>PATH<TAB>BYTES           write: the export, ~/ack-feedback-<UTC date>-<id>.md
+#                                     (a new name when one exists), mode 600 (POSIX;
+#                                     Windows: the home folder's ACL)
+#   session<TAB>ID                    write: each session in it (default: the newest; a
+#                                     SESSION is an id or the start of one)
+#   hidden<TAB>KIND<TAB>N             write: N pieces of KIND hidden: private-key,
+#                                     url-credentials, token, jwt, secret, email, home (shown
+#                                     as ~), user, and unless --no-hosts host (ssh config names,
+#                                     this machine, ssh/scp/rsync/git@ targets, names such as
+#                                     nas.lan; no plain word) and ip; secret is
+#                                     the value next to a name with key, token, secret, pass,
+#                                     pwd, auth, credential, cookie, session or private in it,
+#                                     token also a long mix of letters and digits without one
+#   cut<TAB>N                         write: the file reached --max-kb (default 2048, at
+#                                     least 16) and N entries were left out, which the file
+#                                     says too; the header always goes in whole, so with a
+#                                     header longer than the limit the file is larger
+# The file holds a header (kit, Claude Code, system, models, the ack-doctor lines), then each
+# session in order: user, assistant, tool calls (inputs cut at 600 characters), results (cut
+# at 15 lines), each secret as <hidden:KIND>. Exit codes: 0 ok, 1 no session of the kit or
+# the file could not be written, 2 usage error or an unknown SESSION.
+
+# The command itself is src/cmd/feedback.ts, bundled into dist/ack.js and run by the
+# getty-bun starter; this file stays the entry point and the header above describes it.
+# Git for Windows may hand over a backslash path (bash 'D:\x\ack-feedback').
+_slashes() { case "$OSTYPE" in msys*|cygwin*) REPLY="${1//\\//}" ;; *) REPLY="$1" ;; esac; }
+_slashes "${BASH_SOURCE[0]}"; _src="$REPLY"
+while [ -L "$_src" ]; do
+  _slashes "$(readlink "$_src")"; _t="$REPLY"
+  case "$_t" in
+    /*) _src="$_t" ;;
+    *) case "$_src" in */*) _src="${_src%/*}/$_t" ;; *) _src="./$_t" ;; esac ;;
+  esac
+done
+case "$_src" in */*) _dir="${_src%/*}" ;; *) _dir="." ;; esac
+if ! ack_root="$(cd "$_dir/.." 2>/dev/null && pwd)" || [ ! -f "$ack_root/bootstrap/getty-bun.sh" ]; then
+  echo "ack-feedback: cannot find the starter next to bin/." >&2
+  echo "ack-feedback: reinstall agent-construction-kit." >&2
+  exit 2
+fi
+exec sh "$ack_root/bootstrap/getty-bun.sh" run dist/ack.js feedback "$@"
