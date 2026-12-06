@@ -1,0 +1,430 @@
+# The skill index: skills from outside collections, beside the user's own sources and
+# Getty/skills. Plain data, read by the AI and by no program. It is a reserve to look a gap
+# up in, not a list to offer: propose a skill from it only for a gap, a task an agent of the
+# plan has to do that neither the model alone, the harness's built-in skills, the user's own
+# sources nor Getty/skills cover well, and name the gap in one sentence with the proposal
+# ("the agent writes contracts; nothing here knows NDA triage, so triage-nda"). No gap, no
+# proposal; never a topic's whole list; usually none to two per agent.
+# It is a list of checked candidates at a pin, never a promise: each collection was read at
+# the commit in `pin` (read, not run). At run time check freshness and licence again at the
+# source, then follow skill-search.md (who, address, revision, licence, what trust means);
+# nothing without the user's yes. Bind each skill to the agent that uses it, never globally.
+# A plain copy of a skill folder at the pin is the other way in (skill-search.md).
+# Probed 2026-12-06 with skilletor 0.9.0 in a sandbox: all thirteen sources added at these
+# pins with `path` as below, then skilletor available offered 102 skills, exactly the 102
+# listed (without path it offered K-Dense 177, Dean Peters 95, marketingskills 53, baoyu 23,
+# anthropics 19, pattern-making 1, and no skill from the plugin-subdirs, root-dirs and nested
+# ones); all 102 installed into one project and synced (11.3 MB); the Codex target was not tried.
+#
+# rule        the gap rule above, as data, so it is read with the entries
+# topics      the index's own topics, beside those of share/activities.yaml: one line each
+#             naming the user's work that points at it; the index's topics are no activities
+#             to offer; they only sort the reserve, and an agent gets a skill from it only for a gap
+# collections one entry per collection:
+#   id        short, stable; also a name for the skilletor source
+#   source    the repository
+#   maintainer who stands behind it
+#   pin       the commit that was read {sha, date, tag if one points at it}; a newer tag or
+#             branch is unread: read it before proposing it
+#   license   what was read; a skill that differs says so in its `note`
+#   form      how the repository lays its skills out: skills-dir: skills/<name>/ at the root |
+#             plugin-subdirs: <plugin>/skills/<name>/ | root-dirs: skill folders at the root
+#             (the root itself as path is an error) | nested: deeper, skills/<group>/<area>/<name>/
+#   complements another entry this one adds to, never replaces
+#   install   add: the link that pins the read commit; path: the listed skill folders, one
+#             `--path` each: `skilletor add <id> <add> --path <dir> --path <dir> ... --project`,
+#             so the source offers only what the index lists (without it a skills-dir source offers
+#             the whole collection, unread and unsafe skills too, and a plugin-subdirs, root-dirs
+#             or nested one nothing)
+#   plugin    what the plugin form brings beyond the skills, and its install command; skilletor
+#             brings skills only (no commands, MCP servers or hooks)
+#   risks     one line each, to tell the user before the yes
+#   skills    the reserve: {name, topic, use, lines of SKILL.md, bytes of the skill folder,
+#             note}; install one by name for a named gap, never the whole collection
+# same-names  a listed name that another source offers too lands in the same skills/<name>/
+#             folder, and skilletor refuses the second: take it from the collection in `prefer`,
+#             which lists it; with the listed `path` no second source offers the name, so this
+#             holds for a source added without `path`; a name outside the listed skills is not
+#             here, since nobody read it
+# pointers    repositories that fill a gap but are no skill to bind (a program, or skills that
+#             work only as a whole): name one when the user's work is its `gap`, check it fresh
+#             by skill-search.md and say why it is not listed; never installed from here
+# directories lists to browse when the user wants more; no skills of their own: every find
+#             gets the full checks of skill-search.md and its own yes
+
+rule: "Propose a skill from this index only for a gap: a task an agent of the plan has to do that neither the model alone, the harness's built-in skills, the user's own sources nor Getty/skills cover well; name the gap in one sentence with the proposal. No gap, no proposal; never a topic's whole list; usually none to two per agent."
+
+topics:
+  - {id: marketing, name: "Marketing your own offer", points: "the user sells a product, service or shop of their own and writes its pages, mails, posts or launches"}
+  - {id: product, name: "Product strategy and discovery", points: "the user builds a product and decides what comes next: customer interviews, priorities, specs, launch"}
+  - {id: science, name: "Science and statistics", points: "the user studies, researches or analyses data for a paper, thesis or report (beside the topic researcher)"}
+  - {id: office-admin, name: "Support, contracts, books and procedures", points: "the user runs a small business: answers customers, reads contracts, reconciles accounts, writes procedures"}
+  - {id: notes, name: "Notes and knowledge in Obsidian", points: "the user keeps notes in an Obsidian vault"}
+  - {id: leadership, name: "Leading a company or team", points: "the user leads a company or team: checks plans, takes hard decisions, prepares negotiations, sets how the company runs"}
+  - {id: creative, name: "Making things for pleasure", points: "the user writes a script, series or stage play, draws a comic from a text, keeps a figure the same over many pictures, or drafts sewing patterns"}
+
+collections:
+  - id: marketingskills
+    source: https://github.com/coreyhaines31/marketingskills
+    maintainer: "Corey Haines"
+    pin: {sha: 7f27586ad939437a79600c5643278073cdbc089d, date: 2026-12-04, tag: v2.14.31}
+    license: "MIT (LICENSE); no skill states another"
+    form: skills-dir
+    install:
+      add: https://github.com/coreyhaines31/marketingskills/tree/7f27586ad939437a79600c5643278073cdbc089d
+      path: [skills/product-marketing, skills/copywriting, skills/copy-editing, skills/content-strategy, skills/social, skills/launch, skills/pricing, skills/cro, skills/seo-audit, skills/emails, skills/customer-research, skills/competitor-profiling]
+    plugin: "all 53 skills as one plugin, nothing more: /plugin marketplace add coreyhaines31/marketingskills, /plugin install marketing-skills@marketingskills; Codex: codex plugin marketplace add coreyhaines31/marketingskills"
+    risks:
+      - "scripts only in conversion-tracking and reverse-engineer-marketing (fetches outside pages); neither is listed"
+      - "the README advertises partner tools, and some skills point at CLIs under tools/ that skilletor does not bring"
+      - "long descriptions, several sentences each: every installed skill costs in the catalogue"
+      - "product-marketing writes .agents/product-marketing.md into the project; the other skills read it first"
+    skills:
+      - {name: product-marketing, topic: marketing, use: "the context file the other skills build on; first", lines: 320, bytes: 29144}
+      - {name: copywriting, topic: marketing, use: "page copy without an AI tone", lines: 343, bytes: 69007}
+      - {name: copy-editing, topic: marketing, use: "tightening existing text", lines: 491, bytes: 47268}
+      - {name: content-strategy, topic: marketing, use: "what to write, in which order", lines: 444, bytes: 43389}
+      - {name: social, topic: social-media, use: "posts per platform", lines: 469, bytes: 125245}
+      - {name: launch, topic: marketing, use: "planning a product or feature launch", lines: 385, bytes: 34313}
+      - {name: pricing, topic: marketing, use: "prices and packages", lines: 295, bytes: 50084}
+      - {name: cro, topic: marketing, use: "a page that does not convert", lines: 198, bytes: 32653}
+      - {name: seo-audit, topic: marketing, use: "why a site does not rank", lines: 498, bytes: 82413}
+      - {name: emails, topic: marketing, use: "automated mail sequences", lines: 343, bytes: 39457}
+      - {name: customer-research, topic: marketing, use: "customer quotes and feedback, sorted", lines: 308, bytes: 53408}
+      - {name: competitor-profiling, topic: marketing, use: "dated profiles of competitors", lines: 442, bytes: 43761}
+
+  - id: pm-skills
+    source: https://github.com/phuryn/pm-skills
+    maintainer: "Pawel Huryn"
+    pin: {sha: 9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef, date: 2026-11-08, tag: v2.3.0}
+    license: "MIT (LICENSE; every plugin says MIT)"
+    form: plugin-subdirs
+    install:
+      add: https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef
+      path: [pm-product-strategy/skills/product-strategy, pm-product-strategy/skills/value-proposition, pm-product-discovery/skills/opportunity-solution-tree, pm-product-discovery/skills/interview-script, pm-product-discovery/skills/summarize-interview, pm-market-research/skills/user-personas, pm-product-discovery/skills/prioritize-features, pm-execution/skills/prioritization-frameworks, pm-execution/skills/create-prd, pm-execution/skills/pre-mortem, pm-go-to-market/skills/gtm-strategy, pm-go-to-market/skills/ideal-customer-profile]
+    plugin: "nine plugins that add commands (guided flows such as /discover; they do not run on Codex): /plugin marketplace add phuryn/pm-skills, /plugin install <plugin>@pm-skills; Codex: codex plugin marketplace add phuryn/pm-skills"
+    risks:
+      - "no scripts, hooks or MCP in the skills; with skilletor the guided commands stay out, the skills work alone"
+      - "last change 2026-11-08: check that it is still kept"
+      - "pm-ai-shipping holds three stubs that moved to another repository; none is listed"
+    skills:
+      - {name: product-strategy, topic: product, use: "a strategy canvas in nine parts", lines: 111, bytes: 4833}
+      - {name: value-proposition, topic: product, use: "a value proposition from jobs to be done", lines: 108, bytes: 5836}
+      - {name: opportunity-solution-tree, topic: product, use: "ordering discovery", lines: 64, bytes: 4281}
+      - {name: interview-script, topic: product, use: "preparing a customer interview", lines: 105, bytes: 4817}
+      - {name: summarize-interview, topic: product, use: "a transcript into structure", lines: 53, bytes: 2036}
+      - {name: user-personas, topic: product, use: "personas from data", lines: 69, bytes: 3047}
+      - {name: prioritize-features, topic: product, use: "a backlog by impact and effort", lines: 52, bytes: 2497}
+      - {name: prioritization-frameworks, topic: product, use: "nine ways to prioritise, for reference", lines: 77, bytes: 4455}
+      - {name: create-prd, topic: product, use: "a lean product spec", lines: 97, bytes: 7301}
+      - {name: pre-mortem, topic: product, use: "risks before the start", lines: 94, bytes: 4355}
+      - {name: gtm-strategy, topic: product, use: "bringing it to market", lines: 94, bytes: 4224}
+      - {name: ideal-customer-profile, topic: product, use: "who to win first", lines: 164, bytes: 6002}
+
+  - id: scientific-agent-skills
+    source: https://github.com/K-Dense-AI/scientific-agent-skills
+    maintainer: "K-Dense Inc., a company that also sells its own research service"
+    pin: {sha: 4c84072e38c381581b8217a314211d24cc20a4d3, date: 2026-11-30}
+    license: "MIT (LICENSE.md); each skill has its own license field and some differ (BSD-3-Clause, Apache-2.0, Unknown); all listed here say MIT"
+    form: skills-dir
+    install:
+      add: https://github.com/K-Dense-AI/scientific-agent-skills/tree/4c84072e38c381581b8217a314211d24cc20a4d3
+      path: [skills/statistical-analysis, skills/experimental-design, skills/statistical-power, skills/scientific-critical-thinking, skills/hypothesis-generation, skills/scientific-writing, skills/peer-review, skills/scholar-evaluation, skills/scientific-brainstorming, skills/paper-lookup, skills/exploratory-data-analysis, skills/scientific-visualization]
+    plugin: "no marketplace; a plugin.json without skills; the README installs by copying"
+    risks:
+      - "every listed skill tells the agent to cite the maintainer's own paper (arXiv 2609.00065) in the user's work and to fetch its URL: tell the user before the yes; a shortened copy the user owns can drop it"
+      - "own security scan (docs/security-report.json, 2026-11-30): only skills it rates safe are listed; three of them carry a LOW finding for that citation (scientific-writing, scientific-visualization, statistical-power); the scan certifies nothing"
+      - "skills the scan rates unsafe (keys plus network: literature-review, citation-management, research-lookup and others) are left out, and path keeps them out of skilletor available; propose none"
+      - "scripts in 11 of the 12 listed, several with pip installs; paper-lookup calls scholarly web APIs"
+      - "large: 67 to 266 kB per skill folder, the costliest collection here; bind per agent only"
+      - "the newest tag v2.72.0 (526ebce143bc326f44471554e33d66a19c840360) is older than the pin"
+    skills:
+      - {name: statistical-analysis, topic: science, use: "choosing a test, its assumptions, effect sizes", lines: 453, bytes: 120509}
+      - {name: experimental-design, topic: science, use: "planning an experiment before data", lines: 286, bytes: 66897}
+      - {name: statistical-power, topic: science, use: "sample size", lines: 225, bytes: 78425}
+      - {name: scientific-critical-thinking, topic: science, use: "weighing evidence and bias", lines: 235, bytes: 133159}
+      - {name: hypothesis-generation, topic: science, use: "forming testable hypotheses", lines: 290, bytes: 265933}
+      - {name: scientific-writing, topic: science, use: "writing a paper", lines: 381, bytes: 179722}
+      - {name: peer-review, topic: science, use: "reviewing a manuscript", lines: 317, bytes: 200981}
+      - {name: scholar-evaluation, topic: science, use: "judging scholarly work", lines: 318, bytes: 168672}
+      - {name: scientific-brainstorming, topic: science, use: "research ideas", lines: 304, bytes: 136460}
+      - {name: paper-lookup, topic: science, use: "finding papers through scholarly APIs (network)", lines: 316, bytes: 181405}
+      - {name: exploratory-data-analysis, topic: science, use: "a first look at a data set, local", lines: 311, bytes: 210866}
+      - {name: scientific-visualization, topic: science, use: "figures for publication", lines: 307, bytes: 204161}
+
+  - id: knowledge-work-plugins
+    source: https://github.com/anthropics/knowledge-work-plugins
+    maintainer: "Anthropic"
+    pin: {sha: 93a4bd1e3f6d2fcdb8a826e036fe4a2c2fa006c6, date: 2026-12-03}
+    license: "Apache-2.0 (LICENSE at the root and in customer-support, legal and finance; operations has none of its own); partner-built folders are not checked and not listed"
+    form: plugin-subdirs
+    install:
+      add: https://github.com/anthropics/knowledge-work-plugins/tree/93a4bd1e3f6d2fcdb8a826e036fe4a2c2fa006c6
+      path: [customer-support/skills/ticket-triage, customer-support/skills/draft-response, customer-support/skills/kb-article, legal/skills/review-contract, legal/skills/triage-nda, finance/skills/variance-analysis, finance/skills/reconciliation, operations/skills/runbook, operations/skills/process-doc, operations/skills/status-report]
+    plugin: "per plugin a .mcp.json of remote MCP servers (Slack, Box, DocuSign, HubSpot and more) and CONNECTORS.md: only with a yes of its own; /plugin marketplace add anthropics/knowledge-work-plugins, /plugin install <plugin>@knowledge-work-plugins"
+    risks:
+      - "with skilletor only the skills, no MCP server; the plugin would offer remote connections to outside services"
+      - "eight of the ten point at ../../CONNECTORS.md outside their folder, which neither skilletor nor a copy of the folder brings, and at ~~ placeholders for services: without the plugin those connections are missing and the skills work by hand"
+      - "its plugins share names (start, lead-triage, competitive-brief): the path names single skill folders, so none of those comes in"
+      - "built for Claude Cowork; no tags, the pin is a commit"
+      - "review-contract and triage-nda say themselves that they are no legal advice"
+    skills:
+      - {name: ticket-triage, topic: office-admin, use: "support tickets by priority and route", lines: 275, bytes: 11276}
+      - {name: draft-response, topic: office-admin, use: "an answer to a customer", lines: 418, bytes: 14581}
+      - {name: kb-article, topic: office-admin, use: "a help article from a solved case", lines: 351, bytes: 12274}
+      - {name: review-contract, topic: office-admin, use: "a contract against a playbook", lines: 358, bytes: 16708}
+      - {name: triage-nda, topic: office-admin, use: "sorting an NDA green, yellow or red", lines: 262, bytes: 14583}
+      - {name: variance-analysis, topic: office-admin, use: "explaining budget variances", lines: 266, bytes: 11232}
+      - {name: reconciliation, topic: office-admin, use: "reconciling accounts", lines: 175, bytes: 8144}
+      - {name: runbook, topic: office-admin, use: "an operating procedure", lines: 87, bytes: 2519}
+      - {name: process-doc, topic: office-admin, use: "a process with steps, roles and SOP", lines: 82, bytes: 2503}
+      - {name: status-report, topic: office-admin, use: "a status report with figures", lines: 77, bytes: 2571}
+
+  - id: anthropics-skills
+    source: https://github.com/anthropics/skills
+    maintainer: "Anthropic"
+    pin: {sha: c82f95bc9d46711013adb11f692bcd915f559ce0, date: 2026-12-04}
+    license: "Apache-2.0 per skill as read at the pin (a LICENSE.txt in each listed skill folder but one, and the README); no LICENSE at the root"
+    form: skills-dir
+    install:
+      add: https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0
+      path: [skills/docx, skills/xlsx, skills/pptx, skills/pdf, skills/doc-coauthoring, skills/internal-comms, skills/webapp-testing]
+    plugin: "the same skills as plugins, nothing more: /plugin marketplace add anthropics/skills, then /plugin install document-skills@anthropic-agent-skills for docx, xlsx, pptx and pdf; doc-coauthoring, internal-comms and webapp-testing come only with example-skills@anthropic-agent-skills, which brings twelve skills (frontend-design, skill-creator and others)"
+    risks:
+      - "the harness may already bring these document skills: check the session's skill list and `skilletor available` first"
+      - "docx, pptx, xlsx and pdf bring 8 to 17 scripts each and up to 1.2 MB of schemas; only SKILL.md loads, the scripts run when the skill calls them"
+      - "webapp-testing starts Playwright and local servers (scripts/with_server.py)"
+      - "another collection's README says the four document skills were once under Anthropic's own licence: read LICENSE.txt again at run time"
+      - "no tags, the pin is a commit"
+    skills:
+      - {name: docx, topic: documents-and-office, use: "reading and writing Word files", lines: 92, bytes: 1166158, note: "LICENSE.txt is the plain Apache-2.0 text with its placeholder unfilled: no copyright holder named"}
+      - {name: xlsx, topic: documents-and-office, use: "spreadsheets", lines: 104, bytes: 1164621, note: "LICENSE.txt is the plain Apache-2.0 text with its placeholder unfilled: no copyright holder named"}
+      - {name: pptx, topic: documents-and-office, use: "presentations", lines: 271, bytes: 1199661, note: "LICENSE.txt is the plain Apache-2.0 text with its placeholder unfilled: no copyright holder named"}
+      - {name: pdf, topic: documents-and-office, use: "reading, merging, forms, OCR", lines: 314, bytes: 68603, note: "LICENSE.txt is the plain Apache-2.0 text with its placeholder unfilled: no copyright holder named"}
+      - {name: doc-coauthoring, topic: documents-and-office, use: "developing a document together", lines: 375, bytes: 15815, note: "no LICENSE.txt and no license field: only the README's Apache-2.0 statement covers it"}
+      - {name: internal-comms, topic: documents-and-office, use: "newsletters, status notes, FAQs", lines: 32, bytes: 22393}
+      - {name: webapp-testing, topic: software-development, use: "checking a local web app with Playwright", lines: 95, bytes: 22394}
+
+  - id: obsidian-skills
+    source: https://github.com/obsidianmd/obsidian-skills
+    maintainer: "Obsidian (Steph Ango)"
+    pin: {sha: 9c9560a870fd490b0e1a847f2c8401a50e2d931d, date: 2026-11-26}
+    license: "MIT (LICENSE and plugins/obsidian/LICENSE)"
+    form: plugin-subdirs
+    install:
+      add: https://github.com/obsidianmd/obsidian-skills/tree/9c9560a870fd490b0e1a847f2c8401a50e2d931d
+      path: [plugins/obsidian/skills/obsidian-markdown, plugins/obsidian/skills/obsidian-bases, plugins/obsidian/skills/json-canvas, plugins/obsidian/skills/obsidian-cli, plugins/obsidian/skills/defuddle]
+    plugin: "the same seven skills as one plugin, nothing more: /plugin marketplace add obsidianmd/obsidian-skills, /plugin install obsidian@obsidian-skills; Codex: codex plugin marketplace add obsidianmd/obsidian-skills; Hermes: hermes plugins install obsidian"
+    risks:
+      - "defuddle (and the unlisted knap and obsidian-headless) offer to install an npm package after a --help check: that install is a yes of its own"
+      - "obsidian-cli needs the Obsidian desktop app running"
+      - "the newest tag 1.2.3 (a53f5910cd68e7bad88ea52f2f4eb95b9aa40800) is a day older than the pin"
+    skills:
+      - {name: obsidian-markdown, topic: notes, use: "wikilinks, callouts, properties", lines: 202, bytes: 9680}
+      - {name: obsidian-bases, topic: notes, use: ".base files", lines: 601, bytes: 24659}
+      - {name: json-canvas, topic: notes, use: ".canvas files", lines: 253, bytes: 15224}
+      - {name: obsidian-cli, topic: notes, use: "reading, searching and writing a vault", lines: 141, bytes: 6412}
+      - {name: defuddle, topic: notes, use: "clean Markdown from a web page", lines: 43, bytes: 1103}
+
+  - id: product-manager-skills
+    source: https://github.com/deanpeters/Product-Manager-Skills
+    maintainer: "Dean Peters"
+    pin: {sha: 476ae12917b8e77609eb956bcc2203a4e4ec857d, date: 2026-11-13, tag: v0.86}
+    license: "CC BY-NC-SA 4.0 (LICENSE, LICENSING.md), no open-source licence: use in one's own work, commercial work too, is fine; reselling or repackaging needs the author's written permission; the kit never bundles it"
+    complements: pm-skills
+    form: skills-dir
+    install:
+      add: https://github.com/deanpeters/Product-Manager-Skills/tree/476ae12917b8e77609eb956bcc2203a4e4ec857d
+      path: [skills/problem-statement, skills/problem-framing-canvas, skills/user-story-splitting, skills/user-story-mapping, skills/press-release, skills/lean-ux-canvas, skills/pol-probe, skills/voice-of-customer-miner, skills/prioritization-advisor, skills/workshop-facilitation]
+    plugin: "six commands and lifecycle bundles that copy the skills: /plugin marketplace add deanpeters/Product-Manager-Skills, /plugin install product-manager-skills@pm-skills (its marketplace has the same name, pm-skills, as that of phuryn/pm-skills)"
+    risks:
+      - "the licence is non-commercial and share-alike: tell the user before the yes; a copy passed on keeps the licence and the credit"
+      - "10 to 25 times larger per skill than pm-skills (130 to 940 lines); it adds what pm-skills lacks, pm-skills stays the base"
+      - "no scripts in the listed skills; skills that demand web search (company-intel and the like) are left out"
+      - "dist/*.zip and plugins/ are copies of the skills; skilletor reads skills/ only"
+    skills:
+      - {name: problem-statement, topic: product, use: "the problem from the user's side, before any solution", lines: 267, bytes: 19589}
+      - {name: problem-framing-canvas, topic: product, use: "framing a problem, assumptions made visible", lines: 482, bytes: 22742}
+      - {name: user-story-splitting, topic: product, use: "cutting large stories", lines: 324, bytes: 21982}
+      - {name: user-story-mapping, topic: product, use: "a map of the user's path to cut a release", lines: 306, bytes: 18119}
+      - {name: press-release, topic: product, use: "a working-backwards press release as the goal", lines: 290, bytes: 23274}
+      - {name: lean-ux-canvas, topic: product, use: "the hypotheses of a venture on one page", lines: 577, bytes: 31151}
+      - {name: pol-probe, topic: product, use: "a cheap probe before building", lines: 231, bytes: 21669}
+      - {name: voice-of-customer-miner, topic: product, use: "customer voices from tickets and reviews", lines: 170, bytes: 24408}
+      - {name: prioritization-advisor, topic: product, use: "picks the way to prioritise for the case", lines: 464, bytes: 17477}
+      - {name: workshop-facilitation, topic: product, use: "guided sessions; other skills here call it", lines: 133, bytes: 15671}
+
+  - id: alirezarezvani-claude-skills
+    source: https://github.com/alirezarezvani/claude-skills
+    maintainer: "Alireza Rezvani"
+    pin: {sha: 40b19f35dbeb989f87fae219f700cbc7af635a61, date: 2026-12-03, tag: v2.14.20}
+    license: "MIT (LICENSE); some skills say MIT, none of the listed says another"
+    form: plugin-subdirs
+    install:
+      add: https://github.com/alirezarezvani/claude-skills/tree/40b19f35dbeb989f87fae219f700cbc7af635a61
+      path: [business-operations/skills/process-mapper, business-operations/skills/knowledge-ops, business-operations/skills/vendor-management, business-operations/skills/capacity-planner, finance/skills/month-end-close, finance/business-investment-advisor/skills/business-investment-advisor, c-level-advisor/executive-mentor/skills/challenge, c-level-advisor/executive-mentor/skills/hard-call, c-level-advisor/executive-mentor/skills/postmortem, c-level-advisor/skills/company-os, compliance-os/skills/gdpr-audit-prep, compliance-os/skills/ai-act-readiness, project-management/skills/meeting-analyzer, business-growth/skills/contract-and-proposal-writer]
+    plugin: "121 plugins with slash commands, agents, a UserPromptSubmit hook in several (hooks/skill_router.py, writes a status file per session) and MCP servers (project-management: remote Atlassian; the root: tessl): hook and MCP only with a yes of their own; /plugin marketplace add alirezarezvani/claude-skills, /plugin install <plugin>@claude-code-skills"
+    risks:
+      - "a doubled tree: copies sit in <domain>/<skill>/skills/ (month-end-close twice); never set path to the root or a domain, the fourteen paths pick one copy each"
+      - "scripts in 5 of the 14 listed (process-mapper, knowledge-ops, vendor-management, capacity-planner, month-end-close): standard library only, no network, they write a file when given --output; without Python the skill is read as text"
+      - "skills point at plugin commands (/executive-mentor:challenge) that exist only with the plugin; the text works alone"
+      - "legal and compliance skills are drafts, not advice; for EU law Getty/skills (eu-ai-act, eu-platform-privacy) comes first"
+      - "its internal-comms has the name of the one in anthropics-skills: not listed, see same-names"
+      - "very active: the pin ages fast"
+    skills:
+      - {name: process-mapper, topic: office-admin, use: "a process described, where work waits", lines: 110, bytes: 62400}
+      - {name: knowledge-ops, topic: office-admin, use: "writing and checking SOPs and runbooks", lines: 128, bytes: 101645}
+      - {name: vendor-management, topic: office-admin, use: "scoring vendors, SLAs, credits", lines: 178, bytes: 74833}
+      - {name: capacity-planner, topic: office-admin, use: "team size and load by queue maths", lines: 260, bytes: 76776}
+      - {name: month-end-close, topic: office-admin, use: "planning and speeding up the close", lines: 81, bytes: 60391}
+      - {name: business-investment-advisor, topic: office-admin, use: "is a purchase or investment worth it", lines: 220, bytes: 9806}
+      - {name: challenge, topic: leadership, use: "a pre-mortem of a plan", lines: 181, bytes: 6698, note: "pm-skills pre-mortem is the shorter one"}
+      - {name: hard-call, topic: leadership, use: "a decision where every option hurts", lines: 157, bytes: 7269}
+      - {name: postmortem, topic: leadership, use: "a blameless five-whys after a failure", lines: 193, bytes: 7905}
+      - {name: company-os, topic: leadership, use: "how the company runs: EOS, OKR, owners", lines: 236, bytes: 31388, note: "wondelai-skills traction-eos covers the same without role play"}
+      - {name: gdpr-audit-prep, topic: office-admin, use: "six questions before a GDPR review", lines: 165, bytes: 6860}
+      - {name: ai-act-readiness, topic: office-admin, use: "EU AI Act: risk class, duties, dates", lines: 149, bytes: 7620}
+      - {name: meeting-analyzer, topic: office-admin, use: "meeting notes and transcripts analysed", lines: 254, bytes: 11793}
+      - {name: contract-and-proposal-writer, topic: office-admin, use: "proposal, SOW, NDA for freelancers; no legal advice", lines: 423, bytes: 13442}
+
+  - id: wondelai-skills
+    source: https://github.com/wondelai/skills
+    maintainer: "Wondel.ai sp. z o.o."
+    pin: {sha: 436074a61568d7805e94607bdedec4a73784a6da, date: 2026-11-30}
+    license: "MIT (LICENSE; every skill says MIT); the skills summarise published books, and the licence covers wondelai's text only"
+    form: root-dirs
+    install:
+      add: https://github.com/wondelai/skills/tree/436074a61568d7805e94607bdedec4a73784a6da
+      path: [mom-test, continuous-discovery, jobs-to-be-done, lean-startup, good-strategy-bad-strategy, obviously-awesome, storybrand-messaging, monetizing-innovation, negotiation, traction-eos, high-output-management, design-sprint]
+    plugin: "ten plugins of the same skill folders, nothing more: /plugin marketplace add wondelai/skills, /plugin install <plugin>@wondelai-skills"
+    risks:
+      - "Amazon affiliate links (tag wondelai00-20) in the README and in every listed SKILL.md: the maintainer earns on them; the skills name them as sources and do not open them"
+      - "whether a summary copies book text was not checked"
+      - "the metaskills (create-business and the like) are left out: they write docs/ files into the project and call ten other skills"
+      - "copies under plugins/, .claude/, .pi/: never set path to the root ('.' is a config error)"
+      - "no scripts, hooks or MCP in the listed skills; 36 to 167 kB each, most of it in references/"
+      - "the newest tag v1.8.0 (6621b1f32cca2b9b17d7a18c076bf6e7da83f8a6) is older than the pin"
+    skills:
+      - {name: mom-test, topic: product, use: "customer talks without leading questions, scored", lines: 233, bytes: 90897}
+      - {name: continuous-discovery, topic: product, use: "weekly customer contact, an opportunity tree", lines: 202, bytes: 104305}
+      - {name: jobs-to-be-done, topic: product, use: "the job a customer hires the product for", lines: 230, bytes: 61655}
+      - {name: lean-startup, topic: product, use: "MVP, experiment, pivot or go on", lines: 249, bytes: 166502}
+      - {name: good-strategy-bad-strategy, topic: leadership, use: "writing and checking a strategy", lines: 193, bytes: 80069}
+      - {name: obviously-awesome, topic: marketing, use: "positioning from alternatives and strengths", lines: 245, bytes: 136037}
+      - {name: storybrand-messaging, topic: marketing, use: "a message with the customer as the hero", lines: 259, bytes: 79951}
+      - {name: monetizing-innovation, topic: product, use: "a price from willingness to pay", lines: 221, bytes: 85492}
+      - {name: negotiation, topic: leadership, use: "preparing a negotiation", lines: 294, bytes: 35650}
+      - {name: traction-eos, topic: leadership, use: "EOS: vision and execution in line", lines: 258, bytes: 143261}
+      - {name: high-output-management, topic: leadership, use: "managing for output", lines: 212, bytes: 87641}
+      - {name: design-sprint, topic: product, use: "five days from problem to tested prototype", lines: 239, bytes: 141575}
+
+  - id: screenwriting-skills
+    source: https://github.com/jtydhr88/screenwriting-skills
+    maintainer: "jtydhr88 (one person, terry)"
+    pin: {sha: 81110874ee98d4415f86efb8310e06b0e778e2d9, date: 2026-11-24}
+    license: "MIT (LICENSE); NOTICE: quotations from craft books, scripts and Chinese translations are not relicensed by MIT; the index copies nothing, a kit that shipped them would redistribute them"
+    form: plugin-subdirs
+    install:
+      add: https://github.com/jtydhr88/screenwriting-skills/tree/81110874ee98d4415f86efb8310e06b0e778e2d9
+      path: [plugins/screenwriting/skills/sw-workflow, plugins/screenwriting/skills/sw-story-structure, plugins/screenwriting/skills/sw-character-conflict, plugins/screenwriting/skills/sw-scene-craft, plugins/screenwriting/skills/sw-dialogue]
+    plugin: "all 27 skills as one plugin, nothing more: /plugin marketplace add jtydhr88/screenwriting-skills, /plugin install screenwriting@screenwriting-skills; Codex: codex plugin marketplace add jtydhr88/screenwriting-skills"
+    risks:
+      - "body in Chinese; the user cannot read what the agent is told (the descriptions are English, the skill answers in the user's language)"
+      - "sw-workflow holds the term table the others point at (../sw-workflow/terms.md): bind it with any of them"
+      - "27 skills, 3 MB; the series and opera skills (100 to 350 kB each) are not listed"
+      - "no tags, one maintainer, eleven weeks old"
+    skills:
+      - {name: sw-workflow, topic: creative, use: "entry, story bible, the term table the others use", lines: 231, bytes: 57366}
+      - {name: sw-story-structure, topic: creative, use: "the structure of a feature film", lines: 235, bytes: 45553}
+      - {name: sw-character-conflict, topic: creative, use: "character and conflict", lines: 169, bytes: 51721}
+      - {name: sw-scene-craft, topic: creative, use: "the single scene", lines: 143, bytes: 34878}
+      - {name: sw-dialogue, topic: creative, use: "writing and revising dialogue", lines: 159, bytes: 38374}
+
+  - id: baoyu-skills
+    source: https://github.com/JimLiu/baoyu-skills
+    maintainer: "Jim Liu"
+    pin: {sha: bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c, date: 2026-11-19}
+    license: "MIT (LICENSE); not every one of the 22 skills was opened"
+    form: skills-dir
+    install:
+      add: https://github.com/JimLiu/baoyu-skills/tree/bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c
+      path: [skills/baoyu-comic]
+    plugin: "all 22 skills as one plugin: /plugin marketplace add JimLiu/baoyu-skills, /plugin install baoyu-skills@baoyu-skills"
+    risks:
+      - "baoyu-comic draws no pictures itself: it needs the host's image tool (Codex imagegen) or an image key of the user (baoyu-image-gen, 353 kB, twelve providers); cost, the text and the reference pictures go to that provider; without a backend the skill says it cannot go on"
+      - "its own bun or npx scripts, not getty-bun (merge-to-pdf.ts; baoyu-image-gen): a second runtime on the machine"
+      - "the same collection holds baoyu-danger-* (reverse-engineered web APIs, browser cookies) and post-to-* skills: not listed"
+      - "the tag v2.5.2 (f490f7e) is older than the pin"
+    skills:
+      - {name: baoyu-comic, topic: creative, use: "a text, a life or a how-to as a comic: page plan, character sheet, one prompt per page", lines: 274, bytes: 132851, note: "propose only where an image backend is there (Codex imagegen or an image key of the user)"}
+
+  - id: generative-media-skills
+    source: https://github.com/calesthio/generative-media-skills
+    maintainer: "calesthio (one person)"
+    pin: {sha: 8c85352d5d75d4dcbe58480bd138e37b9742bab1, date: 2026-07-14}
+    license: "MIT (LICENSE)"
+    form: nested
+    install:
+      add: https://github.com/calesthio/generative-media-skills/tree/8c85352d5d75d4dcbe58480bd138e37b9742bab1
+      path: [skills/production/creative-direction/character-design-continuity]
+    plugin: "none; the README says to point the agent at the repository"
+    risks:
+      - "153 skills, 9.4 MB: only this one folder is listed; the provider skills date with their providers"
+      - "no push for five months, no tags"
+      - "EVAL.md in the folder is the repository's own test, harmless"
+    skills:
+      - {name: character-design-continuity, topic: creative, use: "one character the same over many pictures or clips: bible, locked and flexible traits, reference pack, drift check", lines: 353, bytes: 39564}
+
+  - id: pattern-making-skill
+    source: https://github.com/adriendelmas/pattern-making-skill
+    maintainer: "Adrien Delmas"
+    pin: {sha: 3d40085b8aabec6c981aae05cca5f68edc2a7ab2, date: 2026-11-20}
+    license: "MIT (LICENSE, plugin.json); CREDITS.md not read"
+    form: skills-dir
+    install:
+      add: https://github.com/adriendelmas/pattern-making-skill/tree/3d40085b8aabec6c981aae05cca5f68edc2a7ab2
+      path: [skills/pattern-making]
+    plugin: "the same one skill as a plugin, nothing more: /plugin marketplace add adriendelmas/pattern-making-skill, /plugin install pattern-making@pattern-making-skill"
+    risks:
+      - "needs Python 3.9 or later: the skill refuses to calculate without its scripts (standard library, local, no network)"
+      - "2.4 MB, 626 Markdown files of knowledge that the README itself calls mostly unchecked against real patterns"
+      - "8 stars, six weeks old, no tags"
+      - "the output is a draft: a toile is the test"
+    skills:
+      - {name: pattern-making, topic: creative, use: "garment patterns from measurements or a sketch: blocks, whole garments, grading, 1:1 SVG or DXF", lines: 179, bytes: 2471021}
+
+same-names:
+  - {name: content-strategy, in: [marketingskills, knowledge-work-plugins/small-business], prefer: marketingskills}
+  - {name: seo-audit, in: [marketingskills, knowledge-work-plugins/marketing], prefer: marketingskills}
+  - {name: customer-research, in: [marketingskills, knowledge-work-plugins/customer-support], prefer: marketingskills}
+  - {name: statistical-analysis, in: [scientific-agent-skills, knowledge-work-plugins/data], prefer: scientific-agent-skills}
+  - {name: internal-comms, in: [anthropics-skills, alirezarezvani-claude-skills], prefer: anthropics-skills}
+  - {name: jobs-to-be-done, in: [wondelai-skills, product-manager-skills], prefer: wondelai-skills}
+  - {name: opportunity-solution-tree, in: [pm-skills, product-manager-skills], prefer: pm-skills}
+
+pointers:
+  - id: music-composition-skills
+    source: https://github.com/jtydhr88/music-composition-skills
+    pin: {sha: e283141babb8806f2798d5fd2d9e833e75c1bd26, date: 2026-10-30}
+    license: "MIT (LICENSE); NOTICE keeps quotations out of the licence, as screenwriting-skills does"
+    gap: "the user already makes songs with a music generator (Suno, YuE, ACE-Step) and wants better prompts for it"
+    why-not: "the result is a prompt for a generator the user pays for or runs, not a song; 29 skills (1.4 MB) that only work together; bodies in Chinese"
+
+  - id: claude-dnd-skill
+    source: https://github.com/neuralinitiative/claude-dnd-skill
+    pin: {sha: 2d05100b2f292c856bc697e821b853571ae06f53, date: 2026-11-17}
+    license: "AGPL-3.0 (LICENSE, plugin.json AGPL-3.0-or-later)"
+    gap: "the user plays D&D 5e and wants a game master, alone or at a table with a TV"
+    why-not: "a program, not a skill: the plugin dm@neural-initiative with a LAN display server, Python scripts, an optional Stop hook and campaigns under ~/.claude/dnd/; 6.9 MB; the hook and the LAN server need a yes of their own"
+
+directories:
+  - id: voltagent-awesome-agent-skills
+    source: https://github.com/VoltAgent/awesome-agent-skills
+    maintainer: "VoltAgent, maker of an agent framework"
+    pin: {sha: e299ea59dfc94372b4d779c1de4fe98424a27782, date: 2026-11-29}
+    license: "MIT; the list links only and checks neither licence nor security"
+    use: "a place to browse when the user wants more than the collections above; every find gets the full checks of skill-search.md and its own yes"
+    how: "README: 'Official Skills by <team>' for a product's own skills, 'Community Skills' for the rest; only github.com links count (officialskills.sh is of unknown origin)"
+    risks:
+      - "curated, not audited: the list itself warns of prompt injection and hidden malware"
+      - "sponsor blocks and its own entries at the top; vendor skills advertise the vendor's product"
