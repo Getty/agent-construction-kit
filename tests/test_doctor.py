@@ -90,7 +90,7 @@ class DoctorTest(Sandbox):
         r = self.doc()
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("plugin:superpowers\tmissing\t", r.stdout)
-        self.assertIn("run: claude plugin install superpowers\n", r.stdout)
+        self.assertIn("run: claude plugin install superpowers@claude-plugins-official\n", r.stdout)
 
     def test_superpowers_missing_in_codex_is_a_warning_and_hermes_is_checked_when_they_are_installed(self):
         self.good()

@@ -25,7 +25,7 @@ and offer the optional ones each in its own message (other statuses:
 | `plugin:skilletor` | `claude plugin install skilletor@<marketplace>`, `<marketplace>` the name the line `marketplace:getty` says is configured (`getty`) |
 | `git` | macOS: `xcode-select --install`. Linux: the user runs `sudo apt install git` (or their system's equivalent) in a terminal window, as it asks for their password |
 | `claude` | not on PATH: Claude Code's installer, below the table |
-| `plugin:superpowers` (required) | `claude plugin install superpowers` (the built-in directory): planning, brainstorming, test-first work, review; see "superpowers" below |
+| `plugin:superpowers` (required) | `claude plugin install superpowers@claude-plugins-official`: planning, brainstorming, test-first work, review; see "superpowers" below |
 | `plugin:superpowers:codex`, `plugin:superpowers:hermes` (only when that harness is installed; a warning) | no stop, exit 0: `codex plugin add superpowers@openai-curated-remote` / `hermes plugins install obra/superpowers --enable`, after a yes |
 | `plugin:mattpocock-skills` (optional) | `claude plugin install mattpocock-skills@claude-plugins-official`: a few extra skills for design words; the team builds without it |
 
@@ -54,7 +54,7 @@ offer it after, never instead of superpowers, and the build never waits for it. 
 
 | Harness | Install | Check (read the JSON; the exit code is 0 also when it is absent). Not run on a host unless marked: the Codex and Hermes forms come from their documentation and source |
 |---|---|---|
-| Claude Code | `claude plugin install superpowers` (or `superpowers@anthropic-plugin-directory`), then `/reload-plugins` | `claude plugin list --json`: an `id` starting `superpowers@`, `enabled` true |
+| Claude Code | `claude plugin install superpowers@claude-plugins-official`, then `/reload-plugins` (without that marketplace, first `claude plugin marketplace add anthropics/claude-plugins-official`) | `claude plugin list --json`: an `id` starting `superpowers@`, `enabled` true |
 | Codex | `codex plugin add superpowers@openai-curated-remote`, or the app, Plugins | `codex plugin list --json`: `installed[]` with `name` `superpowers`, `enabled` true; Codex has no dependency field, so nothing enforces it |
 | Hermes | `hermes plugins install obra/superpowers --enable`, then new sessions | `hermes plugins list --json`: `name` `superpowers`, `status` `enabled`; `requires_plugins` only warns in a log |
 
@@ -64,15 +64,22 @@ name as a skill call). On Hermes call it explicitly, `skill_view("superpowers:br
 compacted. Hermes is then "start text not secured", not an error.
 
 On Claude Code the kit declares superpowers in `.claude-plugin/plugin.json` as a dependency
-from the built-in marketplace `anthropic-plugin-directory` (every account has it; `claude-plugins-official` is a separate marketplace that exists only after `claude plugin marketplace add anthropics/claude-plugins-official`), so `claude plugin install` fetches it too.
+from the marketplace `claude-plugins-official`, so `claude plugin install` fetches it too.
+That marketplace is not built in (the built-in one is `anthropic-plugin-directory`;
+`claude plugin marketplace list` shows `claude-plugins-official` with "Source: GitHub
+(anthropics/claude-plugins-official)"): an account without it runs
+`claude plugin marketplace add anthropics/claude-plugins-official` first.
 A plugin from another marketplace is installed as a dependency only when the marketplace
-that lists the kit allows it (`allowCrossMarketplaceDependenciesOn` holds
-`anthropic-plugin-directory`), or the user has already installed superpowers in the same
+that lists the kit allows it (its `allowCrossMarketplaceDependenciesOn` must hold
+`claude-plugins-official`), or the user has already installed superpowers in the same
 scope. Tell the user in one sentence when this matters: "Claude Code only installs a
 plugin from another source with this allowance; if the kit does not load, install
-superpowers first, then reload." Without superpowers (disabled or removed) the kit does not
-load: `claude plugin enable superpowers`, or the install line above; the `warn`
-line `plugin:superpowers` says "disabled".
+superpowers first, then reload." An install under the old name: run
+`claude plugin install superpowers@claude-plugins-official` in the same scope, then
+`claude plugin uninstall superpowers@anthropic-plugin-directory`; in a project's
+`.claude/settings.json` the `enabledPlugins` key moves to the new name. Without superpowers
+(disabled or removed) the kit does not load: `claude plugin enable superpowers`, or the
+install line above; the `warn` line `plugin:superpowers` says "disabled".
 
 ## Skilletor
 

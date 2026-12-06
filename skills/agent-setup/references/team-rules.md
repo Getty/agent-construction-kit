@@ -129,22 +129,25 @@ as written); none yet: create it. `<marketplace>` is the name in `ack-doctor`'s 
 ```json
 {
   "enabledPlugins": {
-    "skilletor@<marketplace>": true
+    "skilletor@<marketplace>": true,
+    "superpowers@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "<marketplace>": {
       "source": { "source": "git", "url": "https://github.com/Getty/<its repository>.git" }
-    }
+    },
+    "claude-plugins-official": { "source": { "source": "github", "repo": "anthropics/claude-plugins-official" } }
   }
 }
 ```
 
-Every enabled plugin outside the built-in marketplaces (`anthropic-plugin-directory`, `claude-plugins-official`) needs its marketplace in
-`extraKnownMarketplaces`. A plugin whose skills an agent names goes into `enabledPlugins`
-(`superpowers@anthropic-plugin-directory` when installed with a bare `claude plugin install superpowers`). No `permissions` lists: they make Claude ask at every
-other step; keep the user's. One named exception: where agents reach other systems (a homelab, a
-server's admin), a short `ask` list, named in the plan, so these always wait for the user's click:
-`"permissions": { "ask": ["Bash(ssh:*)", "Bash(docker:*)", "Bash(reboot:*)", "Bash(systemctl:*)",
+Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directory`) needs its marketplace in
+`extraKnownMarketplaces`; `claude-plugins-official` is not built in. A plugin whose skills an agent names goes into
+`enabledPlugins`. Installed under the old name: `claude plugin install superpowers@claude-plugins-official` in the same
+scope, then `claude plugin uninstall superpowers@anthropic-plugin-directory`; the `enabledPlugins` key here moves to the new
+name. No `permissions` lists: they make Claude ask at every other step; keep the user's. One named exception: where agents
+reach other systems (a homelab, a server's admin), a short `ask` list, named in the plan, so these always wait for the
+user's click: `"permissions": { "ask": ["Bash(ssh:*)", "Bash(docker:*)", "Bash(reboot:*)", "Bash(systemctl:*)",
 "Bash(qm:*)", "Bash(pct:*)"] }`. `disallowedTools` in an agent takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
 
 ## The section in `CLAUDE.md`

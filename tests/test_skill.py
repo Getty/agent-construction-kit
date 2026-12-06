@@ -1676,13 +1676,35 @@ class SkillTest(Sandbox):
 
     # ---- superpowers is required
 
-    def test_the_manifest_declares_superpowers_from_the_built_in_marketplace(self):
+    def test_the_manifest_declares_superpowers_from_claude_plugins_official(self):
         import json
         manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
         deps = manifest["dependencies"]
         self.assertIn("skilletor", deps)
-        self.assertIn({"name": "superpowers", "marketplace": "anthropic-plugin-directory"}, deps)
+        self.assertIn({"name": "superpowers", "marketplace": "claude-plugins-official"}, deps)
+        self.assertNotIn({"name": "superpowers", "marketplace": "anthropic-plugin-directory"}, deps)
         self.assertNotIn("version", manifest)
+
+    def test_superpowers_is_never_named_under_the_old_marketplace_except_to_uninstall_it(self):
+        old, new = "superpowers@anthropic-plugin-directory", "superpowers@claude-plugins-official"
+        files = [README, ROOT / ".claude-plugin" / "plugin.json"] + sorted((ROOT / "skills").rglob("*.md"))
+        for f in files:
+            text = squash(read(f))
+            # the old name may stand only as the argument of the uninstall command
+            self.assertNotIn(old, text.replace("claude plugin uninstall " + old, ""), f.name)
+            # a bare install picks the marketplace by luck: always name it
+            self.assertNotRegex(text, r"claude plugin install superpowers(?!@claude-plugins-official)", f.name)
+        for f in (MACHINE, REFS / "team-rules.md", README):   # the one sentence for an old install
+            text = squash(read(f))
+            for words in ("claude plugin install " + new, "claude plugin uninstall " + old, "enabledPlugins"):
+                self.assertIn(words, text, f.name)
+        rules = read(REFS / "team-rules.md")
+        block = re.search(r"## `\.claude/settings\.json`.*?```json\n(.*?)```", rules, re.S).group(1)
+        settings = __import__("json").loads(re.sub(r"<[^>]*>", "x", block))
+        self.assertTrue(settings["enabledPlugins"].get(new), "enabledPlugins lacks " + new)
+        self.assertEqual(settings["extraKnownMarketplaces"]["claude-plugins-official"]["source"],
+                         {"source": "github", "repo": "anthropics/claude-plugins-official"})
+        self.assertNotRegex(squash(rules), r"built-in marketplaces[^.]*claude-plugins-official")
 
     def test_every_superpowers_line_of_the_doctor_is_documented(self):
         # the Codex and Hermes lines are templated in doctor.ts (`plugin:superpowers:${id}`),
@@ -1704,7 +1726,9 @@ class SkillTest(Sandbox):
         machine = squash(read(MACHINE))
         for words in ("`plugin:superpowers` (required)", "`plugin:mattpocock-skills` (optional)",
                       "allowCrossMarketplaceDependenciesOn",
-                      "claude plugin install superpowers", "anthropic-plugin-directory",
+                      "claude plugin install superpowers@claude-plugins-official",
+                      "claude plugin marketplace add anthropics/claude-plugins-official",
+                      "claude plugin uninstall superpowers@anthropic-plugin-directory",
                       "codex plugin add superpowers@openai-curated-remote",
                       "hermes plugins install obra/superpowers --enable",
                       'skill_view("superpowers:brainstorming")', "install it only after a yes"):

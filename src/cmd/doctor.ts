@@ -410,13 +410,13 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
     emit("plugin:superpowers", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
   } else {
     const s = pluginState(entries, "superpowers");
-    const install = "claude plugin install superpowers";
+    const install = "claude plugin install superpowers@claude-plugins-official";
     if (s.state === "enabled") {
       emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
     } else if (s.state === "disabled") {
       emit("plugin:superpowers", "warn", "superpowers is installed but disabled, and the kit does not load while it is disabled; run: claude plugin enable superpowers");
     } else {
-      emit("plugin:superpowers", "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; run: ${install}`, true);
+      emit("plugin:superpowers", "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; if the marketplace claude-plugins-official is missing, first run claude plugin marketplace add anthropics/claude-plugins-official, then run: ${install}`, true);
     }
   }
   const others: { id: string; bin: string; args: string[]; parse: (t: string) => HarnessPlugin[] | null; install: string; enable: string }[] = [

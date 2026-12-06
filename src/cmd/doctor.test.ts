@@ -15,7 +15,7 @@ const blocks = (...e: [string, string, string | null][]) =>
   "Installed plugins:\n\n" + e.map(([id, scope, st]) => `  ❯ ${id}\n    Version: 1.0.0\n    Scope: ${scope}\n${st ? `    Status: ${st}\n` : ""}\n`).join("");
 
 const GOOD = blocks(["skilletor@getty", "user", "✔ enabled"], ["superpowers@claude-plugins-official", "user", "✔ enabled"]);
-const SP_INSTALL = "claude plugin install superpowers";
+const SP_INSTALL = "claude plugin install superpowers@claude-plugins-official";
 
 describe("helpers", () => {
   test("urlHost drops scheme, credentials, port and path", () => {

@@ -187,9 +187,9 @@ In that session:
 /reload-plugins
 ```
 
-Install it in the user scope (the kit works across folders): if Claude Code asks, pick that;
-in a terminal `claude plugin install agent-construction-kit@getty --scope user`. If
-`/agent-machine` does not appear: `/plugin install superpowers`, then `/reload-plugins`.
+Install it in the user scope (the kit works across folders): if Claude Code asks, pick that; in a terminal
+`claude plugin install agent-construction-kit@getty --scope user`. If `/agent-machine` does not appear:
+`/plugin marketplace add anthropics/claude-plugins-official` if missing, `/plugin install superpowers@claude-plugins-official`, `/reload-plugins`.
 
 ## 5. `/agent-machine`
 

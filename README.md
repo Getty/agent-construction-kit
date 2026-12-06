@@ -168,7 +168,9 @@ One install brings the plugins an agent team builds on: with the kit, Claude Cod
 skilletor, which installs skills and rules into a project and keeps them current, and
 superpowers, which the kit needs to plan, brainstorm and check a team. If `/agent-setup`
 does not appear after that, superpowers is missing: type
-`/plugin install superpowers`, then `/reload-plugins` (why, and Codex and Hermes:
+`/plugin install superpowers@claude-plugins-official` (on an account without that
+marketplace, `/plugin marketplace add anthropics/claude-plugins-official` first), then
+`/reload-plugins` (why, and Codex and Hermes:
 [Dependencies, Codex and Hermes](#dependencies-codex-and-hermes)). `/reload-plugins` makes
 the new plugin available at once; restarting Claude Code does the same. Then type
 `/agent-setup` in your home folder to set up a team for each area you work in, or in a
@@ -735,12 +737,17 @@ in the plugin's `bin/` folder:
 ## Dependencies, Codex and Hermes
 
 The kit declares skilletor and superpowers as dependencies, and Claude Code installs both
-with the kit. superpowers is a plugin of another marketplace (the built-in
-`anthropic-plugin-directory`); Claude Code installs such a plugin only when the marketplace
-that lists the kit allows it (`allowCrossMarketplaceDependenciesOn`), and the `getty`
-marketplace (`https://github.com/Getty/marketplace.git`) does. Without superpowers the kit
-does not load on Claude Code, so none of its commands can offer it: if it is missing all
-the same, install it yourself (`claude plugin install superpowers`, then `/reload-plugins`).
+with the kit. superpowers is a plugin of another marketplace, `claude-plugins-official`,
+which is not built in (the built-in one is `anthropic-plugin-directory`): an account without
+it adds it first, `claude plugin marketplace add anthropics/claude-plugins-official`. Claude
+Code installs a plugin of another marketplace only when the marketplace that lists the kit
+allows it (its `allowCrossMarketplaceDependenciesOn` must hold `claude-plugins-official`).
+Without superpowers the kit does not load on Claude Code, so none of its commands can offer
+it: if it is missing all the same, install it yourself
+(`claude plugin install superpowers@claude-plugins-official`, then `/reload-plugins`).
+Installed under the old name: `claude plugin install superpowers@claude-plugins-official` in
+the same scope, then `claude plugin uninstall superpowers@anthropic-plugin-directory`; in a
+project's `.claude/settings.json` the `enabledPlugins` key moves to the new name.
 
 On Codex and Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the
 brainstorming runs much worse; install superpowers there yourself

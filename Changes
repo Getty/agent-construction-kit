@@ -2,6 +2,17 @@ Revision history for agent-construction-kit
 
 {{$NEXT}}
 
+    - superpowers now comes from claude-plugins-official: the manifest
+      names superpowers@claude-plugins-official, and the settings the kit
+      writes enable that name and know that marketplace. If /plugin does not
+      list it, add it first: claude plugin marketplace add
+      anthropics/claude-plugins-official, then claude plugin install
+      superpowers@claude-plugins-official. An install under the old name
+      (anthropic-plugin-directory): install the new one in the same scope,
+      run claude plugin uninstall superpowers@anthropic-plugin-directory,
+      and move the enabledPlugins key in .claude/settings.json to the new
+      name. ack-doctor gives the same advice.
+
 0.11.0    2026-12-06 06:57:18Z
     - First release, in the getty marketplace beside the other Getty plugins
       at the same version. With git installed first: /plugin marketplace add
