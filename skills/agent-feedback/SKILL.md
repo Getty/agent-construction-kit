@@ -9,15 +9,20 @@ disable-model-invocation: true
 `/agent-feedback` writes one Markdown file in the home folder that the user can pass on to
 the kit's maintainer. It reads only and sends nothing: the user decides what leaves the machine.
 Run the command with `bash` in front, which also works on Windows:
-`bash "<skill base dir>/../../bin/ack-feedback" ...`. It prints tab-separated lines.
+`bash "<skill base dir>/../../bin/ack-feedback" ...`. It prints tab-separated lines. Ask as
+[talking.md](../agent-setup/references/talking.md) says, alike in all four commands: one
+decision per message, the question dialog, the user's language.
 
 1. **Say what goes in.** The sessions in which `/agent-setup`, `/agent-machine` or
    `/agent-tune` ran (the conversation, the commands and a shortened part of their output,
    the subagents of that session), the lines of `ack-doctor`, and the versions of the kit,
    Claude Code and the system. Nothing leaves this machine; the file stays in the home folder.
+   Say now, before any pick: secrets are hidden by patterns, which miss what they do not
+   know; that is no guarantee, so the user reads the file before passing it on.
 2. **Pick the sessions.** Run `ack-feedback list`. Each `session` line carries the id, the
    date, the folder, the kit commands and the first words of the user. Show them as a short
-   numbered list, newest first, and ask which ones; without an answer it is the newest. A
+   numbered list, newest first, and ask which ones, proposing the newest; only a yes or a pick
+   counts, silence picks nothing. A
    `none` line (exit 1): no session of the kit is in this history; say so and stop. On a long
    history `list` reads every transcript and can take a while; say so before you run it.
 3. **One question:** "Shall host names and IP addresses be hidden too? (yes)". Keys, tokens,

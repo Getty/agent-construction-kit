@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Sandbox } from "../lib/testlib.ts";
-import { feedback, hostCandidate, publicHostName, Redactor, shellHosts, textHosts, type FeedbackOpts } from "./feedback.ts";
+import { doctorHosts, feedback, hostCandidate, publicHostName, Redactor, shellHosts, textHosts, type FeedbackOpts } from "./feedback.ts";
 
 const root = join(import.meta.dir, "..", "..");
 const posix = process.platform !== "win32";
@@ -149,6 +149,69 @@ const FORMS: string[] = [
   `openssl pkcs12 -export -passout pass:LEAKopensslpass`,
   `Server=db;User Id=sa;Password=LEAKconnstr;Database=shop`,
   `X-Auth-Token: LEAKxauthtok01\nPRIVATE-TOKEN: LEAKgitlabhdr01`,
+  // review 3: public data that is no cover, an AWS secret with /, homelab programs and their password flags
+  `-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQINBGF0aXN0aGlzaXNhcHVibGlja2V5Ym9keQ\n\nand then LEAKpgpNoEnd9Xk2mQ7rT4vW8yZ1`,
+  `-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: LEAKpgpComment9Xk2mQ7rT4vW8yZ1aB\n\nmQINBGF0\n-----END PGP PUBLIC KEY BLOCK-----`,
+  `wJalrXUtnFEMI/K7MDENG/bPxRfiCYLEAKawsKEY`,
+  `network={\n  ssid="home"\n  psk="LEAKwifipsk01"\n}`,
+  `mosquitto_pub -h broker -u sam -P LEAKmqtt01 -t x -m y`,
+  `ipmitool -I lanplus -H 10.0.0.5 -U ADMIN -P LEAKipmi01 power status`,
+  `htpasswd -b -c /etc/nginx/.htpasswd sam LEAKhtpasswd01`,
+  `htpasswd -nb sam LEAKhtpasswdn01`,
+  `snmpwalk -v2c -c LEAKsnmpcommunity 192.168.1.1`,
+  `snmpget -v3 -l authPriv -u sam -a SHA -A LEAKsnmpauth01 -x AES -X LEAKsnmppriv01 nas.lan sysName.0`,
+  `rocommunity LEAKrocommunity01 192.168.1.0/24`,
+  `printf 'sam:LEAKchpasswd01' | sudo chpasswd`,
+  `echo "root:LEAKchpasswd02" | chpasswd`,
+  `smbclient //nas/share -U sam%LEAKsmbclient01`,
+  `zip -P LEAKzippass01 out.zip f; 7z a -pLEAKsevenzip01 out.7z f`,
+  `lftp -u sam,LEAKlftp01 ftp.example.com`,
+  `xfreerdp /u:sam /p:LEAKrdp01 /v:pc`,
+  `wpa_passphrase HomeNet LEAKwpapass01`,
+  `mongosh -u sam -p LEAKmongo01 shop`,
+  `the password is LEAKproseen01 for the router`,
+  `Das Passwort ist LEAKprosede01, bitte merken.`,
+];
+// review 3: one fixture per known prefix whose rest is plain (no digit) or short, so that only the prefix's own
+// rule can hide it and the catch-all for long tokens cannot. The prefixes stand split in the source, else
+// GitHub's push protection takes the fixtures for real keys.
+const PREFIXED: string[] = [
+  `sk${""}-LEAKopenaiplainrest`,
+  `sk${""}_live_LEAKstripelive`,
+  `rk${""}_test_LEAKstriperestr`,
+  `gh${""}p_LEAKgithubclassicplain`,
+  `gh${""}o_LEAKgithuboauthplainx`,
+  `gh${""}u_LEAKgithubuserplainxx`,
+  `gh${""}s_LEAKgithubserverplainx`,
+  `gh${""}r_LEAKgithubrefreshplain`,
+  `github${""}_pat_LEAKfinegrainedplain`,
+  `gl${""}pat-LEAKgitlabpersonalxx`,
+  `xo${""}xb-LEAKslackbotplain`,
+  `xa${""}pp-LEAKslackappplain`,
+  `AK${""}IALEAKXXXXXXXXXXXX`,
+  `AS${""}IALEAKYYYYYYYYYYYY`,
+  `AI${""}zaLEAK${"x".repeat(31)}`,
+  `ya${""}29.LEAKgoogleoauthplainx`,
+  `hf${""}_LEAK${"h".repeat(26)}`,
+  `np${""}m_LEAK${"n".repeat(32)}`,
+  `fw${""}_LEAKfireworks`,
+  `gs${""}k_LEAKgroqplainx`,
+  `dc${""}kr_pat_LEAKdockerhub`,
+  `gl${""}sa_LEAKgrafanasvc`,
+  `sh${""}pat_LEAKshopifyapp`,
+  `wh${""}sec_LEAKsvixhook`,
+  `r8${""}_LEAKreplicatex`,
+  `lsv2${""}_pt_LEAKlangsmith`,
+  `lsv2${""}_sk_LEAKlangsmith`,
+  `xa${""}i-LEAKxaiplainrest`,
+  `pp${""}lx-LEAKperplexityplain`,
+  `nv${""}api-LEAKnvidiaplainrest`,
+  `py${""}pi-LEAKpypiuploadplain`,
+  `ts${""}key-LEAKtailscale`,
+  `AGE-SECRET${""}-KEY-1LEAK${"Q".repeat(20)}`,
+  `${"0123456789abcdef".repeat(2)}.LEAKzhipux`,
+  `bot${"123456789"}:LEAK${"t".repeat(26)}`,
+  `ey${""}JLEAKhead.eyJLEAKbody.LEAKsigpart`,
 ];
 // Structured tool inputs (MCP tools pass objects): a secret's name carries over to what is below it.
 const STRUCT: [string, Rec][] = [
@@ -162,11 +225,14 @@ const STRUCT: [string, Rec][] = [
   ["mcp__cfg__set", { OPENAI_API_KEY_2: "LEAKinsuffix", pin: { PASSWORD: 73915824 } }],
   ["Agent", { prompt: "export ZAI_API_KEY=LEAKagentprompt then test", subagent_type: "ack-worker-scripts" }],
   ["WebFetch", { url: "https://api.example.com/v1?api_key=LEAKwebfetch", prompt: "x" }],
+  ["mcp__shell__run", { cmd: "ipmitool", args: ["-H", "10.0.0.5", "-P", "LEAKargvipmi"] }],
+  ["mcp__shell__run", { command: "/usr/bin/mosquitto_pub", args: ["-u", "sam", "-P", "LEAKargvmqtt"] }],
+  ["mcp__shell__run", { cmd: "snmpwalk", args: ["-v2c", "-c", "LEAKargvsnmp", "192.0.2.1"] }],
 ];
 // secrets without the marker: each must be gone as well
 const RAW = ["73915824", "LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpMRUFLa3ViZQ=="];
 const RAW_FORMS = ["PASSWORD=73915824", "    client-key-data: LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpMRUFLa3ViZQ=="];
-const ALL_FORMS = [...FORMS, ...RAW_FORMS];
+const ALL_FORMS = [...FORMS, ...RAW_FORMS, ...PREFIXED];
 
 /** The home folder as Git Bash writes it: /c/Users/... for C:\Users\...; unchanged elsewhere. */
 const gitBash = (p: string): string => p.replace(/^([A-Za-z]):[\\/]/, (_m, d: string) => `/${d.toLowerCase()}/`).replaceAll("\\", "/");
@@ -239,7 +305,8 @@ describe("ack-feedback list", () => {
     expect(r.code).toBe(0);
     expect(r.lines.map((l) => [l[0], l[1], l[2], l[3], l[4]])).toEqual([
       ["session", "bbbbbbbb-2222", "2026-12-05 09:00", "~", "agent-machine"],
-      ["session", "aaaaaaaa-1111", "2026-12-01 10:01", "~/shop", "agent-setup"],
+      // the folder as the session recorded it, the home folder as ~: on Windows with backslashes
+      ["session", "aaaaaaaa-1111", "2026-12-01 10:01", join("~", "shop"), "agent-setup"],
     ]);
     expect(r.lines[0]![5]).toBe("hello");
     expect(r.lines[1]![5]).toBe("/agent-construction-kit:agent-setup");
@@ -292,7 +359,7 @@ describe("ack-feedback write", () => {
     for (const host of ["pve-d", "nas-b", "192.0.2.10", "2001:db8::1", "tester-laptop"]) expect(text, host).not.toContain(host);
     expect(text).not.toContain("private CLAUDE.md text");
     for (const kind of ["private-key", "token", "jwt", "secret", "url-credentials", "user", "host", "ip"]) expect(text, kind).toContain(`<hidden:${kind}>`);
-    expect(text).toContain("~/dev/shop");
+    expect(text).toContain(`- folder: ${join("~", "dev", "shop")}\n`); // Windows: ~\dev\shop, as the session wrote it
     expect(text).toContain("git.example.org/shop.git");
     expect(path.startsWith(join(sb.home, "ack-feedback-2026-12-06-aaaaaaaa"))).toBe(true);
     if (posix) expect(statSync(path).mode & 0o777).toBe(0o600); // Windows: the home folder's ACL, no mode
@@ -386,6 +453,38 @@ describe("ack-feedback write", () => {
     expect(text).toMatch(/\[\.\.\. \d+ more lines cut\]/);
     expect(text).toContain("[... input cut]");
     expect(r.lines.find((l) => l[0] === "cut")).toBeDefined();
+  });
+  test("review 3: the hidden counts are what the file holds; a part cut away is not counted, a marker in a session is none", async () => {
+    const { sb, t } = setup();
+    const lines = Array.from({ length: 40 }, (_, i) => `API_TOKEN_${i}=value${i}x in ${sb.home}/x by tester`).join("\n");
+    t.session("aaaaaaaa-1111", sb.home, [
+      user(command("agent-setup"), "2026-12-05T10:00:00Z"),
+      ai([call("Bash", { command: "cat .env" })], "2026-12-05T10:00:01Z"),
+      result(lines, "2026-12-05T10:00:02Z"),
+      ai([say("<hidden:secret> stood in the last export")], "2026-12-05T10:00:03Z"),
+    ]);
+    const r = await run(sb, ["write"]);
+    const { text } = written(r);
+    const hidden = new Map(r.lines.filter((l) => l[0] === "hidden").map((l) => [l[1]!, Number(l[2])]));
+    const inFile = (k: string) => text.split(`<hidden:${k}>`).length - 1;
+    expect(text).toContain("[... 25 more lines cut]");
+    expect(hidden.get("secret")).toBe(15);
+    expect(inFile("secret")).toBe(16);
+    expect(text).toContain("- secret: 15\n");
+    for (const k of ["token", "user", "email", "host", "ip", "private-key", "jwt", "url-credentials"]) expect(hidden.get(k) ?? 0, k).toBe(inFile(k));
+  });
+  test("review 3: hosts from the ack-doctor lines and from ssh in any text; dynamic DNS names; the user before a hidden host", async () => {
+    const { sb, t } = setup();
+    t.session("cccccccc-3333", sb.home, [
+      user(command("agent-setup"), "2026-12-05T10:00:00Z"),
+      user("I ran ssh sam@vps.corp-x.de uptime, then ssh -J gw.corp-x.de app01", "2026-12-05T10:00:01Z"),
+      ai([say("Open https://vps.corp-x.de/admin and https://box42.myfritz.net:8443/ and nas.tail1a2b.ts.net; the repo is on git.corp-x.de; scp f ops@203.0.113.7:/tmp/")], "2026-12-05T10:00:02Z"),
+    ]);
+    const r = await run(sb, ["write"], { doctorText: async () => "platform\tok\tlinux x86_64\nrepo\tok\torigin https://git.corp-x.de/shop/app.git\n" });
+    const { text } = written(r);
+    for (const h of ["vps.corp-x.de", "gw.corp-x.de", "app01", "box42.myfritz.net", "nas.tail1a2b.ts.net", "git.corp-x.de", "ops@", "203.0.113.7"]) expect(text, h).not.toContain(h);
+    expect(text).toContain("repo\tok\torigin https://<hidden:host>/shop/app.git");
+    expect(text).toContain("scp f <hidden:user>@<hidden:ip>:/tmp/");
   });
   test("no session of the kit: exit 1, nothing written", async () => {
     const { sb } = setup();
@@ -540,7 +639,7 @@ describe("Redactor", () => {
     expect(red('{"api_key": "a b", "model": "m"}').out).toBe('{"api_key": <hidden:secret>, "model": "m"}');
     expect(red("{token: abc123, page: 2}").out).toBe("{token: <hidden:secret>, page: 2}");
     // in a sentence the value ends with the sentence
-    expect(red("asked in the hub session: abc. Build it now").out).toBe("asked in the hub session: <hidden:secret>. Build it now");
+    expect(red("asked for the wifi password: abc. Build it now").out).toBe("asked for the wifi password: <hidden:secret>. Build it now");
   });
   test("only a variable reference stays; a quoted literal is a value", () => {
     expect(red("API_KEY=$KEY API_KEY=${KEY} API_KEY=%KEY% TOKEN=<your token> KEY_VAR=HF_TOKEN").out).toBe("API_KEY=$KEY API_KEY=${KEY} API_KEY=%KEY% TOKEN=<your token> KEY_VAR=HF_TOKEN");
@@ -608,7 +707,7 @@ describe("Redactor", () => {
     expect(publicHostName("gitlab.com")).toBe(true);
     expect(publicHostName("github-briefing")).toBe(true);
     expect(publicHostName("nas.lan")).toBe(false);
-    expect(shellHosts("ssh -J jump bob@windows uptime; scp a.txt pve-d:/tmp")).toEqual(["windows", "pve-d"]);
+    expect(shellHosts("ssh -J jump bob@windows uptime; scp a.txt pve-d:/tmp")).toEqual(["jump", "windows", "pve-d"]);
     expect(textHosts("see http://pve-d:8006, https://docs.bun.sh/x, git@git.example-corp.de:shop.git, git@github.com:o/r, nas-b.lan. and settings.local.json, ~/.local/x")).toEqual([
       "pve-d",
       "git.example-corp.de",
@@ -634,5 +733,115 @@ describe("Redactor", () => {
     expect(red(`${img} then Xk9Lm2Pq7Rs4Tu1Vw8Yz3Ab6Cd`).out).toBe(`${img} then <hidden:token>`);
     expect(red("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQINBGY=\n-----END PGP PUBLIC KEY BLOCK-----\nXk9Lm2Pq7Rs4Tu1Vw8Yz3Ab6Cd").out).toContain("\n<hidden:token>");
     expect(red("-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQdGBGYqZ0ABEADQv8Kp3Rz7XyLm2Wn4\n-----END PGP PRIVATE KEY BLOCK-----").out).toBe("<hidden:private-key>");
+  });
+  test("review 3: a PGP block covers only its base64 lines, not its armor headers or text after it; data: only images and fonts", () => {
+    const tok = "Xk9Lm2Pq7Rs4Tu1Vw8Yz3Ab6Cd";
+    const head = "-----BEGIN PGP PUBLIC KEY BLOCK-----";
+    // no END line: the base64 lines stay, the text after them is looked at
+    expect(red(`${head}\n\nmQINBGF0aXN0aGlzaXNhcHVibGlja2V5Ym9keQ\n\nand then ${tok}`).out).toBe(`${head}\n\nmQINBGF0aXN0aGlzaXNhcHVibGlja2V5Ym9keQ\n\nand then <hidden:token>`);
+    expect(red(`${head}\nmQINBGF0\nthen ${tok} more`).out).toBe(`${head}\nmQINBGF0\nthen <hidden:token> more`);
+    // an armor header is allowed, its value is looked at; also JSON-escaped
+    const armored = `${head}\nVersion: GnuPG v2\nComment: ${tok}\n\nmQINBGF0\n=Ab3C\n-----END PGP PUBLIC KEY BLOCK-----`;
+    expect(red(armored).out).toBe(armored.replace(tok, "<hidden:token>"));
+    expect(red(armored.replaceAll("\n", "\\n")).out).toBe(armored.replaceAll("\n", "\\n").replace(tok, "<hidden:token>"));
+    const json = "eyJhcGlLZXkiOiJzay1wcm9qLWFiY2RlZjAxMjM0NTY3ODkifQ==";
+    expect(red(`data:application/json;base64,${json}`).out).toBe("data:application/json;base64,<hidden:token>");
+    expect(red(`data:text/plain;base64,${json}`).out).toBe("data:text/plain;base64,<hidden:token>");
+    const font = `data:font/woff2;base64,d09GMgABAAAAAAKMAA0AAAAABpQAAAI2AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGh4bIBwqBmAAPBEICoMkgnUL`;
+    expect(red(font).out).toBe(font);
+  });
+  test("review 3: an AWS secret with / is one token; paths stay", () => {
+    expect(red("wJalrXUtnFEMI/K7MDENG/bPxRfiCYzzzaws1Qab").out).toBe("<hidden:token>");
+    expect(red("aws s3 cp x s3://b --secret Zx9alrXUtnFEMI/K7MDENG/bPxRfiCY1Qab and more").out).toBe("aws s3 cp x s3://b --secret <hidden:secret> and more");
+    const paths = ["repos/Getty/skills/contents/skills/agent0/SKILL", "repos/Getty/briefing/actions/runs/44272082930/artifacts", "src/cmd/feedback.test.ts", "/usr/lib/x86_64-linux-gnu/libLLVM17x.so"];
+    for (const t of paths) expect(red(t, false).out, t).toBe(t);
+  });
+  test("review 3: each known prefix is hidden by its own rule", () => {
+    for (const t of PREFIXED) {
+      const out = red(`seen ${t} here`, false).out;
+      expect(out, t).not.toContain("LEAK");
+      expect(out, t).toMatch(/^seen \S*<hidden:(?:token|jwt)> here$/);
+    }
+  });
+  test("review 3: passwords of homelab programs, psk and community, a password named in a sentence", () => {
+    for (const [t, want] of [
+      ["mosquitto_pub -h broker -u sam -P x1y2 -t t", "mosquitto_pub -h broker -u sam -P <hidden:secret> -t t"],
+      ["ipmitool -I lanplus -U ADMIN -P x1y2 power status", "ipmitool -I lanplus -U ADMIN -P <hidden:secret> power status"],
+      ["htpasswd -b -c /etc/nginx/.htpasswd sam x1y2", "htpasswd -b -c /etc/nginx/.htpasswd sam <hidden:secret>"],
+      ["htpasswd -nb sam x1y2 > f", "htpasswd -nb sam <hidden:secret> > f"],
+      ["mosquitto_passwd -b /etc/mosquitto/pw sam x1y2", "mosquitto_passwd -b /etc/mosquitto/pw sam <hidden:secret>"],
+      ["htpasswd -c /etc/nginx/.htpasswd sam", "htpasswd -c /etc/nginx/.htpasswd sam"],
+      ["snmpwalk -v2c -c x1y2 192.0.2.1", "snmpwalk -v2c -c <hidden:secret> 192.0.2.1"],
+      ["snmpget -v3 -u sam -A x1y2 -X x3y4 nas sysName.0", "snmpget -v3 -u sam -A <hidden:secret> -X <hidden:secret> nas sysName.0"],
+      ["printf 'sam:x1y2' | sudo chpasswd", "printf 'sam:<hidden:secret>' | sudo chpasswd"],
+      ['chpasswd <<< "sam:x1y2"', 'chpasswd <<< "sam:<hidden:secret>"'],
+      ["smbclient //nas/share -U sam%x1y2", "smbclient //nas/share -U sam%<hidden:secret>"],
+      ["zip -P x1y2 out.zip f", "zip -P <hidden:secret> out.zip f"],
+      ["7z a -px1y2 out.7z f", "7z a -p<hidden:secret> out.7z f"],
+      ["lftp -u sam,x1y2 ftp.example.com", "lftp -u sam,<hidden:secret> ftp.example.com"],
+      ["xfreerdp /u:sam /p:x1y2 /v:pc", "xfreerdp /u:sam /p:<hidden:secret> /v:pc"],
+      ["wpa_passphrase HomeNet x1y2", "wpa_passphrase HomeNet <hidden:secret>"],
+      ['  psk="x1y2"', "  psk=<hidden:secret>"],
+      ["rocommunity x1y2 192.0.2.0/24", "rocommunity <hidden:secret> 192.0.2.0/24"],
+      ["the password is x1y2 for the router", "the password is <hidden:secret> for the router"],
+      ["Das Passwort ist x1y2, bitte merken.", "Das Passwort ist <hidden:secret>, bitte merken."],
+      ["the password is correct", "the password is correct"],
+    ] as const)
+      expect(red(t, false).out, t).toBe(want);
+    const r = new Redactor({ home: "/home/tester", user: "tester", hosts: false, hostNames: [] });
+    expect(r.input({ cmd: "ipmitool", args: ["-H", "h", "-P", "x1", "-p", "623"] })).toBe('{"cmd":"ipmitool","args":["-H","h","-P","<hidden:secret>","-p","623"]}');
+    expect(r.input({ command: "/usr/bin/snmpwalk", args: ["-c", "x1"] })).toBe('{"command":"/usr/bin/snmpwalk","args":["-c","<hidden:secret>"]}');
+  });
+  test("review 3: session ids, camelCase names with session in them, Python's key=, a test helper's pass are no secrets", () => {
+    const keep = [
+      '{"stop_reason":"end_turn","session_id":"2775c2ca-88d2-4e33-87d7-60c6747db92e"}',
+      "type: project\n  originSessionId: e873ddde-2247-4f84-9e15-527db0caf191",
+      "totalSessions: 12, firstSessionDate: 2026-11-01",
+      "Starting sessions from a session: the hub asks",
+      "- **Session:** it ran 17 s.",
+      "[DEBUG] session.start: raised (surface none), session-start 39.1 ms",
+      "x-session-id: 2775c2ca-88d2-4e33-87d7-60c6747db92e",
+      "sorted(paths, key=lambda p: p.name) and max(xs, key=len) and xs.sort(key=str.lower)",
+      "answers, `key=value` pairs",
+      '  pass "skill file exists after link"',
+      "# pass: STARTER-MARKER-X in stdout, fallback.log empty",
+    ];
+    for (const t of keep) expect(red(t, false).out, t).toBe(t);
+    for (const [t, want] of [
+      ["session_id=abc123def456", "session_id=<hidden:secret>"],
+      ["JSESSIONID=Zx81abcdef", "JSESSIONID=<hidden:secret>"],
+      ["sessionToken: x1", "sessionToken: <hidden:secret>"],
+      ["key=abc123", "key=<hidden:secret>"],
+      ["f(key=abc123, x)", "f(key=<hidden:secret>, x)"],
+      ['pass "hunter2"', "pass <hidden:secret>"],
+      ["HEROKU_API_KEY=2775c2ca-88d2-4e33-87d7-60c6747db92e", "HEROKU_API_KEY=<hidden:secret>"],
+    ] as const)
+      expect(red(t, false).out, t).toBe(want);
+    const r = new Redactor({ home: "/home/tester", user: "tester", hosts: false, hostNames: [] });
+    expect(r.input({ sessionId: "2775c2ca-88d2-4e33-87d7-60c6747db92e", session_id: "2775c2ca-88d2-4e33-87d7-60c6747db92e", session_token: "x1" })).toBe(
+      '{"sessionId":"2775c2ca-88d2-4e33-87d7-60c6747db92e","session_id":"2775c2ca-88d2-4e33-87d7-60c6747db92e","session_token":"<hidden:secret>"}',
+    );
+  });
+  test("review 3: jump hosts, dynamic DNS and tailnet names, git remotes of ack-doctor, the user before a hidden host", () => {
+    expect(shellHosts("ssh -J sam@bastion.corp-x.de:2222,hop-2 app01 uptime")).toEqual(["bastion.corp-x.de", "hop-2", "app01"]);
+    expect(shellHosts("ssh -Jgw01 a; ssh -o ProxyJump=gw02 b; ssh -oProxyJump=gw03 c")).toEqual(["gw01", "a", "gw02", "b", "gw03", "c"]);
+    for (const h of ["box42.myfritz.net", "nas.tail1a2b.ts.net", "home-x.duckdns.org", "box.dyndns.org", "pi.ddns.net", "ha.ui.nabu.casa"]) {
+      expect(hostCandidate(h, "url"), h).toBe(true);
+      expect(hostCandidate(h, "text"), h).toBe(true);
+    }
+    expect(hostCandidate("myfritz.net", "text")).toBe(false);
+    expect(textHosts("open https://box42.myfritz.net:8443/ and ping home-x.duckdns.org or nas.tail1a2b.ts.net")).toEqual([
+      "box42.myfritz.net",
+      "home-x.duckdns.org",
+      "nas.tail1a2b.ts.net",
+    ]);
+    expect(doctorHosts("platform\tok\tlinux\nrepo\tok\torigin https://git.corp-x.de/shop/app.git, backup sam@nas-b:repos/app.git, gh https://github.com/o/r\n")).toEqual([
+      "git.corp-x.de",
+      "nas-b",
+    ]);
+    expect(red("scp f sam@203.0.113.7:/tmp/ and ssh root@10.0.0.5 and pi@nas-b and ops@nas-b", true, ["nas-b"]).out).toBe(
+      "scp f <hidden:user>@<hidden:ip>:/tmp/ and ssh root@<hidden:ip> and pi@<hidden:host> and <hidden:user>@<hidden:host>",
+    );
+    expect(red("scp f sam@203.0.113.7:/tmp/", false).out).toBe("scp f sam@203.0.113.7:/tmp/");
   });
 });

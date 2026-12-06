@@ -86,7 +86,62 @@ FORMS = [
     "pasted: Zq8LEAKx2Vb7Nw4Kp0Rt6Yh1Mc9Jd3Fs5",
     "PuTTY-User-Key-File-3: ssh-ed25519\nPrivate-Lines: 1\nAAAAILEAKputtyprivatebody0123456789\nPrivate-MAC: ab12",
     "[Interface]\nPrivateKey = LEAKwgpriv0123456789abcdefghijklmnopqrstu=",
+    # review 3: public data that is no cover, an AWS secret with /, homelab programs and their password flags
+    "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQINBGF0aXN0aGlzaXNhcHVibGlja2V5Ym9keQ\n\nand then LEAKpgpNoEnd9Xk2mQ7rT4vW8yZ1",
+    "-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: LEAKpgpComment9Xk2mQ7rT4vW8yZ1aB\n\nmQINBGF0\n-----END PGP PUBLIC KEY BLOCK-----",
+    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYLEAKawsKEY",
+    'network={\n  ssid="home"\n  psk="LEAKwifipsk01"\n}',
+    "mosquitto_pub -h broker -u sam -P LEAKmqtt01 -t x -m y",
+    "ipmitool -I lanplus -H 10.0.0.5 -U ADMIN -P LEAKipmi01 power status",
+    "htpasswd -b -c /etc/nginx/.htpasswd sam LEAKhtpasswd01",
+    "snmpwalk -v2c -c LEAKsnmpcommunity 192.168.1.1",
+    "printf 'sam:LEAKchpasswd01' | sudo chpasswd",
+    "smbclient //nas/share -U sam%LEAKsmbclient01",
+    "the password is LEAKproseen01 for the router",
 ]
+
+# review 3: one fixture per known prefix whose rest is plain (no digit) or short, so that only the prefix's own
+# rule can hide it and the catch-all for long tokens cannot. The prefixes stand split in adjacent literals,
+# else GitHub's push protection takes the fixtures for real keys.
+PREFIXED = [
+    "sk" "-LEAKopenaiplainrest",
+    "sk" "_live_LEAKstripelive",
+    "rk" "_test_LEAKstriperestr",
+    "gh" "p_LEAKgithubclassicplain",
+    "gh" "o_LEAKgithuboauthplainx",
+    "gh" "u_LEAKgithubuserplainxx",
+    "gh" "s_LEAKgithubserverplainx",
+    "gh" "r_LEAKgithubrefreshplain",
+    "github" "_pat_LEAKfinegrainedplain",
+    "gl" "pat-LEAKgitlabpersonalxx",
+    "xo" "xb-LEAKslackbotplain",
+    "xa" "pp-LEAKslackappplain",
+    "AK" "IALEAKXXXXXXXXXXXX",
+    "AS" "IALEAKYYYYYYYYYYYY",
+    "AI" "zaLEAK" + "x" * 31,
+    "ya" "29.LEAKgoogleoauthplainx",
+    "hf" "_LEAK" + "h" * 26,
+    "np" "m_LEAK" + "n" * 32,
+    "fw" "_LEAKfireworks",
+    "gs" "k_LEAKgroqplainx",
+    "dc" "kr_pat_LEAKdockerhub",
+    "gl" "sa_LEAKgrafanasvc",
+    "sh" "pat_LEAKshopifyapp",
+    "wh" "sec_LEAKsvixhook",
+    "r8" "_LEAKreplicatex",
+    "lsv2" "_pt_LEAKlangsmith",
+    "lsv2" "_sk_LEAKlangsmith",
+    "xa" "i-LEAKxaiplainrest",
+    "pp" "lx-LEAKperplexityplain",
+    "nv" "api-LEAKnvidiaplainrest",
+    "py" "pi-LEAKpypiuploadplain",
+    "ts" "key-LEAKtailscale",
+    "AGE-SECRET" "-KEY-1LEAK" + "Q" * 20,
+    "0123456789abcdef" * 2 + ".LEAKzhipux",
+    "bot" "123456789:LEAK" + "t" * 26,
+    "ey" "JLEAKhead.eyJLEAKbody.LEAKsigpart",
+]
+FORMS += PREFIXED
 
 # Structured tool inputs (MCP tools pass objects): a secret's name carries over to what is below it.
 STRUCT = [
@@ -303,6 +358,30 @@ class FeedbackTest(Sandbox):
         self.assertTrue([x for x in rows if x[0] == "cut"], r.stdout)
         with open(path, encoding="utf-8") as fh:
             self.assertIn("[cut: the export reached its limit of 24 KB;", fh.read())
+
+    def test_the_hidden_counts_are_what_the_file_holds(self):
+        # review 3 C-L6: a result is cut to 15 lines before its hidden pieces are counted; a <hidden:x>
+        # that stood in the session already is no hidden piece
+        lines = "\n".join("API_TOKEN_%d=value%dx by tester" % (i, i) for i in range(40))
+        self.session("ffffffff-6666", [
+            self.user(self.command("agent-setup"), "2026-12-05T10:00:00Z"),
+            self.ai([{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cat .env"}}],
+                    "2026-12-05T10:00:01Z"),
+            self.user([{"type": "tool_result", "tool_use_id": "t1", "content": lines}], "2026-12-05T10:00:02Z"),
+            self.ai([{"type": "text", "text": "<hidden:secret> stood in the last export"}], "2026-12-05T10:00:03Z"),
+        ])
+        r = self.run_fb("write")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = self.rows(r)
+        path = [x for x in rows if x[0] == "file"][0][1]
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        hidden = {x[1]: int(x[2]) for x in rows if x[0] == "hidden"}
+        self.assertIn("[... 25 more lines cut]", text)
+        self.assertEqual(hidden.get("secret"), 15, r.stdout)
+        self.assertEqual(text.count("<hidden:secret>"), 16)
+        for kind in ("token", "user", "email", "host", "ip"):
+            self.assertEqual(hidden.get(kind, 0), text.count("<hidden:%s>" % kind), kind)
 
     def test_an_unknown_session_is_exit_2(self):
         self.kit_session()

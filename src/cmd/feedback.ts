@@ -44,22 +44,62 @@ export interface RedactorOpts {
 
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The words that make a name a secret's name, in any case and anywhere in it: OPENAI_API_KEY_2, xAuthToken, DB_PWD. */
-const SECRET_WORD = /key|token|secret|pass|pwd|auth|credential|cookie|session|private/i;
+/**
+ * The kinds of hidden pieces. While the Redactor works, each piece is one private-use character (a mark),
+ * so a later rule sees no letters in it and a <hidden:x> already in a session is told apart; finish()
+ * writes the marks out and counts them, after the text was cut to its length.
+ */
+const KINDS = ["private-key", "url-credentials", "token", "jwt", "secret", "email", "home", "user", "host", "ip"] as const;
+type Kind = (typeof KINDS)[number];
+const MARK_BASE = 0xe100;
+const mark = (k: Kind): string => String.fromCharCode(MARK_BASE + KINDS.indexOf(k));
+const MARKS = /[-]/g;
+const HAS_MARK = /[-]/;
+
+/**
+ * The words that make a name a secret's name, in any case and anywhere in it: OPENAI_API_KEY_2, xAuthToken,
+ * DB_PWD, psk (wpa_supplicant), rocommunity (snmpd). session only in part (see secretName).
+ */
+const WORDS = "key|token|secret|pass|pwd|auth|credential|cookie|session|private|psk|community";
+const SECRET_WORD = new RegExp(WORDS, "i");
+const OTHER_WORD = new RegExp(WORDS.replace("|session", ""), "i");
 /** A name with a SECRET_WORD in it, for the rules that read NAME VALUE: the name is found first, so no word before it eats it. */
-const NAME_WITH_WORD = String.raw`[\w.-]*?(?:key|token|secret|pass|pwd|auth|credential|cookie|session|private)[\w.-]*`;
+const NAME_WITH_WORD = String.raw`[\w.-]*?(?:${WORDS})[\w.-]*`;
 /**
  * Words that only contain one of them (author, keyboard, bypass, passed, the hooks SessionStart and
- * SessionEnd), and PWD, OLDPWD: the working folder.
+ * SessionEnd), PWD, OLDPWD (the working folder), the program wpa_passphrase (its next word is the network).
  */
 const BENIGN_WORD =
-  /author(?!i[sz]ation)|key(?:board|stroke|word|frame|binding|map|pad|note)|hotkey|monkey|donkey|turkey|whiskey|jockey|hockey|passthrough|passive|compass|bypass|passage|passenger|pass(?:ed|es|ing|iert|end|en|t)(?![a-z])|session(?:start|end)|tokeniz[a-z]*|^(?:old)?pwd$/gi;
+  /author(?!i[sz]ation)|key(?:board|stroke|word|frame|binding|map|pad|note)|hotkey|monkey|donkey|turkey|whiskey|jockey|hockey|passthrough|passive|compass|bypass|passage|passenger|pass(?:ed|es|ing|iert|end|en|t)(?![a-z])|session(?:start|end)|tokeniz[a-z]*|^(?:old)?pwd$|^wpa_passphrase$/gi;
 /** A file name (session.rs:42: in compiler output) is no variable. */
 const FILE_EXT = /\.(?:rs|ts|tsx|js|jsx|mjs|cjs|py|go|rb|pl|pm|t|md|json|ya?ml|toml|sh|c|h|cc|cpp|hpp|java|kt|swift|cs|php|txt|log|lock|html|css)$/i;
 
-/** A name of a variable, field, header or flag whose value is hidden: one with a SECRET_WORD in it. */
+/**
+ * A name of a variable, field, header or flag whose value is hidden: one with a SECRET_WORD in it. A name
+ * whose only such word is session counts as a session id's name (session_id, JSESSIONID, x-session-id), not
+ * as the word itself (the hub session: x), another compound (session-start) or inside a camelCase name
+ * (sessionId, originSessionId, totalSessions).
+ */
 export function secretName(name: string): boolean {
-  return !FILE_EXT.test(name) && SECRET_WORD.test(name.replace(/^-+/, "").replace(BENIGN_WORD, ""));
+  const n = name.replace(/^-+/, "").replace(BENIGN_WORD, "");
+  if (FILE_EXT.test(name) || !SECRET_WORD.test(n)) return false;
+  if (OTHER_WORD.test(n.replace(/session/gi, ""))) return true;
+  return /(?:^|[^A-Za-z]|j)session[_-]?id$/i.test(n) && !/[a-z0-9]Session|session[A-Z]/.test(n);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A value next to a secret's name that is no secret all the same: a placeholder (placeholderValue), a UUID
+ * after a name of a session only (a session id), a message after the shell test helper pass ("pass "it
+ * works""). Python's key= with a function (key=len, key=lambda ...) is a rule of pairs.
+ */
+function keepValue(name: string, v: string): boolean {
+  if (placeholderValue(v)) return true;
+  const n = name.replace(/^-+/, "").replace(/^\\?["']|\\?["']$/g, "");
+  const u = v.trim().replace(/[,;]$/, "").replace(/^\\?["'`]|\\?["'`]$/g, "");
+  if (!OTHER_WORD.test(n.replace(/session/gi, "").replace(BENIGN_WORD, "")) && UUID.test(u)) return true;
+  return /^pass$/i.test(n) && /\s/.test(u.trim());
 }
 
 /** A flag whose next word is a secret (--password X, --api-key X); not one that names a file, a mode or nothing. */
@@ -78,10 +118,10 @@ const HEADER_NAME = /^(?:Proxy-)?Authorization$|^(?:Set-)?Cookie$/i;
  */
 function placeholderValue(raw: string): boolean {
   const v = raw.trim().replace(/[,;]$/, "");
-  if (v.includes("<hidden:")) return true;
+  if (v.includes("<hidden:") || HAS_MARK.test(v)) return true;
   const single = /^\\?'/.test(v);
   const u = v.replace(/^\\?["'`]|\\?["'`]$/g, "").trim();
-  if (u === "" || /^<[^<>\n]*>$/.test(u) || /^\*+$/.test(u)) return true;
+  if (u === "" || /^<[^<>\n]*>$/.test(u) || /^\*+$/.test(u) || /^(?:value|\.\.\.|…)$/i.test(u)) return true;
   if (/^(?:true|false|null|nil|none|undefined|yes|no|on|off|0|1)$/i.test(u)) return true;
   // a type, not a value (key: string, token?: string | null)
   if (/^(?:string|number|boolean|unknown|any|object|never|void|bigint|symbol)(?:\[\])?(?:[ \t]*\|[ \t]*[A-Za-z]+(?:\[\])?)*$/.test(u)) return true;
@@ -104,10 +144,45 @@ const KEY_BLOCK = "(?:[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?|OpenVPN Static key V\\d)"
 const PRIVATE_KEY_END = `-----END ${KEY_BLOCK}-----`;
 const QV = String.raw`"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`;
 
-/** Programs whose -p (or redis-cli's -a) is a password, for argv arrays in tool inputs; with no program known, a -p that is no port. */
+/**
+ * Programs and their flag whose next word is a password, PIN or community string. In a text the value may
+ * also be glued to the flag (-pX); 7z and rar take it glued only (7z -p alone asks for it).
+ */
+const PASSWORD_FLAGS: [prog: string, flag: string][] = [
+  ["sshpass|docker[ \\t]+login|podman[ \\t]+login|mongo(?:sh|dump|restore|export|import)?|rdesktop", "-p"],
+  ["redis-cli", "-a"],
+  ["mosquitto_(?:pub|sub|rr)|ipmitool|zip|unzip", "-P"],
+  ["snmp(?!d\\b)\\w*", "-[cAX]"],
+];
+/** The same for argv arrays in tool inputs, by the program's file name; with no program known, a -p that is no port. */
+const ARGV_PASSWORD: [prog: RegExp, flag: RegExp][] = [
+  [/^(?:mysql\w*|mariadb\w*|sshpass|docker|podman|mongo\w*|rdesktop)$/, /^-p$/],
+  [/^redis-cli$/, /^-a$/],
+  [/^(?:mosquitto_\w+|ipmitool|zip|unzip)$/, /^-P$/],
+  [/^snmp(?!d$)\w*$/, /^-[cAX]$/],
+];
 const SHORT_PASSWORD = (prog: string, flag: string, v: string): boolean =>
-  (flag === "-p" && (/^(?:mysql\w*|mariadb\w*|sshpass|docker|podman)$/.test(prog) || ((prog === "" || prog.startsWith("-")) && !/^\d+$/.test(v)))) ||
-  (flag === "-a" && prog === "redis-cli");
+  ARGV_PASSWORD.some(([p, f]) => p.test(prog) && f.test(flag)) || (flag === "-p" && (prog === "" || prog.startsWith("-")) && !/^\d+$/.test(v));
+
+/** The password of htpasswd -b FILE USER PW (htpasswd -nb USER PW), mosquitto_passwd -b FILE USER PW. */
+function batchPassword(args: string): string | null {
+  const tok = args.split(/([ \t]+)/);
+  const flags = tok.filter((t) => /^-[A-Za-z]+$/.test(t)).join("");
+  if (!flags.includes("b")) return null;
+  const at = flags.includes("n") ? 1 : 2;
+  let n = 0;
+  for (let i = 0; i < tok.length; i++) {
+    const t = tok[i]!;
+    if (t === "" || /^[ \t]+$/.test(t) || /^-[A-Za-z]+$/.test(t)) continue;
+    if (/^[<>]/.test(t)) return null;
+    if (n++ === at) {
+      if (placeholderValue(t)) return null;
+      tok[i] = mark("secret");
+      return tok.join("");
+    }
+  }
+  return null;
+}
 
 /** A token hidden without a name next to it (see keyLike); a path, URL or dotted name is looked at part by part. */
 const TOKENISH = /(?:(?<=\\[nrt])|(?<![A-Za-z0-9_.+/\\-]))[A-Za-z0-9_.+/-]{24,}={0,2}(?![A-Za-z0-9_.+/=-])/g; // also after \n in JSON text
@@ -117,16 +192,21 @@ const TOKENISH = /(?:(?<=\\[nrt])|(?<![A-Za-z0-9_.+/\\-]))[A-Za-z0-9_.+/-]{24,}=
  */
 const NOT_A_KEY = /^(?:(?:srv)?toolu_|msg_|req_|call_|session_01|MDEw|[A-Z]{1,3}_kw|AAAA[BCE][0-9A-Za-z]NzaC1|sha(?:1|256|384|512)-)/;
 
+/** A line break, also as JSON writes it (\\n, \\r\\n). */
+const NL = String.raw`(?:\\r)?(?:\\n|\r?\n)`;
+const PGP_BEGIN = "-----BEGIN PGP PUBLIC KEY BLOCK-----";
 /**
- * Public data the catch-all leaves alone: an armored PGP public key (its header lines, the base64 body,
- * the END line; also with JSON's \\n), an ssh public key line, a data: URI with base64 (an inline image).
- * Private key blocks are hidden before, by their own rule.
+ * Public data the catch-all leaves alone: the base64 lines of an armored PGP public key (BEGIN line, armor
+ * headers, base64 lines, checksum, END line; also with JSON's \\n), an ssh public key line, a data: URI of
+ * an image or a font. The armor headers (group 1) are looked at all the same, and so is a line that is no
+ * base64, with or without an END line after it. Private key blocks are hidden before, by their own rule.
  */
 const PUBLIC_DATA = new RegExp(
   [
-    String.raw`-----BEGIN PGP PUBLIC KEY BLOCK-----(?:(?:\\r)?(?:\\n|\r?\n)[A-Za-z-]+:[^\n\\]*)*(?:[A-Za-z0-9+/=\s]|\\[rn])*(?:-----END PGP PUBLIC KEY BLOCK-----)?`,
+    `${PGP_BEGIN}((?:${NL}[A-Za-z][A-Za-z-]*:[^\\r\\n\\\\]*)*)(?:${NL})?(?:${NL}[ \\t]*[A-Za-z0-9+/]+={0,2}(?=[ \\t]*(?:\\\\[rn]|[\\r\\n]|$)))+` +
+      `(?:${NL}[ \\t]*=[A-Za-z0-9+/]{4})?(?:${NL}[ \\t]*-----END PGP PUBLIC KEY BLOCK-----)?`,
     String.raw`\b(?:ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-nistp(?:256|384|521)|sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com)[ \t]+AAAA[A-Za-z0-9+/]+={0,3}`,
-    String.raw`\bdata:[\w.+-]+\/[\w.+%-]+(?:;[\w.+%-]+=[\w.+%-]+)*;base64,[A-Za-z0-9+/=%]+`,
+    String.raw`\bdata:(?:image|font)\/[\w.+%-]+(?:;[\w.+%-]+=[\w.+%-]+)*;base64,[A-Za-z0-9+/=%]+`,
   ].join("|"),
   "g",
 );
@@ -210,8 +290,10 @@ function blockEnd(s: string, nameAt: number, end: number): number {
 }
 
 const SKIP_USERS = new Set(["root", "admin", "user", "users", "home", "hidden", "host", "ip", "test", "runner", "ubuntu", "debian"]);
+/** Logins before a hidden host that name no person (git@, root@, pi@): they stay. */
+const GENERIC_LOGINS = new Set([...SKIP_USERS, "git", "pi", "administrator", "guest", "postgres", "www-data"]);
 
-/** Replaces every secret with <hidden:KIND> (the home folder with ~) and counts each kind. */
+/** Replaces every secret with <hidden:KIND> (the home folder with ~) and counts each kind that is written. */
 export class Redactor {
   counts = new Map<string, number>();
   private readonly homeRes: RegExp[];
@@ -253,10 +335,6 @@ export class Redactor {
     this.hostRe = list.length ? new RegExp(`(?:(?<=\\\\[nrt])|(?<![A-Za-z0-9_.-]))(?:${list.map(esc).join("|")})(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, "gi") : null;
   }
 
-  private count(kind: string, n = 1): void {
-    this.counts.set(kind, (this.counts.get(kind) ?? 0) + n);
-  }
-
   snapshot(): Map<string, number> {
     return new Map(this.counts);
   }
@@ -266,33 +344,52 @@ export class Redactor {
   }
 
   /**
-   * A tool input as JSON: each string is redacted on its own and a field with a secret name is
-   * hidden whole, with everything below it, before JSON.stringify; a secret inside a JSON string
-   * stays visible to the rules. {name: SECRET_NAME, value: x} hides x; in an argv array the word
-   * after --password (mysql's -p, redis-cli's -a) is hidden.
+   * The final text of raw() or rawInput(), cut or not: each mark as <hidden:KIND> (the home folder as ~),
+   * counted unless count is false; so the counts hold what is written, not what a cut left out.
    */
+  finish(s: string, count = true): string {
+    return s.replace(MARKS, (c) => {
+      const k = KINDS[c.charCodeAt(0) - MARK_BASE];
+      if (k === undefined) return "�";
+      if (count) this.counts.set(k, (this.counts.get(k) ?? 0) + 1);
+      return k === "home" ? "~" : `<hidden:${k}>`;
+    });
+  }
+
+  /** A text redacted and finished: what the file gets when nothing of it is cut. */
+  text(input: string): string {
+    return this.finish(this.raw(input));
+  }
+
+  /** A tool input redacted and finished (see rawInput). */
   input(v: unknown): string {
+    return this.finish(this.rawInput(v));
+  }
+
+  /**
+   * A tool input as JSON, with marks: each string is redacted on its own and a field with a secret
+   * name is hidden whole, with everything below it, before JSON.stringify; a secret inside a JSON
+   * string stays visible to the rules. {name: SECRET_NAME, value: x} hides x; in an argv array the
+   * word after --password (and a program's flag of PASSWORD_FLAGS) is hidden.
+   */
+  rawInput(v: unknown): string {
     return JSON.stringify(this.walk(v ?? {}, "", false, ""));
   }
 
-  private hidden(): string {
-    this.count("secret");
-    return "<hidden:secret>";
-  }
-
   private walk(v: unknown, key: string, under: boolean, prog: string): unknown {
-    const secret = under || (key !== "" && secretName(key)); // Authorization, Cookie as well: the whole value goes
+    const own = key !== "" && secretName(key); // Authorization, Cookie as well: the whole value goes
+    const secret = under || own;
     const count = /tokens$/i.test(key); // max_tokens: 8192 is a number of tokens
     if (typeof v === "string") {
-      if (secret && !placeholderValue(v) && !(count && /^\d+$/.test(v))) return this.hidden();
-      return this.text(v);
+      if (secret && !(own ? keepValue(key, v) : placeholderValue(v)) && !(count && /^\d+$/.test(v))) return mark("secret");
+      return this.raw(v);
     }
-    if (typeof v === "number" && secret && !count) return this.hidden();
+    if (typeof v === "number" && secret && !count) return mark("secret");
     if (Array.isArray(v)) {
       const p = prog || (typeof v[0] === "string" ? programOf(v[0]) : "");
       return v.map((x, i) => {
         const prev = v[i - 1];
-        if (typeof x === "string" && typeof prev === "string" && (flagSecret(prev) || SHORT_PASSWORD(p, prev, x)) && !placeholderValue(x)) return this.hidden();
+        if (typeof x === "string" && typeof prev === "string" && (flagSecret(prev) || SHORT_PASSWORD(p, prev, x)) && !keepValue(prev, x)) return mark("secret");
         return this.walk(x, key, secret, p);
       });
     }
@@ -303,7 +400,7 @@ export class Redactor {
       const cmd = ["command", "cmd", "program", "executable"].map((k) => o[k]).find((x) => typeof x === "string") as string | undefined;
       const p = cmd !== undefined ? programOf(cmd) : prog;
       const out: Record<string, unknown> = {};
-      for (const [k, x] of Object.entries(o)) out[this.text(k)] = this.walk(x, k, secret || (named && /^value$/i.test(k)), p);
+      for (const [k, x] of Object.entries(o)) out[this.raw(k)] = this.walk(x, k, secret || (named && /^value$/i.test(k)), p);
       return out;
     }
     return v;
@@ -347,11 +444,12 @@ export class Redactor {
       const end = this.valueEnd(s, from, m[3] === "=", m.index);
       if (end === null) continue;
       const v = s.slice(from, end);
-      if (placeholderValue(v) || (/tokens$/i.test(name) && /^\d+(?![\w.])/.test(v))) continue; // max_tokens: 8192
-      out += `${s.slice(at, from)}<hidden:secret>`;
+      if (keepValue(name, v) || (/tokens$/i.test(name) && /^\d+(?![\w.])/.test(v))) continue; // max_tokens: 8192
+      // Python's key= with a function inside brackets: sorted(xs, key=len), key=lambda p: p.name, key=str.lower
+      if (name === "key" && m[3]!.trim() === "=" && /^(?:lambda|[A-Za-z_][A-Za-z_.]*(?:\(.*)?)\)*,?$/.test(v) && lineContext(s, m.index).flow) continue;
+      out += `${s.slice(at, from)}${mark("secret")}`;
       at = end;
       PAIR.lastIndex = end;
-      this.count("secret");
     }
     return out + s.slice(at);
   }
@@ -364,7 +462,9 @@ export class Redactor {
     let out = "";
     let at = 0;
     for (const m of s.matchAll(PUBLIC_DATA)) {
-      out += this.tokensIn(s.slice(at, m.index)) + m[0];
+      // a PGP block's armor headers (Comment: ...) are text like any other
+      const pub = m[1] ? `${PGP_BEGIN}${this.tokensIn(m[1])}${m[0].slice(PGP_BEGIN.length + m[1].length)}` : m[0];
+      out += this.tokensIn(s.slice(at, m.index)) + pub;
       at = m.index + m[0].length;
     }
     return out + this.tokensIn(s.slice(at));
@@ -373,113 +473,129 @@ export class Redactor {
   private tokensIn(s: string): string {
     return s.replace(TOKENISH, (m) => {
       if (NOT_A_KEY.test(m)) return m;
-      const parts = /[+]|=$/.test(m) && !/^(?:\/|~|\.{1,2}\/)/.test(m) ? [m] : m.split(/([/.])/);
-      return parts
-        .map((p) => {
-          if (!keyLike(p)) return p;
-          this.count("token");
-          return "<hidden:token>";
-        })
-        .join("");
+      // base64 (with + or a closing =) is one token, and so is a long run of the base64 letters with / in
+      // it that is no path, none of its parts a plain word or number (an AWS secret key); anything else is
+      // looked at part by part
+      const b64 = /^[A-Za-z0-9+/]{32,}$/.test(m) && !m.split("/").some((p) => /^(?:[a-z]*|\d+)$/.test(p)) && keyLike(m);
+      const whole = (/[+]|=$/.test(m) || b64) && !/^(?:\/|~|\.{1,2}\/)/.test(m);
+      return (whole ? [m] : m.split(/([/.])/)).map((p) => (keyLike(p) ? mark("token") : p)).join("");
     });
   }
 
-  text(input: string): string {
-    let s = input;
-    const sub = (re: RegExp, kind: string, rep: (m: string, ...g: string[]) => string | null) => {
-      s = s.replace(re, (m: string, ...g: unknown[]) => {
-        const r = rep(m, ...(g as string[]));
-        if (r === null) return m;
-        this.count(kind);
-        return r;
-      });
+  /** A text redacted, each hidden piece a mark (see KINDS); finish() makes it the final text. */
+  raw(input: string): string {
+    let s = input.replace(MARKS, "\uFFFD"); // a private-use character of the text itself is no mark
+    const sub = (re: RegExp, rep: (m: string, ...g: string[]) => string | null) => {
+      s = s.replace(re, (m: string, ...g: unknown[]) => rep(m, ...(g as string[])) ?? m);
     };
-    const hide = (kind: string) => (_m: string, pre: string) => `${pre}<hidden:${kind}>`;
+    const hide = (kind: Kind) => (_m: string, pre: string) => `${pre}${mark(kind)}`;
+    const whole = (kind: Kind) => () => mark(kind);
+    const SECRET = mark("secret");
     const quotedOr = (rest: string) => `("[^"\\n]*"|'[^'\\n]*'|${rest})`;
-    const named = (_m: string, pre: string, name: string, v: string) => (secretName(name) && !placeholderValue(v) ? `${pre}<hidden:secret>` : null);
+    const named = (_m: string, pre: string, name: string, v: string) => (secretName(name) && !keepValue(name, v) ? `${pre}${SECRET}` : null);
 
     // private keys: whole blocks (an unterminated one to the end), a tail without its BEGIN line
     // (a result that starts inside the key: from the start of the text), base64 of a PEM block,
     // the private lines of a PuTTY key file
-    sub(new RegExp(`-----BEGIN ${KEY_BLOCK}-----[\\s\\S]*?(?:${PRIVATE_KEY_END}|$)`, "g"), "private-key", () => "<hidden:private-key>");
-    sub(new RegExp(`^[\\s\\S]*${PRIVATE_KEY_END}`), "private-key", () => "<hidden:private-key>");
-    sub(/LS0tLS1CRUdJTi[A-Za-z0-9+/=]*/g, "private-key", () => "<hidden:private-key>");
-    sub(/Private-Lines:[ \t]*\d+[\s\S]*?(?:Private-(?:MAC|Hash):[^\n]*|$)/g, "private-key", () => "<hidden:private-key>");
+    sub(new RegExp(`-----BEGIN ${KEY_BLOCK}-----[\\s\\S]*?(?:${PRIVATE_KEY_END}|$)`, "g"), whole("private-key"));
+    sub(new RegExp(`^[\\s\\S]*${PRIVATE_KEY_END}`), whole("private-key"));
+    sub(/LS0tLS1CRUdJTi[A-Za-z0-9+/=]*/g, whole("private-key"));
+    sub(/Private-Lines:[ \t]*\d+[\s\S]*?(?:Private-(?:MAC|Hash):[^\n]*|$)/g, whole("private-key"));
     // credentials in a URL: stripUrl keeps scheme and host, the user and password go
-    sub(/\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/?#"'<>`]*@[^\s/?#"'<>`]*)/g, "url-credentials", (_m, scheme, auth) =>
-      `${scheme}://<hidden:url-credentials>@${stripUrl(`${scheme}://${auth}`).slice(scheme!.length + 3)}`,
+    sub(/\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/?#"'<>`]*@[^\s/?#"'<>`]*)/g, (_m, scheme, auth) =>
+      `${scheme}://${mark("url-credentials")}@${stripUrl(`${scheme}://${auth}`).slice(scheme!.length + 3)}`,
     );
-    sub(/(hooks\.slack\.com\/services\/)[A-Za-z0-9/_-]+/g, "token", hide("token"));
-    sub(/(discord(?:app)?\.com\/api\/webhooks\/\d+\/)[A-Za-z0-9_-]+/g, "token", hide("token"));
-    sub(/\b(bot)\d{5,}:[A-Za-z0-9_-]{30,}/g, "token", hide("token"));
-    sub(/([?&](?:sig|signature|key|X-Amz-(?:Signature|Credential|Security-Token))=)[^&\s"'#<>`]+/gi, "secret", hide("secret"));
-    sub(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, "jwt", () => "<hidden:jwt>");
+    sub(/(hooks\.slack\.com\/services\/)[A-Za-z0-9/_-]+/g, hide("token"));
+    sub(/(discord(?:app)?\.com\/api\/webhooks\/\d+\/)[A-Za-z0-9_-]+/g, hide("token"));
+    sub(/\b(bot)\d{5,}:[A-Za-z0-9_-]{30,}/g, hide("token"));
+    sub(/([?&](?:sig|signature|key|X-Amz-(?:Signature|Credential|Security-Token))=)[^&\s"'#<>`]+/gi, hide("secret"));
+    sub(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, whole("jwt"));
     // HTTP headers (also as a PowerShell hashtable, Authorization = "x"): the rest of the line or of
     // the quoted string; the scheme word stays
-    sub(/\b((?:Proxy-)?Authorization|(?:Set-)?Cookie)(\\?["']?)([ \t]*[:=][ \t]*)(?:(\\?["'])((?:(?!\4)[^\n])*)|([^\r\n"'`\;}]+))/gi, "token", (_m, name, q, sep, open, quoted, bare) => {
+    sub(/\b((?:Proxy-)?Authorization|(?:Set-)?Cookie)(\\?["']?)([ \t]*[:=][ \t]*)(?:(\\?["'])((?:(?!\4)[^\n])*)|([^\r\n"'`\;}]+))/gi, (_m, name, q, sep, open, quoted, bare) => {
       const v = (quoted ?? bare ?? "").replace(/\s+$/, "");
       const scheme = /^(?:Bearer|Basic|Token|Digest|Bot|Negotiate)[ \t]+/i.exec(v)?.[0] ?? "";
       const rest = v.slice(scheme.length);
       if (placeholderValue(rest.split(/[ \t]/)[0]!)) return null;
-      return `${name}${q}${sep}${open ?? ""}${scheme}<hidden:token>${(quoted ?? bare ?? "").slice(v.length)}`;
+      return `${name}${q}${sep}${open ?? ""}${scheme}${mark("token")}${(quoted ?? bare ?? "").slice(v.length)}`;
     });
-    sub(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "token", hide("token"));
+    sub(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, hide("token"));
     sub(
       /\b(?:sk-[A-Za-z0-9_-]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|ya29\.[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36}|(?:fw|gsk|dckr_pat|glsa|shpat|whsec|r8|lsv2_(?:pt|sk))_[A-Za-z0-9_-]{12,}|(?:xai|pplx|nvapi|pypi)-[A-Za-z0-9_-]{16,}|tskey-[A-Za-z0-9-]{10,}|AGE-SECRET-KEY-1[0-9A-Z]{20,}|[0-9a-f]{32}\.[A-Za-z0-9]{8,})/g,
-      "token",
-      () => "<hidden:token>",
+      whole("token"),
     );
-    // passwords as arguments of known programs, in .netrc and .pgpass, in SQL
-    sub(new RegExp(`\\b(mysql(?:dump|admin|sh)?\\b[^\\n;&|]*?[ \\t]-p)${quotedOr(`[^\\s"'-][^\\s"']*`)}`, "g"), "secret", hide("secret"));
-    sub(new RegExp(`\\b((?:sshpass|docker[ \\t]+login)\\b[^\\n;&|]*?[ \\t]-p[ \\t]*)${quotedOr(`[^\\s"']+`)}`, "g"), "secret", hide("secret"));
-    sub(new RegExp(`\\b(redis-cli\\b[^\\n;&|]*?[ \\t]-a[ \\t]+)${quotedOr(`[^\\s"']+`)}`, "g"), "secret", hide("secret"));
-    sub(new RegExp(`\\b(gh[ \\t]+secret[ \\t]+set\\b[^\\n;&|]*?[ \\t](?:--body|-b)(?:[ \\t]+|=))${quotedOr(`[^\\s"']+`)}`, "g"), "secret", hide("secret"));
-    sub(/\b(ConvertTo-SecureString\b(?:[ \t]+-String)?[ \t]+)("[^"\n]*"|'[^'\n]*'|[^\s"'$(-][^\s"']*)/gi, "secret", hide("secret"));
-    sub(/\b(curl\b[^\n;&|]*?[ \t](?:-u[ \t]*|--user[ \t=]+)["']?[^\s:"']*:)[^\s"']+/g, "secret", hide("secret"));
-    sub(/\b((?:machine|login|account|default)\b[^\n]*?\bpassword[ \t]+)\S+/g, "secret", hide("secret"));
-    sub(/(?<!\S)([A-Za-z0-9.*_-]+:(?:\d{2,5}|\*):[^:\s]+:[^:\s]+:)([^:\s]+)(?!\S)/g, "secret", hide("secret"));
-    sub(new RegExp(`\\b(IDENTIFIED[ \\t]+(?:WITH[ \\t]+\\w+[ \\t]+)?(?:BY|AS)[ \\t]+(?:PASSWORD[ \\t]*\\(?[ \\t]*)?)(${QV})`, "gi"), "secret", hide("secret"));
+    // passwords as arguments of known programs (PASSWORD_FLAGS and the forms of their own), in .netrc
+    // and .pgpass, in SQL, piped into chpasswd
+    sub(new RegExp(`\\b(mysql(?:dump|admin|sh)?\\b[^\\n;&|]*?[ \\t]-p)${quotedOr(`[^\\s"'-][^\\s"']*`)}`, "g"), hide("secret"));
+    for (const [prog, flag] of PASSWORD_FLAGS) {
+      const value = new RegExp(`([ \\t]${flag}[ \\t]*)${quotedOr(`[^\\s"'-][^\\s"']*`)}`, "g");
+      sub(new RegExp(`\\b(${prog})\\b([^\\n;&|]*)`, "g"), (_m, p, args) => {
+        const r = args!.replace(value, (v: string, pre: string, pw: string) => (placeholderValue(pw) ? v : `${pre}${SECRET}`));
+        return r === args ? null : `${p}${r}`;
+      });
+    }
+    sub(new RegExp(`\\b((?:7z[az]?|7zz|rar|unrar)\\b[^\\n;&|]*?[ \\t]-p)${quotedOr(`[^\\s"'-][^\\s"']*`)}`, "g"), hide("secret"));
+    sub(/\b(htpasswd|mosquitto_passwd)\b([^\n;&|]*)/g, (_m, prog, args) => {
+      const r = batchPassword(args!);
+      return r === null ? null : `${prog}${r}`;
+    });
+    sub(new RegExp(`\\b(wpa_passphrase[ \\t]+(?:"[^"\\n]*"|'[^'\\n]*'|[^\\s"']+)[ \\t]+)${quotedOr(`[^\\s"'|;&<>]+`)}`, "g"), hide("secret"));
+    sub(/((?<![\w-])(?:-U[ \t]*|--user(?:name)?[ \t=]+)["']?[^\s%"']+%)[^\s"']+/g, hide("secret")); // smbclient -U user%pw
+    sub(/\b(lftp\b[^\n;&|]*?[ \t]-u[ \t]+["']?[^\s,"']+,)[^\s"']+/g, hide("secret"));
+    sub(/\b([\w-]*freerdp\d?\b[^\n;&|]*?[ \t]\/p:)("[^"\n]*"|'[^'\n]*'|[^\s"']+)/g, hide("secret"));
+    sub(/\b((?:echo|printf)[ \t]+(?:-[A-Za-z]+[ \t]+)*["']?[^\s:"'|]+:)([^\s"'|]+)(?=["']?[ \t]*\|[ \t]*(?:sudo[ \t]+)?chpasswd\b)/g, hide("secret"));
+    sub(/\b(chpasswd\b[^\n;&|]*?<<<[ \t]*["']?[^\s:"']+:)[^\s"']+/g, hide("secret"));
+    sub(new RegExp(`\\b(gh[ \\t]+secret[ \\t]+set\\b[^\\n;&|]*?[ \\t](?:--body|-b)(?:[ \\t]+|=))${quotedOr(`[^\\s"']+`)}`, "g"), hide("secret"));
+    sub(/\b(ConvertTo-SecureString\b(?:[ \t]+-String)?[ \t]+)("[^"\n]*"|'[^'\n]*'|[^\s"'$(-][^\s"']*)/gi, hide("secret"));
+    sub(/\b(curl\b[^\n;&|]*?[ \t](?:-u[ \t]*|--user[ \t=]+)["']?[^\s:"']*:)[^\s"']+/g, hide("secret"));
+    sub(/\b((?:machine|login|account|default)\b[^\n]*?\bpassword[ \t]+)\S+/g, hide("secret"));
+    sub(/(?<!\S)([A-Za-z0-9.*_-]+:(?:\d{2,5}|\*):[^:\s]+:[^:\s]+:)([^:\s]+)(?!\S)/g, hide("secret"));
+    sub(new RegExp(`\\b(IDENTIFIED[ \\t]+(?:WITH[ \\t]+\\w+[ \\t]+)?(?:BY|AS)[ \\t]+(?:PASSWORD[ \\t]*\\(?[ \\t]*)?)(${QV})`, "gi"), hide("secret"));
     // --password X, --api-key X; --password=X is a pair below
-    sub(new RegExp(`(?<![\\w-])(--?[A-Za-z][\\w-]*)([ \\t]+)(?!-)${quotedOr(`[^\\s"'\`;&|]+`)}`, "g"), "secret", (_m, flag, sp, v) =>
-      flagSecret(flag!) && !placeholderValue(v!) ? `${flag}${sp}<hidden:secret>` : null,
+    sub(new RegExp(`(?<![\\w-])(--?[A-Za-z][\\w-]*)([ \\t]+)(?!-)${quotedOr(`[^\\s"'\`;&|]+`)}`, "g"), (_m, flag, sp, v) =>
+      flagSecret(flag!) && !keepValue(flag!, v!) ? `${flag}${sp}${SECRET}` : null,
     );
     // a secret's name and its value, joined other than by = or : (Windows, code, Kubernetes, config files)
-    sub(/\b(setx(?:\.exe)?[ \t]+(?:\/[mM][ \t]+)?["']?([A-Za-z_][\w.-]*)["']?[ \t]+)("[^"\n]*"?|'[^'\n]*'?|[^\s"']+)/gi, "secret", named);
-    sub(/\b(Env:[\\/]?([A-Za-z_][\w.-]*)["']?(?:[ \t]+-Value)?[ \t]+)(?![=:-])("[^"\n]*"?|'[^'\n]*'?|[^\s"';|)]+)/gi, "secret", named);
-    sub(new RegExp(`(\\(\\s*["']([A-Za-z_][\\w.-]*)["']\\s*,\\s*)(${QV})`, "g"), "secret", named);
-    sub(new RegExp(`((["'])(--?[A-Za-z][\\w-]*)\\2\\s*,\\s*)(${QV})`, "g"), "secret", (_m, pre, _q, flag, v) =>
-      flagSecret(flag!) && !placeholderValue(v!) ? `${pre}<hidden:secret>` : null,
+    sub(/\b(setx(?:\.exe)?[ \t]+(?:\/[mM][ \t]+)?["']?([A-Za-z_][\w.-]*)["']?[ \t]+)("[^"\n]*"?|'[^'\n]*'?|[^\s"']+)/gi, named);
+    sub(/\b(Env:[\\/]?([A-Za-z_][\w.-]*)["']?(?:[ \t]+-Value)?[ \t]+)(?![=:-])("[^"\n]*"?|'[^'\n]*'?|[^\s"';|)]+)/gi, named);
+    sub(new RegExp(`(\\(\\s*["']([A-Za-z_][\\w.-]*)["']\\s*,\\s*)(${QV})`, "g"), named);
+    sub(new RegExp(`((["'])(--?[A-Za-z][\\w-]*)\\2\\s*,\\s*)(${QV})`, "g"), (_m, pre, _q, flag, v) =>
+      flagSecret(flag!) && !keepValue(flag!, v!) ? `${pre}${SECRET}` : null,
     );
     sub(
       new RegExp(`((["']?)\\b(?:name|key)\\2[ \\t]*[:=][ \\t]*(["']?)([A-Za-z_][\\w.-]*)\\3[ \\t]*,?[ \\t]*(?:\\r?\\n[ \\t]*-?[ \\t]*)?(["']?)value\\5[ \\t]*[:=][ \\t]*)(${QV}|[^\\s,}\\]"'][^\\n,}\\]"']*)`, "gi"),
-      "secret",
       (_m, pre, _q1, _q2, name, _q3, v) => {
         const val = v!.replace(/\s+$/, "");
-        return secretName(name!) && !placeholderValue(val) ? `${pre}<hidden:secret>${v!.slice(val.length)}` : null;
+        return secretName(name!) && !keepValue(name!, val) ? `${pre}${SECRET}${v!.slice(val.length)}` : null;
       },
     );
-    sub(new RegExp(`(?<![\\w.$-])((${NAME_WITH_WORD})[ \\t]+)(${QV})`, "gi"), "secret", (_m, pre, name, v) =>
-      secretName(name!) && !HEADER_NAME.test(name!) && !placeholderValue(v!) ? `${pre}<hidden:secret>` : null,
+    sub(new RegExp(`(?<![\\w.$-])((${NAME_WITH_WORD})[ \\t]+)(${QV})`, "gi"), (_m, pre, name, v) =>
+      secretName(name!) && !HEADER_NAME.test(name!) && !keepValue(name!, v!) ? `${pre}${SECRET}` : null,
     );
-    // NAME VALUE: a config line (requirepass x), or anywhere when the value looks like a key, not a word
-    sub(/^([ \t]*([a-z][a-z0-9_]*) +)([^\s#-]\S*)(?=[ \t]*$)/gm, "secret", named);
-    sub(new RegExp(`(?<![\\w.$=:/-])((${NAME_WITH_WORD})[ \\t]+)([A-Za-z0-9_+][A-Za-z0-9_.+/~-]{3,}={0,2})(?![^\\s,;)])`, "gi"), "secret", (_m, pre, name, v) =>
-      secretName(name!) && !HEADER_NAME.test(name!) && !/^(?:[a-z]+|[A-Z][a-z]+|[A-Z]+)[.,;:!?]?$/.test(v!) && !/-$/.test(v!) && !/^\d{1,3}$/.test(v!) && !placeholderValue(v!) ? `${pre}<hidden:secret>` : null,
+    // NAME VALUE: a config line (requirepass x), or anywhere when the value looks like a key, not a word;
+    // also in a sentence that names it (the password is x, das Passwort ist x)
+    sub(/^([ \t]*([a-z][a-z0-9_]*) +)([^\s#-]\S*)(?=[ \t]*$)/gm, named);
+    sub(new RegExp(`(?<![\\w.$=:/-])((${NAME_WITH_WORD})[ \\t]+(?:(?:is|was|ist|war|lautet)[ \\t]+)?)([A-Za-z0-9_+][A-Za-z0-9_.+/~-]{3,}={0,2})(?![^\\s,;)])`, "gi"), (_m, pre, name, v) =>
+      secretName(name!) && !HEADER_NAME.test(name!) && !/^(?:[a-z]+|[A-Z][a-z]+|[A-Z]+)[.,;:!?]?$/.test(v!) && !/-$/.test(v!) && !/^\d{1,3}$/.test(v!) && !keepValue(name!, v!) ? `${pre}${SECRET}` : null,
     );
     s = this.pairs(s);
-    sub(/(?<![\w.%+-])([A-Za-z0-9][A-Za-z0-9._%+-]*)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g, "email", (_m, local) => (local === "git" ? null : "<hidden:email>"));
-    for (const re of this.homeRes) sub(re, "home", () => "~");
+    sub(/(?<![\w.%+-])([A-Za-z0-9][A-Za-z0-9._%+-]*)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g, (_m, local) => (local === "git" ? null : mark("email")));
+    for (const re of this.homeRes) sub(re, whole("home"));
     s = this.tokens(s);
     if (this.o.hosts) {
-      if (this.hostRe) sub(this.hostRe, "host", () => "<hidden:host>");
-      sub(/(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w]|\.\d)/g, "ip", (m, a, b, c, d) => {
+      const HOST = mark("host");
+      const IP = mark("ip");
+      if (this.hostRe) sub(this.hostRe, () => HOST);
+      sub(/(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w]|\.\d)/g, (m, a, b, c, d) => {
         if ([a, b, c, d].some((x) => Number(x) > 255)) return null;
         if (a === "127" || m === "0.0.0.0") return null;
-        return "<hidden:ip>";
+        return IP;
       });
-      sub(/(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:.])/g, "ip", (m) => (isIPv6(m) && m !== "::" && m !== "::1" ? "<hidden:ip>" : null));
+      sub(/(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:.])/g, (m) => (isIPv6(m) && m !== "::" && m !== "::1" ? IP : null));
+      // the user in user@host once the host is hidden: a login names a person; git, root and the like stay
+      sub(new RegExp(`(?<![\\w.%+-])([A-Za-z_][\\w.-]*)@(?=[${HOST}${IP}])`, "g"), (_m, u) => (GENERIC_LOGINS.has(u!.toLowerCase()) ? null : `${mark("user")}@`));
     }
-    if (this.userRe) sub(this.userRe, "user", () => "<hidden:user>");
+    if (this.userRe) sub(this.userRe, whole("user"));
     return s;
   }
 }
@@ -663,7 +779,12 @@ function subagentsOf(s: Session): Subagent[] {
 
 const ARG_FLAGS = new Set(["-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w", "-P"]);
 const HOSTISH = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/;
-const LOCAL_SUFFIX = "(?:local|lan|home|internal|corp|intranet|localdomain|home\\.arpa|fritz\\.box)";
+/** Dynamic DNS, tailnet and tunnel domains: a name under one is somebody's own machine (box.myfritz.net, nas.tail1a2b.ts.net). */
+const DDNS =
+  "myfritz\\.net|duckdns\\.org|ts\\.net|dyndns\\.(?:org|info|biz|tv)|dynalias\\.(?:com|net|org)|homeip\\.net|no-ip\\.(?:org|biz|info|com)|" +
+  "ddns\\.net|hopto\\.org|zapto\\.org|sytes\\.net|dynv6\\.net|dedyn\\.io|ddnss\\.de|spdns\\.(?:de|eu|org)|selfhost\\.(?:de|eu)|" +
+  "dynu\\.(?:net|com)|freeddns\\.org|mooo\\.com|nabu\\.casa|ngrok(?:-free)?\\.(?:io|app|dev)|trycloudflare\\.com";
+const LOCAL_SUFFIX = `(?:local|lan|home|internal|corp|intranet|localdomain|home\\.arpa|fritz\\.box|${DDNS})`;
 const PRIVATE_SUFFIX = new RegExp(`\\.${LOCAL_SUFFIX}$`, "i");
 /** A dotted name with a local suffix in any text: nas-b.lan, printer.local. */
 const LOCAL_NAME = new RegExp(`(?:(?<=\\\\[nrt])|(?<![A-Za-z0-9_.\\\\-]))((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+${LOCAL_SUFFIX})(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, "gi");
@@ -735,12 +856,15 @@ export function hostCandidate(name: string, from: HostSource): boolean {
   return (from === "target" || from === "url") && /[0-9-]/.test(name) && /[A-Za-z]/.test(name);
 }
 
-/** The hosts ssh, scp, sftp, rsync and mosh are pointed at in a shell command (as written, not yet filtered). */
+/** The hosts ssh, scp, sftp, rsync and mosh are pointed at in a shell command (as written, not yet filtered); also the jump hosts of ssh -J and ProxyJump. */
 export function shellHosts(cmd: string): string[] {
   const out: string[] = [];
   const host = (t: string): void => {
     const h = t.replace(/^["']|["']$/g, "").replace(/^[^@]*@/, "").replace(/:.*$/, "");
     if (HOSTISH.test(h) && !/^\d+(?:\.\d+)*$/.test(h)) out.push(h);
+  };
+  const jumps = (list: string): void => {
+    for (const h of list.replace(/^["']|["']$/g, "").split(",")) host(h);
   };
   for (const seg of cmd.split(/[;&|\n()]+/)) {
     const tok = seg.trim().split(/\s+/);
@@ -750,7 +874,13 @@ export function shellHosts(cmd: string): string[] {
         for (let j = i + 1; j < tok.length; j++) {
           const t = tok[j]!;
           if (t.startsWith("-")) {
-            if (ARG_FLAGS.has(t)) j++;
+            const pj = /^-o["']?ProxyJump=(.+)$/i.exec(t) ?? (t === "-o" ? /^["']?ProxyJump=(.+)$/i.exec(tok[j + 1] ?? "") : null);
+            if (t === "-J") jumps(tok[++j] ?? "");
+            else if (t.startsWith("-J")) jumps(t.slice(2));
+            else if (pj) {
+              jumps(pj[1]!);
+              if (t === "-o") j++;
+            } else if (ARG_FLAGS.has(t)) j++;
             continue;
           }
           host(t);
@@ -777,6 +907,23 @@ export function textHosts(text: string): string[] {
   }
   for (const m of text.matchAll(/(?:(?<=\\[nrt])|(?<![\w.\\-]))git@([A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])[:/]/g)) if (hostCandidate(m[1]!, "target")) out.push(m[1]!);
   for (const m of text.matchAll(LOCAL_NAME)) if (hostCandidate(m[1]!, "text")) out.push(m[1]!);
+  return [...new Set(out)];
+}
+
+/**
+ * Host names in the ack-doctor lines: what textHosts finds, and the host of every git remote on the repo
+ * line, which is a target over https as well (origin https://git.corp.de/x.git, backup sam@nas:x.git).
+ */
+export function doctorHosts(text: string): string[] {
+  const out = textHosts(text);
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.startsWith("repo\t")) continue;
+    for (const remote of (line.split("\t")[2] ?? "").split(", ")) {
+      const url = remote.slice(remote.indexOf(" ") + 1).trim();
+      const h = /^[A-Za-z][\w+.-]*:\/\/(?:[^/@\s]*@)?([^/:?#\s]+)/.exec(url)?.[1] ?? /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)/.exec(url)?.[1];
+      if (h && hostCandidate(h, "target")) out.push(h);
+    }
+  }
   return out;
 }
 
@@ -816,15 +963,16 @@ const INPUT_MAX = 600;
 const RESULT_LINES = 15;
 const RESULT_MAX = 1500;
 
-function clip(s: string, max: number, note: (n: number) => string): string {
-  return s.length > max ? `${s.slice(0, max)}\n${note(s.length - max)}` : s;
+/** The start of a text, max characters of it, and a note on what was cut (rest: the part left out). */
+function clip(s: string, max: number, note: (rest: string) => string): string {
+  return s.length > max ? `${s.slice(0, max)}\n${note(s.slice(max))}` : s;
 }
 
-function clipResult(s: string): string {
+function clipResult(s: string, note: (rest: string) => string): string {
   const lines = s.split("\n");
   let out = s;
   if (lines.length > RESULT_LINES) out = `${lines.slice(0, RESULT_LINES).join("\n")}\n[... ${lines.length - RESULT_LINES} more lines cut]`;
-  return clip(out, RESULT_MAX, (n) => `[... ${n} more characters cut]`);
+  return clip(out, RESULT_MAX, note);
 }
 
 function fenced(text: string): string {
@@ -847,11 +995,15 @@ function resultText(b: Rec): string {
 
 /**
  * One chunk of Markdown per message, tool call and tool result, in the records' order; each is
- * redacted only when it is made, so the counts hold what the file holds. Redaction comes
- * before shortening: a cut never leaves half a secret.
+ * redacted only when it is made. Redaction comes before shortening, so a cut never leaves half a
+ * secret; the hidden pieces are counted after it (Redactor.finish), so the counts hold what the
+ * file holds.
  */
 function entries(records: Rec[], red: Redactor, level: string): (() => string)[] {
   const out: (() => string)[] = [];
+  // a note counts the characters cut as the file would have shown them
+  const chars = (rest: string) => `[... ${red.finish(rest, false).length} more characters cut]`;
+  const shown = (t: string, max: number) => red.finish(clip(red.raw(t), max, chars));
   let metaSaid = false;
   let speaker = ""; // the last heading: a tool call without text of its own goes under the assistant's
   for (const r of records) {
@@ -865,13 +1017,13 @@ function entries(records: Rec[], red: Redactor, level: string): (() => string)[]
       }
       const t = cleanUserText(userText(r));
       if (t !== "") {
-        out.push(() => `${level} ${ts} user\n\n${clip(red.text(t), TEXT_MAX, (n) => `[... ${n} more characters cut]`)}\n`);
+        out.push(() => `${level} ${ts} user\n\n${shown(t, TEXT_MAX)}\n`);
         speaker = "user";
       }
       for (const b of blocks(r)) {
         if (b["type"] !== "tool_result") continue;
         const err = b["is_error"] === true ? " (error)" : "";
-        out.push(() => `${level}# result${err}\n\n${fenced(clipResult(red.text(resultText(b))))}`);
+        out.push(() => `${level}# result${err}\n\n${fenced(red.finish(clipResult(red.raw(resultText(b)), chars)))}`);
       }
     } else if (r["type"] === "assistant") {
       const model = typeof message(r)["model"] === "string" ? ` (${message(r)["model"] as string})` : "";
@@ -879,7 +1031,7 @@ function entries(records: Rec[], red: Redactor, level: string): (() => string)[]
       for (const b of blocks(r)) {
         if (b["type"] === "text" && typeof b["text"] === "string" && (b["text"] as string).trim() !== "") {
           const text = b["text"] as string;
-          out.push(() => `${heading}${clip(red.text(text.trim()), TEXT_MAX, (n) => `[... ${n} more characters cut]`)}\n`);
+          out.push(() => `${heading}${shown(text.trim(), TEXT_MAX)}\n`);
           speaker = "assistant";
         } else if (b["type"] === "tool_use") {
           const input = b["input"];
@@ -887,8 +1039,8 @@ function entries(records: Rec[], red: Redactor, level: string): (() => string)[]
           const head = speaker === "assistant" ? "" : heading;
           speaker = "assistant";
           out.push(() => {
-            const shown = red.input(input);
-            return `${head}${level}# tool: ${name}\n\n${fenced(shown.length > INPUT_MAX ? `${shown.slice(0, INPUT_MAX)}\n[... input cut]` : shown)}`;
+            const json = red.rawInput(input);
+            return `${head}${level}# tool: ${name}\n\n${fenced(red.finish(json.length > INPUT_MAX ? `${json.slice(0, INPUT_MAX)}\n[... input cut]` : json))}`;
           });
         }
       }
@@ -992,34 +1144,32 @@ export async function feedback(args: string[], env: Env, io: FeedbackIo, opts: F
   chosen.sort((a, b) => (a.last < b.last ? -1 : a.last > b.last ? 1 : 0));
   const subs = new Map(chosen.map((s) => [s.id, subagentsOf(s)]));
 
-  // the host names to hide: ~/.ssh/config, this machine, ssh targets and private URL hosts in the sessions
-  const machine = opts.hostname ?? os.hostname();
-  const names = [...sshConfigHosts(home), ...[machine, machine.split(".")[0]!].filter((h) => hostCandidate(h, "config"))];
-  const allRecords = chosen.flatMap((s) => [...s.records, ...subs.get(s.id)!.flatMap((a) => a.records)]);
-  for (const r of allRecords) {
-    for (const b of blocks(r)) {
-      if (b["type"] === "tool_use") {
-        const c = (b["input"] as Rec | undefined)?.["command"];
-        if (typeof c === "string") names.push(...shellHosts(c).filter((h) => hostCandidate(h, "target")));
-      }
-    }
-    for (const t of stringsOf(message(r)["content"])) names.push(...textHosts(t));
-  }
-  const red = new Redactor({ home, user, hosts, hostNames: names });
-
-  const versions = [...new Set(allRecords.map((r) => r["version"]).filter((v): v is string => typeof v === "string"))].sort();
-  const models = [...new Set(allRecords.filter((r) => r["type"] === "assistant").map((r) => message(r)["model"]).filter((m): m is string => typeof m === "string" && m !== "<synthetic>"))].sort();
   let doctorOut = "";
   try {
     doctorOut = opts.doctorText ? await opts.doctorText() : await runDoctorText(env, opts.root);
   } catch {
     doctorOut = "(ack-doctor could not run)";
   }
+
+  // the host names to hide: ~/.ssh/config, this machine, the git remotes and hosts of the ack-doctor
+  // lines; in the sessions the targets of ssh (with its jump hosts), scp and rsync in any text (a
+  // command, a result, the user's words) and private URL hosts
+  const machine = opts.hostname ?? os.hostname();
+  const names = [...sshConfigHosts(home), ...[machine, machine.split(".")[0]!].filter((h) => hostCandidate(h, "config")), ...doctorHosts(doctorOut)];
+  const allRecords = chosen.flatMap((s) => [...s.records, ...subs.get(s.id)!.flatMap((a) => a.records)]);
+  for (const r of allRecords) {
+    for (const t of stringsOf(message(r)["content"])) names.push(...textHosts(t), ...shellHosts(t).filter((h) => hostCandidate(h, "target")));
+  }
+  const red = new Redactor({ home, user, hosts, hostNames: names });
+
+  const versions = [...new Set(allRecords.map((r) => r["version"]).filter((v): v is string => typeof v === "string"))].sort();
+  const models = [...new Set(allRecords.filter((r) => r["type"] === "assistant").map((r) => message(r)["model"]).filter((m): m is string => typeof m === "string" && m !== "<synthetic>"))].sort();
   const now = (opts.now ?? (() => new Date()))();
   const stamp = now.toISOString().replace("T", " ").slice(0, 16);
   const hostsSaid = hosts
-    ? "Host names and IP addresses are hidden as well: the names of ~/.ssh/config and this machine, and in the sessions the targets of " +
-      "ssh, scp, rsync and git@ and names such as nas.lan; a plain word or a service such as github stays."
+    ? "Host names and IP addresses are hidden as well, with the user name before them (sam@): the names of ~/.ssh/config and " +
+      "this machine, the git remotes ack-doctor names, and in the sessions the targets of ssh (also its jump hosts), scp, rsync " +
+      "and git@ and names such as nas.lan or a dynamic DNS name such as box.myfritz.net; a plain word or a service such as github stays."
     : "Host names and IP addresses are not hidden (the user chose so).";
   // the header's fixed text is not redacted (its own words would read as pairs); the values in it are
   const head =
@@ -1028,9 +1178,11 @@ export async function feedback(args: string[], env: Env, io: FeedbackIo, opts: F
     `agent-construction-kit ran, so that its author can see what happened. Nothing was sent: whoever has this file ` +
     `decides whether to pass it on. Keys, tokens, passwords, e-mail addresses, the home folder (shown as ~) and the user ` +
     `name are hidden. ${hostsSaid} Every hidden piece reads <hidden:KIND>; long tool inputs and results are shortened, ` +
-    `with a note where. Hiding works on patterns: the value next to any name with key, token, secret, pass, pwd, auth, ` +
-    `credential, cookie, session or private in it goes, and so does any long mix of upper and lower case letters and ` +
-    `digits (as token), which may take an id or a name with it. A password typed in plain prose, a customer or project ` +
+    `with a note where; the counts at the end are of what this file holds. Hiding works on patterns: the value next to ` +
+    `any name with key, token, secret, pass, pwd, auth, credential, cookie, private, psk or community in it goes (with ` +
+    `session only as a whole name such as session_id, and not when it is a UUID), the password after a password flag of ` +
+    `programs such as sshpass, mysql, ipmitool or htpasswd, and any long mix of upper and lower case letters and digits ` +
+    `(as token), which may take an id or a name with it. A password in prose that does not name it, a customer or project ` +
     `name stays, and so do real names of people (an author line of git log, git config user.name): look for them ` +
     `before you pass the file on. The names of tools and subagents stay, since they show what ran; an MCP tool's name ` +
     `carries the name its server was given. A user name shorter than three letters, or a common one such as root or ` +

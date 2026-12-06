@@ -16,14 +16,22 @@
 #                                     Windows: the home folder's ACL)
 #   session<TAB>ID                    write: each session in it (default: the newest; a
 #                                     SESSION is an id or the start of one)
-#   hidden<TAB>KIND<TAB>N             write: N pieces of KIND hidden: private-key,
-#                                     url-credentials, token, jwt, secret, email, home (shown
-#                                     as ~), user, and unless --no-hosts host (ssh config names,
-#                                     this machine, ssh/scp/rsync/git@ targets, names such as
-#                                     nas.lan; no plain word) and ip; secret is
-#                                     the value next to a name with key, token, secret, pass,
-#                                     pwd, auth, credential, cookie, session or private in it,
-#                                     token also a long mix of letters and digits without one
+#   hidden<TAB>KIND<TAB>N             write: N pieces of KIND hidden in the file (a part cut
+#                                     away is not counted): private-key, url-credentials,
+#                                     token, jwt, secret, email, home (shown as ~), user, and
+#                                     unless --no-hosts host (ssh config names, this machine,
+#                                     ssh/scp/rsync/git@ targets and -J jump hosts, the git
+#                                     remotes ack-doctor prints, names such as nas.lan and
+#                                     dynamic DNS or tailnet names such as x.duckdns.org or
+#                                     x.ts.net; no plain word) and ip, with the user in
+#                                     user@HOST; secret is the value next to a name with key,
+#                                     token, secret, pass, pwd, auth, credential, cookie,
+#                                     private, psk or community in it (session only as a whole
+#                                     name such as session_id, and not a UUID there), after a
+#                                     program's password flag (sshpass -p, mosquitto_pub -P,
+#                                     snmpwalk -c, htpasswd -b, ...), fed to chpasswd, or named
+#                                     in prose (the password is ...); token also a long mix of
+#                                     letters and digits without one
 #   cut<TAB>N                         write: the file reached --max-kb (default 2048, at
 #                                     least 16) and N entries were left out, which the file
 #                                     says too; the header always goes in whole, so with a
