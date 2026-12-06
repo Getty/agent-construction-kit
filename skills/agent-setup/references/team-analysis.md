@@ -40,7 +40,8 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
 - `team<TAB>agents<TAB><n>`, `team<TAB>rules<TAB><n>`, `team<TAB>skills<TAB><n>`: team parts. `team<TAB>board<TAB>karr`,
   `file` or `none`: the board that exists; keep it. `team<TAB>skilletor<TAB>yes`: a skilletor config; read
   `.claude/skilletor.json` for sources, skills and bundles. Before authoring, discover available installed skills and
-  trusted source catalogs; load each relevant available skill with the Skill tool.
+  trusted source catalogs; load one with the Skill tool to read it. An agent names a skill only for a named gap, usually none
+  to two per agent ("Search and rate" in [skill-search.md](skill-search.md)).
 - `account<TAB><service><TAB><source><TAB><name>`: an account at `github`, `gitlab` or `codeberg` on this machine.
   Source `gh` or `glab`: that tool is signed in as `<name>`; `ssh` or `gitconfig`: only the host is known.
 - `sibling<TAB><dir>`: a neighbour repository, same name start. `prefix<TAB><name>`: from the folder name; a name in the
@@ -89,11 +90,13 @@ are offers in plain words, made after the understanding; a no ends nothing.
    history of this folder, like undo for the whole folder? It stays on this computer. I recommend yes." No: the light
    form ("The light form" in setup-conversation.md); say once what it lacks. Yes: `ack-repo init` prints
    `git<TAB>created<TAB><dir>` and writes a `.gitignore` (local settings, key files), or `git<TAB>ok<TAB><dir>` for a
-   bare one: nothing changed; ask for the folder with the files. `inside` or `home`: "This folder is part of a larger
-   history, `<top>`. A team needs one of its own; your files stay where they are. May I create it? I recommend yes."
-   (No: the light form; its files then lie in `<top>`.) Then `ack-repo init --own`; exit 3 means `<top>` already tracks
-   files here: say so and stop. Exit 2 of either init for the home folder: Step 2 of SKILL.md. A new repository: from
-   here on treat it as `commits<TAB>0`.
+   bare one: nothing changed; ask for the folder with the files. `home`: "Your home folder keeps a history of its own,
+   `<top>`. A team needs one of its own; your files stay where they are. May I create it? I recommend yes." (No: the
+   light form; its files then lie in `<top>`.) Then `ack-repo init --own`; exit 3 means `<top>` already tracks files
+   here: say so and stop. `inside` for this folder alone: no repository inside another ("Where folders go" in
+   [team-home.md](team-home.md)): offer the team for `<top>` (Step 2 of SKILL.md) or the light form here, never
+   `--own`. Exit 2 of either init for the home folder: Step 2 of SKILL.md. A new repository: from here on treat it as
+   `commits<TAB>0`.
 2. **A second copy**, only once `git` is `ok` or `created`, without a `remote` line:
    [team-second-copy.md](team-second-copy.md).
 3. **A family**, only with `sibling` lines: "Next to this folder are `<a>` and `<b>`. Do they belong together around a
@@ -133,8 +136,8 @@ it names:
   customer's, an employer's): ask whether the team's files go into its history or stay local (recommended for a
   customer's project): then every team path goes into the file `git rev-parse --git-path info/exclude` names, and build
   item 9 commits nothing.
-- Intended deliverables, planned parts and selected capabilities: purpose, routing, acceptance check, relevant skills
-  and authority. Use [team-agents.md](team-agents.md) only for a useful boundary; agents may share skills, but routing
+- Intended deliverables, planned parts and selected capabilities: purpose, routing, acceptance check, skills (a named
+  gap each) and authority. Use [team-agents.md](team-agents.md) only for a useful boundary; agents may share skills, but routing
   stays narrow.
 - Who commits: explicitly select `<prefix>-release-manager`, the session (`committer` `main`) or the user (`user`). A
   release manager is not always built; record the selected hand-off rule.
@@ -142,7 +145,7 @@ it names:
   skill source with what "Trust and freshness" in [skill-search.md](skill-search.md) shows for it.
 - The name and e-mail from question 4, the copy on a drive and its updates, the board (karr, downloaded into the folder
   `ack-wrappers dir` prints, and with `dir<TAB>missing` the line `ack-wrappers path-fix` adds to the shell's startup
-  file), and what is not included that the user might expect ("karr can come later").
+  file), and what is not included that the user might expect, each with why ("karr can come later": not ready here).
 
 Example for a new web shop `harbor`, with a copy on a USB drive:
 

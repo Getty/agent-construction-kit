@@ -1,8 +1,8 @@
 # The admin
 
 The admin is the team hub mode builds last, and only when the plan names one
-([team-home.md](team-home.md)): one folder that looks after this computer and steers the
-teams of the areas, each in a folder of its own. It is built by the build order of
+([team-home.md](team-home.md), question 4): the one folder on top that steers the teams of
+the areas, each in a folder of its own. It is built by the build order of
 [team-analysis.md](team-analysis.md), with what this file says in place of a project's parts.
 
 ## Contents
@@ -18,20 +18,29 @@ teams of the areas, each in a folder of its own. It is built by the build order 
 
 ## The folder and its job
 
-`~/admin`, unless the user chose another name, with a repository of its own:
-`ack-repo init DIR`, or `ack-repo init --own DIR` when the home folder is kept in git. Its
-prefix is the folder's name (`admin`).
+A clear admin is enough; the assistant is only a proposal:
 
-- Its own job is this computer, on every platform: updates, backup and disk encryption,
-  disk space, toolchains, Claude Code and its plugins (`ack-doctor`). This version builds
-  none of that care yet; it is the admin's first card (below). Read first; a change to
-  the system only on the user's yes.
+- **A clear admin**: one area covers what the user does here (a homelab whose repositories
+  serve it). That area's folder is the admin (`~/<lab>-admin`); its own job is its field,
+  with an agent per system ([topics/homelab.md](topics/homelab.md)); the field's
+  repositories are its areas.
+- **The assistant**, only where no area is that clear admin or the result is thin, and only
+  as an offer: `~/assistant`. It looks after this computer, on every platform: updates,
+  backup and disk encryption, disk space, toolchains, Claude Code and its plugins
+  (`ack-doctor`). That care is no work of the assistant itself: it is its first card (below),
+  built later as an area of its own (on Windows from its topic card); the assistant only
+  points to it. Both only on the user's yes to that proposal: the clear admin is then one
+  `AREAS` row of the assistant (kind `admin`), and the card for this computer is the assistant's.
+
+Either folder lies as "Where folders go" in team-home.md says, with a repository of its own.
+Its prefix is the folder's name; a clear admin's prefix is its field's name (`<lab>` for
+`~/<lab>-admin`), as its agents are named (`<lab>-proxmox`, `<lab>-scout`). Read first; a
+change to a system only on the user's yes.
 - It holds no other area's work: no area's files, code or notes live here. It reaches an
   area only by the three ways below and never spawns an area's agents: they start only in
   a session in their own folder, with that folder's rules and skills.
 - It never edits, commits or pushes in an area's folder; its one write there is a card
-  (way 1). A worker of the admin that edits an area would bypass the area's team and its
-  `OWNERS`.
+  (way 1), so that the area's team and its `OWNERS` decide there.
 - Its cards carry no customer data: "work on X" and the folder. The admin is the one place
   where all areas meet; the details stay on the area's board.
 
@@ -43,22 +52,21 @@ with karr; `board` and `outside_input` are answered as for any team) is:
 `<!-- ack: shape=hub manager=none board=file committer=main outside_input=on headless=off -->`
 
 - `shape=hub`: `/agent-setup` here is hub mode, and `ack-team check` here checks `AREAS`.
-- `manager=none`: nothing steers the admin.
-- `committer=main`: the session the user talks to commits; no release manager.
+- `manager=none`: nothing steers the admin; `committer=main`: the session the user talks to
+  commits, no release manager.
 - `headless=off`; `headless=on` only when the plan names way 3 below: then build item 4
   installs `claude-headless` and `model-routing`, and the rules carry their line.
 
-Filled for the admin: `## Lanes` has the scout's row. `## What the main agent does itself`:
-answers, `AREAS`, the board and the cards it hands to areas. `## Check and commits`:
-`ack-team check` is the check, since it holds each `AREAS` row to a finished team; the
-main agent commits. `## Hazards` gains "Never edit, commit or push in an area's folder:
-that area's team and `OWNERS` decide there; the admin writes only a card." `OWNERS`
-([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`, `CLAUDE.md`, `OWNERS`
-and `.claude/` to `main`, since the scout writes nothing.
+Filled for the admin: `## Lanes` has the scout's row (a clear admin: its field's agents
+too). `## What the main agent does itself`: answers, `AREAS`, the board and the cards it
+hands to areas. `## Check and commits`: `ack-team check` is the check, since it holds each
+`AREAS` row to a finished team. `## Hazards` gains "Never edit, commit or push in an area's
+folder: that area's team and `OWNERS` decide there; the admin writes only a card." `OWNERS`
+([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`, `CLAUDE.md`, `OWNERS` and
+`.claude/` to `main`, a clear admin's field files to their agents.
 
-`CLAUDE.md` gets team-rules.md's section, with one more line: "This folder looks after
-this computer and steers the folders in `AREAS`; work for an area goes there as a card
-(skill `<prefix>-hub`)."
+`CLAUDE.md` gets team-rules.md's section and one line: "This folder <its own job> and steers
+the folders in `AREAS`; work for an area goes there as a card (skill `<prefix>-hub`)."
 
 ## `AREAS`
 
@@ -66,8 +74,9 @@ At the admin's top, a table in the style of `OWNERS`: one `<folder><TAB><kind><T
 row per steered folder, one tab between the fields; blank and `#` lines are skipped.
 
 - `<folder>`: absolute, or `~/…` for a folder below the home folder (the kit writes `~/…`).
-- `<kind>`: one lowercase word; this version writes `software`, `family` or `no-code`
-  (a folder without code). An existing team gets the kind its rules header or files show.
+- `<kind>`: one lowercase word; this version writes `software`, `family`, `no-code` (a
+  folder without code) or `admin` (a clear admin under the assistant). An existing team
+  gets the kind its rules header or files show.
 - `<board>`: `file` or `karr`, the area's own board.
 
 ```text
@@ -79,7 +88,7 @@ row per steered folder, one tab between the fields; blank and `#` lines are skip
 A row exists only for a folder that has a team: one the home start built, or an existing
 team the user chose to steer. Proposals are cards, never rows. `AREAS` is the single table
 of who is steered: the skill `<prefix>-hub` and `CLAUDE.md` point to it, never copy it. A
-team added later gets its row when it is built ([team-home.md](team-home.md)).
+team added later gets its row when it is built ("Again in the admin" in team-home.md).
 
 ## The first cards
 
@@ -87,17 +96,16 @@ The admin's board ([team-board.md](team-board.md)) starts with the proposals of 
 for an admin they replace the "at most five" first cards of team-board.md. Each is a `Todo`
 card with owner `main`, in everyday words, what is missing and the folder in `Notes`:
 
-- one card for this computer, on every platform (its care, as above). On Windows the
-  survey's `signal<TAB>machine<TAB>windows` is the hint for Windows' own duties (PATH,
-  WSL, Git for Windows): name them on the card;
+- one card for this computer, on every platform (its care, as above). On Windows that card is
+  the topic [topics/windows-daily.md](topics/windows-daily.md), `signal<TAB>machine<TAB>windows`
+  the hint: name the problems seen there (PATH, WSL, Git for Windows) on it;
 - one per sign the user did not confirm, per area that could not be built, and per lead
   over several projects on one topic (folder suggestion `~/<topic>-admin`);
 - one per family (a `family` line) that was not built;
 - one per teamless project for the five most recently committed (`project` lines ending
   in `none`, in their order) that the user did not pick;
-- one card for all other teamless projects, and one for the existing teams the user did
-  not choose, each with its count and the note that the admin lists them again with
-  `ack-survey`.
+- one card for all other teamless projects, and one for the existing teams the user did not
+  choose, each with its count and that `ack-survey` lists them again.
 
 File board, for example:
 
@@ -117,10 +125,11 @@ name: <prefix>-hub
 description: Use when work in the admin concerns this computer or an area: which folder owns it, how work goes there, what the admin does itself.
 ---
 
-# <prefix>: the admin of this computer
+# <prefix>: the admin on top
 
-This folder looks after this computer (<the platform>) and steers the folders `AREAS`
-lists, one row each: folder, kind, board. Read `AREAS` for who is steered; never copy it.
+This folder <its own job: this computer (<the platform>), or its field's systems> and steers
+the folders `AREAS` lists, one row each: folder, kind, board. Read `AREAS` for who is
+steered; never copy it.
 
 ## Handing work to an area
 
@@ -137,8 +146,9 @@ area" in kind-admin.md, one line each, with this admin's board and folder name.>
 
 ## The agents
 
-Derived like any team's ([team-agents.md](team-agents.md)), and small: at least a
-read-only scout; no agent that edits an area's repository. Committer: the main agent.
+Derived like any team's ([team-agents.md](team-agents.md)): at least a read-only scout; a
+clear admin also its field's agents, by its topic card, with `<prefix>-hub` as their project
+skill. No agent edits an area's repository. Committer: the main agent.
 
 ```markdown
 ---
@@ -149,7 +159,7 @@ disallowedTools: Edit, Write, NotebookEdit
 skills:
   - <prefix>-hub
 ---
-You are the <prefix>-scout for **the admin of this computer**. Read `AREAS`; for each row
+You are the <prefix>-scout for **<prefix>, the admin on top**. Read `AREAS`; for each row
 read the area's board (with karr `karr board` there) and its last commits
 (`git log -3 --oneline` there). Report per area what is open, in progress and done, and
 what you could not read. Change nothing, here or in an area, through any tool, shell and
@@ -161,34 +171,27 @@ With karr, `kanban-issues-karr-coordination` joins `skills:` ([team-board.md](te
 ## Handing work to an area
 
 1. **A card**, always possible. With karr on the area's board (skill
-   `kanban-issues-karr-coordination`); with the file board a row under `Todo` in the
-   area's `BOARD.md`, which the area's committer commits with its next commit. The card
-   names no admin: the admin's own card notes `handed to <folder> c<M>`. By that note and
-   the area's board the admin finds the result again. Two sessions writing one
-   `BOARD.md` at once lose rows, which is why karr is the recommendation. The admin tells
-   the user where to start: `/exit`, then `cd "<folder>"` and `claude`.
+   `kanban-issues-karr-coordination`); with the file board a row under `Todo` in the area's
+   `BOARD.md`, which the area's committer commits with its next commit. The card names no
+   admin: the admin's own card notes `handed to <folder> c<M>`, to find the result again on
+   the area's board. The user starts there: `/exit`, then `cd "<folder>"` and `claude`.
 2. **A card and a running session.** Only when the admin's session has Claude Code's own
-   tools for local sessions (list the sessions running on this computer, send one a
-   message); not every Claude Code build has them, and the kit installs nothing for them.
-   When one runs in that area's folder: send it the card, wait for its report, then accept
-   the result from the area's board and its commit. No such tools or no such session:
-   way 1.
-3. **A headless run** in the area's folder, through the skill `claude-headless`, only
-   after the user's yes for this run, which names the folder, the permission mode and
-   that the run costs. The run works the card there with that area's own team; the admin
-   reads the result from the area's board and its commit.
+   tools for local sessions (list them, send one a message); the kit installs none. When one
+   runs in that area's folder: send it the card, wait for its report, then accept the result
+   from the area's board and its commit. No such tools or session: way 1.
+3. **A headless run** in the area's folder, through the skill `claude-headless`, only after
+   the user's yes for this run, which names the folder, the permission mode and that the run
+   costs. It works the card there with that area's own team; the admin reads the result from
+   the area's board and its commit.
 
-Work between two areas goes the same way: a card on the admin's board, which the admin
-hands over; there is no direct route between areas.
+Work between two areas goes the same way, as a card the admin hands over: no direct route.
 
 ## The check
 
 `ack-team check` in the admin's folder ("Verification" in [team-rules.md](team-rules.md),
-its `areas` row): the usual lines, and, because of `AREAS` or `shape=hub`, one line per
-row. `areas<TAB>ok<TAB><folder>`: the folder exists, is the top of a repository, has an
-agent file and the board its row names. `areas<TAB>missing<TAB><folder>`: its text says
-which fails and what to do; build or finish that area's team, or correct the row.
-`areas<TAB>missing<TAB>AREAS`: the table itself is wrong (a row without three fields, a
-board word other than `file` or `karr`, a folder twice, or `shape=hub` without `AREAS`).
-`areas<TAB>warn<TAB>AREAS`: no row yet. It reads no card. Run it after the areas are
-built, until no line is `missing`.
+its `areas` row): the usual lines and one line per `AREAS` row. `areas<TAB>ok<TAB><folder>`:
+the folder exists, is the top of a repository, has an agent file and the board its row
+names. `areas<TAB>missing<TAB><folder>`: its text says which fails and what to do; build or
+finish that area's team, or correct the row. `areas<TAB>missing<TAB>AREAS`: the table itself
+is wrong, as its text says. `areas<TAB>warn<TAB>AREAS`: no row yet. Run it after the areas
+are built, until no line is `missing`.

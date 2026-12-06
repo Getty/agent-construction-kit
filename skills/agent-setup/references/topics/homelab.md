@@ -1,22 +1,42 @@
-# Topic card: home network and servers (placeholder)
-
-Only the frame; the deeper files come with the homelab profile and are not written yet.
+# Topic card: home network and servers
 
 ## When it fits
 
 Signals: `ssh`, `docker`, `kubernetes`, `tailscale`, `ansible`, host files, an `INDEX.md`.
 Ask: "What runs around the clock, and what would the family notice at once if it stopped?"
-Then the services question of the talk: own, other's or unclear, one service at a time.
+Then, one at a time: which systems make up the lab (virtualisation, storage, router,
+backup, containers, ...), and the services question of the talk: own, other's or unclear.
 
 ## Structure
 
-A folder for the lab (`<lab>-admin`: a team for that topic, no admin over others), one agent
-per field with its own tool and its own damage (virtualisation, network, backup,
-containers), only for fields the scan or the user proves; one field: one agent; a `network`
-field only when the router is reachable and the user allowed it. Start documents: one
-overview file (`INDEX.md`: hosts, services, where access lives, open points; "the machine is
-the truth"), one file per host with a change log. Examples use decoration names
-(`host-a`, `nas-b`) and addresses from `192.0.2.0/24` or `192.168.x.x`, never real ones.
+A folder for the lab, `~/<lab>-admin`, or an existing lab folder (`~/homelab`) only after its
+question ("Where folders go" in [team-home.md](../team-home.md)): its main session is the
+lab's admin, and below it one agent per system the user names or the scan shows, never one
+agent for the whole lab. Many agents are right here: each one clearly tied to one thing the
+user does. Each has its own tool, its own damage, its own rules:
+
+| System | Agent | Its damage |
+|---|---|---|
+| virtualisation (Proxmox, ...) | `<lab>-proxmox` | guests stopped, disks lost |
+| storage, NAS | `<lab>-nas` | data gone, shares open |
+| network: router, firewall, Wi-Fi | `<lab>-network` | the house offline |
+| backup | `<lab>-backup` | a backup that does not restore |
+| containers (Docker, Kubernetes) | `<lab>-containers` | services down |
+| DNS, reverse proxy, certificates | `<lab>-dns` | names and pages unreachable |
+| monitoring | `<lab>-monitoring` | failures nobody sees |
+| home automation | `<lab>-home` | heating, lights, locks |
+
+The agent names follow the user's words (`<lab>-truenas`); a system the user does not run
+gets none, and the plan says why ("no `<lab>-proxmox`: you run no virtualisation"). Each
+starts read-only: it reads the real state; a change waits for the user's word; a `network`
+field only when the router is reachable and the user allowed it. The lab's repositories get
+their own roles in addition; they never replace an agent of a system. The lab's folder is
+the admin on top ([kind-admin.md](../kind-admin.md), a clear admin) only when the lab and
+what serves it are everything the user does here; otherwise it is one area among others.
+Start documents: one overview file (`INDEX.md`: hosts, services, where access lives, open
+points; "the machine is the truth"), one file per host with a change log. Examples use
+decoration names (`host-a`, `nas-b`) and addresses from `192.0.2.0/24` or `192.168.x.x`,
+never real ones.
 
 ## Rules to carry
 

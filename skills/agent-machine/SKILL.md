@@ -9,13 +9,15 @@ disable-model-invocation: true
 End state: the machine is ready for agent teams and, if the user wants other model
 services, one working `claude_with_<name>` starter per service (a ChatGPT subscription,
 DeepSeek, a local model); they need to know nothing about the kit. Open a reference when
-its step names it, not before. Steps 0 and 1, then offer `/agent-setup`.
+its step names it, not before. Steps 0 and 1, then offer `/agent-setup`. Typed in any
+folder, a project's subfolder too, it checks the machine the same way: the folder changes
+nothing here.
 
-Presets: Claude does not see the commands in its skill list, but a preset sees that this
-plugin is there when `ack-doctor` is on PATH. A preset is a skill this session lists whose
-description calls it a preset for this kit (it may name `/agent-setup`) or says it is
-loaded before the kit's skill; load every one yourself (Skill tool) and take its
-`provider` line from its `## Answer sheet`
+Presets: a skill this session lists whose description calls it a preset for this kit (it
+may name `/agent-setup`) or says it is loaded before the kit's skill; judge by that listed
+description alone; never search files, folders or plugin caches for one: none listed, no
+preset; load every one yourself (Skill tool) and take its `provider` line from its
+`## Answer sheet`
 ([team-answer-sheet.md](../agent-setup/references/team-answer-sheet.md)). Step 2 of machine.md
 asks openly: start from the preset's providers (offer those first), then ask whether
 anything else is wanted. `none`: no starters from the preset.
@@ -34,6 +36,11 @@ A look at what is on this computer (projects, services, other systems) belongs t
   offered ("yes" to a choice) gets one short question back, never your guess.
 - After each step, one sentence on what works now. Before the first command, say that
   Claude Code may ask them to allow each command: that is its normal safety question.
+- Say why in your reply, never only in your thinking (the user and `/agent-feedback` see
+  only the reply): one sentence per choice the user did not make (an agent, topic, place,
+  provider or source; a skipped step; a departure from this text) with its reason and what
+  you saw (survey line, file, answer); on a failure or doubt, what you tried, what came
+  back, what you now assume.
 - Nothing leaves this machine without their word, given after you said what goes where.
 - Keys stay with the user: never ask for one, never read or write a key file yourself,
   never print a variable that may hold one. If they paste a key into the chat, do not
@@ -67,10 +74,17 @@ fetch, no search in the kit's files or the machine's configuration.
 
 ## Step 1: the machine
 
+The kit was here before (a `wrapper:<name>` line with `ok`: a starter it made): an update.
+Before machine.md, first one question: what to refresh now: the plugins, a starter (named:
+test it, its permissions, its key), a new model service, the Start-menu entry (Windows:
+`ack-machine shortcut --show` names it), or everything checked once; then only the steps that
+way needs, and the same end as below.
+
 [references/machine.md](references/machine.md) from its step 1 (it opens
 [references/openai-proxy.md](references/openai-proxy.md) and [references/other-services.md](references/other-services.md)
-where they apply), then one line per starter (above) and "Shall I also build a team of
-agents for one of your projects? I recommend it." Claude cannot start a command, so the
-user types it: `/agent-setup` (in full `/agent-construction-kit:agent-setup`). For this
-folder: if a plugin was installed, they type `/reload-plugins` first. Another folder:
-they type `/exit`, start Claude there (`cd "<folder>"`, then `claude`) and type `/agent-setup`.
+where they apply), then one line per starter (above); on Windows, step 5 of machine.md (a
+Start-menu entry); then the offer of a team: "Shall I also build a team of agents for one of
+your projects? I recommend it." Claude cannot start a command, so the user types it:
+`/agent-setup` (in full `/agent-construction-kit:agent-setup`). For this folder: if a plugin
+was installed, they type `/reload-plugins` first. Another folder: they type `/exit`, start
+Claude there (`cd "<folder>"`, then `claude`) and type `/agent-setup`.

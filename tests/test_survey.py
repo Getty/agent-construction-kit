@@ -678,6 +678,24 @@ class SurveyTest(Sandbox):
         self.assertEqual(self.entries(r), [("dev", "dir", "0", "-"), ("homelab", "dir", "1", "md:1")])
         self.assertEqual([p[0] for p in self.projects(r, d)], ["harbor-shop"])
 
+    def test_an_ssh_config_with_four_hosts_is_one_file_and_four_hosts_once_read(self):
+        # Ines (beta persona probe): four Host entries, and the model said "exactly one host".
+        # The plain survey names the file and counts files (readable ... 1 ... .ssh/config) and
+        # the tag (profile host ssh 1); the Host names come only with --read ssh-hosts.
+        self.put(self.home, ".ssh/config", "Host host-a\n  HostName 192.0.2.10\nHost nas-b\n"
+                 "  HostName 192.0.2.20\nHost switch-c\n  HostName 192.0.2.30\nHost pve-d\n"
+                 "  HostName 198.51.100.5\n")
+        r = self.survey()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        readable = [l for l in self.kind(r, "readable") if l[1] == "ssh-hosts"]
+        self.assertEqual([(l[2], l[4]) for l in readable], [("1", ".ssh/config")], r.stdout)
+        self.assertIn(["profile", "host", "ssh", "1"], self.lines(r))
+        self.assertNotIn("host-a", r.stdout)
+        r = self.survey("signals", "--read", "ssh-hosts")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(l[2] for l in self.kind(r, "read") if l[1] == "ssh-hosts"),
+                         ["host-a", "nas-b", "pve-d", "switch-c"], r.stdout)
+
     def test_skip_leaves_a_locked_folder_out(self):
         d = self.fresh()
         self.put(d, "Mandanten/Mueller/Akte.docx")

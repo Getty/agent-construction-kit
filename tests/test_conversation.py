@@ -2,7 +2,7 @@ import re
 import unittest
 
 from helpers import ROOT
-from test_skill import REFS, SKILL, MACHINE_SKILL, read, links, squash, tables, FENCE
+from test_skill import REFS, SKILL, MACHINE_SKILL, MACHINE, README, read, links, squash, tables, FENCE
 
 # The talk before the build: the flow, the topic overview and its cards, the user-level
 # system knowledge, other systems, the skill search. All text and data, no program: these
@@ -81,8 +81,6 @@ class ConversationTest(unittest.TestCase):
                 self.assertRegex(text, r"(?m)^## %s" % head, "%s lacks %s" % (ident, head))
             if ident in FRESH:
                 self.assertRegex(text, r"(?m)^## Freshness", ident)
-            if ident == "homelab":
-                self.assertIn("placeholder", text)
             for target in links(path):
                 self.assertTrue((path.parent / target).is_file(), "%s links %s" % (ident, target))
         for path in DEPTH.glob("*.md"):
@@ -118,9 +116,13 @@ class ConversationTest(unittest.TestCase):
                       "its document and plan steps are replaced by item 5",
                       '"Only the bare minimum", said at any point: one question, then item 5 in the light form',
                       "skill-search.md", "`superpowers:brainstorming`", "`skill_view`",
-                      "only a yes leads on", "never in a project", "system-knowledge.md",
-                      "reaching-systems.md", "a yes each"):
+                      "only a yes leads on", "system-knowledge.md", "reaching-systems.md",
+                      "each after its own question"):
             self.assertIn(words, step)
+        # review2 round: "at user level, never in a project" and "one yes per system" are said by
+        # the two files the stages name, no longer a third time in SKILL.md
+        self.assertIn("ACK works at user level only", squash(read(REFS / "system-knowledge.md")))
+        self.assertIn("one yes per system", squash(read(REFS / "setup-conversation.md")))
         flow = squash(read(REFS / "setup-conversation.md"))
         for words in ("Every stage ends with the user's yes", "only the bare minimum", "Understand",
                       "Mirror back", "Ask openly before the catalogue asks", "one question per message",
@@ -277,8 +279,8 @@ class ConversationTest(unittest.TestCase):
         text = read(SKILL)
         flat = squash(text)
         self.assertIn("Read a file only at the stage that names it (table in Step 3), never ahead", flat)
-        self.assertIn("No `team-*.md` before the confirmed understanding; Step 4's build files wait until "
-                      "the plan is accepted.", flat)
+        self.assertIn("No `team-*.md` before the confirmed understanding unless Step 2 sends you there; "
+                      "Step 4's build files wait for the plan's yes.", flat)
         step3 = re.search(r"^## Step 3:.*?(?=^## )", text, re.S | re.M).group(0)
         rows = tables(step3, "Stage")
         self.assertEqual(rows[0][0], ["Stage", "What happens", "Read then, not before"])
@@ -299,7 +301,7 @@ class ConversationTest(unittest.TestCase):
         self.assertIn("Its lines are read with the plan; only a `git` line other than `ok` or `missing` "
                       'sends you to "Reading the repository" in team-analysis.md now', step2)
         self.assertIn("its `## Answer sheet` counts with the plan", flat)
-        self.assertIn("(search no files for one)", flat)
+        self.assertIn("never search files, folders or plugin caches for one", flat)
         # the talk before the plan, and its head, link no build file either
         raw = read(REFS / "setup-conversation.md")
         before = raw.partition("\n## The plan and the admin")[0]
@@ -592,6 +594,380 @@ class ConversationTest(unittest.TestCase):
             for block in FENCE.findall(read(path)):
                 for word in PLACE_WORDS + ("system-knowledge",):
                     self.assertNotIn(word, block, path.name)
+
+    # ---- beta 1 (Getty, 2026-12-06): two testers, one persona run
+
+    def test_folders_lie_side_by_side_and_never_one_repository_in_another(self):
+        # a tester's two repositories were filed into another git; "Repos in Repos muss man
+        # generell vermeiden" (mutation: drop a part of the rule, state it twice, or let a file
+        # that creates or names folders lose its pointer)
+        home = read(REFS / "team-home.md")
+        rule = squash(home.partition("\n## Where folders go")[2].partition("\n## ")[0])
+        for words in ("Agent folders (an admin, a topic team) and project checkouts lie side by side, "
+                      "directly in the home folder (`~/<name>`)",
+                      "so that their agents reach each other",
+                      "The user already keeps projects in one place (`~/dev`, `~/src`, ...): ask",
+                      "agent folders stay directly in the home folder",
+                      "Never one repository inside another",
+                      "no clone into an existing repository",
+                      "never moved under an admin or topic folder",
+                      # brief ack-windows-home: a submodule never orders the user's repositories;
+                      # an outside module a project builds on may be one (an engine plugin)
+                      "No git submodule to order the user's repositories or agents",
+                      "an outside module a project takes in itself (an engine plugin, a library "
+                      "without a package) may be one where that is simplest there, with the user's yes",
+                      "`~/<group>/<repo>`",
+                      "Otherwise flat, with a prefix",
+                      # review M3: the home folder kept in git is the one exception; K9: the prefix
+                      "The home folder itself kept in git (dotfiles) is no project repository",
+                      "between project and agent repositories",
+                      "`~/ao-admin` (the group's initials, or a short name the user picks)"):
+            self.assertIn(words, rule)
+        everything = [SKILL] + sorted(REFS.rglob("*.md"))
+        holders = [p.name for p in everything if "Never one repository inside another" in squash(read(p))]
+        self.assertEqual(holders, ["team-home.md"], "the rule stands once")
+        for path in (SKILL, REFS / "kind-admin.md", REFS / "team-family.md", TOPICS / "git-start.md",
+                     REFS / "team-analysis.md", TOPICS / "homelab.md"):
+            self.assertIn('"Where folders go"', squash(read(path)), path.name)
+        # a folder inside another repository gets no repository of its own there
+        analysis = squash(read(REFS / "team-analysis.md").partition("\n## The questions, in order")[2]
+                          .partition("\n## ")[0])
+        self.assertIn("`inside` for this folder alone: no repository inside another", analysis)
+        self.assertNotIn("`inside` or `home`:", analysis)
+        build = squash(home.partition("\n## The build and the hand-over")[2].partition("\n## ")[0])
+        self.assertNotIn("`git<TAB>inside` or `git<TAB>home`", build)
+        self.assertIn("`git<TAB>inside`: the place breaks \"Where folders go\"", build)
+        self.assertEqual(home.count("\n## Where folders go\n"), 1)
+        self.assertNotIn("No git submodules to start with", rule)
+
+    def test_a_homelab_gets_one_agent_per_system_not_per_repository(self):
+        # a tester's homelab (Proxmox) got three agents, two of them only because two repositories
+        # fitted, and no Proxmox admin (mutation: bring the placeholder back, drop a system, or
+        # derive the agents from the repositories again)
+        card = read(TOPICS / "homelab.md")
+        self.assertNotIn("placeholder", card)
+        self.assertNotIn("not written yet", card)
+        structure = squash(card.partition("\n## Structure")[2].partition("\n## ")[0])
+        for words in ("one agent per system the user names or the scan shows",
+                      "never one agent for the whole lab",
+                      "Proxmox", "NAS", "router", "firewall", "backup", "Docker", "Kubernetes",
+                      "DNS", "reverse proxy", "monitoring", "home automation",
+                      "its own tool, its own damage, its own rules",
+                      "The lab's repositories get their own roles in addition; they never replace "
+                      "an agent of a system",
+                      "Many agents are right here: each one clearly tied to one thing the user does"):
+            self.assertIn(words, structure)
+        self.assertNotIn("only for fields the scan or the user proves", structure)
+        # the analysis and the agent texts derive agents from what the user does, not from repositories
+        rules = squash(read(REFS / "setup-conversation.md").partition("\n## Skills, then brainstorming")[2]
+                       .partition("\n## ")[0])
+        self.assertIn("Systems the user runs (a homelab, servers): one agent per system, each with its "
+                      "own access and damage; the count follows the user's duties, never the number of "
+                      "repositories", rules)
+        agents = squash(read(REFS / "team-agents.md"))
+        self.assertIn("Agents follow what the user does, never the number of repositories", agents)
+        # review M5: the lab is the admin on top only when it covers everything else
+        self.assertIn("only when the lab and what serves it are everything the user does here", structure)
+        self.assertNotIn("With repositories that serve it, the lab's folder is the admin on top", structure)
+        # review K2: one name for the field's agents, in the card and in the admin
+        admin = squash(read(REFS / "kind-admin.md"))
+        self.assertIn("a clear admin's prefix is its field's name (`<lab>` for `~/<lab>-admin`)", admin)
+        # review M4: no anchor that keeps the count small; examples with one agent only where it fits
+        intro = squash(read(SKILL).partition("\n## Talking with the user")[0])
+        self.assertNotIn("as small as the place allows", intro)
+        for words in ("one agent for each clearly separate thing the user does",
+                      "many agents are welcome, none without a job of its own"):
+            self.assertIn(words, intro)
+        self.assertNotIn("`harbor-servers`", read(REFS / "team-home.md"))
+        self.assertNotIn("with one agent", read(ROOT / "README.md"))
+        talk = squash(read(REFS / "setup-conversation.md"))
+        self.assertNotIn("more only with a stated reason", talk)
+        self.assertNotIn("planned agents mostly never run", talk)
+
+    def test_an_admin_on_top_and_the_assistant_only_as_an_offer(self):
+        # Getty: a clear admin with enough below it is enough; the assistant fills a gap, optional
+        # (mutation: build the assistant by default, drop the clear admin, or name a second hub)
+        home = squash(read(REFS / "team-home.md").partition("\n## The questions, in order")[2]
+                      .partition("\n## ")[0])
+        for words in ("One area clearly covers the rest (a homelab whose repositories serve it): its "
+                      "folder is the admin on top",
+                      "`~/assistant`",
+                      "It is optional",
+                      "where the result is thin"):
+            self.assertIn(words, home)
+        self.assertNotIn("`~/admin`", read(REFS / "team-home.md"))
+        admin = squash(read(REFS / "kind-admin.md").partition("\n## The folder and its job")[2]
+                       .partition("\n## ")[0])
+        for words in ("**A clear admin**", "**The assistant**", "A clear admin is enough",
+                      "only where no area is that clear admin",
+                      "Both only on the user's yes to that proposal: the clear admin is then one "
+                      "`AREAS` row of the assistant"):
+            self.assertIn(words, admin)
+        self.assertNotIn("never both", admin)
+        # review K1: a lab alone is a topic team, no hub; K8: what "on top" means
+        self.assertIn("no `shape=hub` and no `AREAS` until a second area joins", home)
+        self.assertIn("On top means it covers everything the user does here",
+                      squash(read(REFS / "setup-conversation.md")))
+        self.assertNotIn("`~/admin`", read(REFS / "kind-admin.md"))
+        talk = squash(read(REFS / "setup-conversation.md"))
+        self.assertIn("the admin of the area that covers the rest, else the assistant, only as an offer", talk)
+
+    def test_a_second_run_asks_first_what_to_refresh(self):
+        # Getty: no update command; /agent-setup and /agent-machine typed again check the situation
+        # (mutation: drop the question, a way, or bring in a new command)
+        step2 = squash(re.search(r"^## Step 2:.*?(?=^## )", read(SKILL), re.S | re.M).group(0))
+        for words in ("`<!-- ack:`): an update", "After Step 1 ask first what to refresh now",
+                      "the machine and its model services", "this team", "a new area",
+                      "everything checked once"):
+            self.assertIn(words, step2)
+        # review2 K1: each way names where it leads (mutation: drop a target)
+        for words in ("the machine and its model services (`/agent-machine`)",
+                      "a new area (`/agent-setup` in the home folder)",
+                      "everything checked once (`ack-doctor`, then this team)"):
+            self.assertIn(words, step2)
+        # review2 K5 (hub decision): in the home folder starters alone ask nothing
+        self.assertIn("Starting there selects no admin and asks no refresh question: the kit's starters "
+                      "alone are no earlier setup", step2)
+        # review2 K2: Step 2 may send to a team-*.md before Step 3; the ban says so
+        step3 = squash(re.search(r"^## Step 3:.*?(?=^## )", read(SKILL), re.S | re.M).group(0))
+        self.assertIn("No `team-*.md` before the confirmed understanding unless Step 2 sends you there", step3)
+        # review2 M1: the admin's own agents take "An existing team", as "Again in the admin" says
+        hub = squash(read(REFS / "team-home.md").partition("\n## When hub mode runs")[2].partition("\n## ")[0])
+        self.assertIn("\"An existing team\" of team-analysis.md does not apply, except to this admin's own "
+                      "agents (\"Again in the admin\")", hub)
+        # review2 K4: the refresh ways in the admin are short points (mutation: one sentence again)
+        raw_again = read(REFS / "team-home.md").partition("\n## Again in the admin")[2]
+        for way in ("the machine and its model services", "this admin's own agents", "a team",
+                    "a new area", "everything checked once"):
+            self.assertRegex(raw_again, r"(?m)^   - %s" % re.escape(way), way)
+        # review B1: in an admin folder the refresh question comes first, before Step 3
+        self.assertIn("An admin folder (its rules header holds `shape=hub`): the kit was here before; "
+                      "\"Again in the admin\" of team-home.md first, before Step 3", step2)
+        # review M1: only a setup the kit built asks; a team built by hand takes the usual way
+        self.assertIn("Built by the kit (a committed rules file whose first line starts with "
+                      "`<!-- ack:`)", step2)
+        self.assertIn("Built by hand (no such line): no refresh question", step2)
+        mirror = squash(read(REFS / "setup-conversation.md").partition("\n## Understand")[2].partition("\n## ")[0])
+        self.assertNotIn("the refresh question of Step 2 of SKILL.md", mirror)
+        rows = {r[0]: r[1] for _, r in tables(read(REFS / "setup-conversation.md"), "Survey line")}
+        self.assertIn("there it first asks what to refresh", rows["`hub`"])
+        again = squash(read(REFS / "team-home.md").partition("\n## Again in the admin")[2])
+        first = again.index("what to refresh now")
+        self.assertLess(first, again.index("`ack-team check`"))
+        self.assertLess(first, again.index("survey"))
+        self.assertIn("before the survey or any check", again)
+        # review M6: the admin's own agents have a way too
+        self.assertIn("this admin's own agents (a new system in the lab: a new agent for it", again)
+        machine = squash(read(MACHINE_SKILL))
+        for words in ("The kit was here before", "an update", "first one question: what to refresh now",
+                      "the plugins", "a starter", "a new model service", "everything checked once"):
+            self.assertIn(words, machine)
+        # Getty (hub note, 2026-12-06): /agent-machine stays its own command, started from any folder
+        self.assertIn("Typed in any folder, a project's subfolder too, it checks the machine the same way",
+                      machine)
+        # no update command, no merge: both commands keep their own skill (mutation: fold one in)
+        dirs = {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}
+        self.assertLessEqual({"agent-machine", "agent-setup"}, dirs)
+        self.assertFalse({d for d in dirs if "update" in d or "refresh" in d}, dirs)
+        self.assertIn("name: agent-machine", read(MACHINE_SKILL))
+        later = squash(read(REFS / "team-home.md").partition("\n## Again in the admin")[2])
+        self.assertIn("what to refresh now", later)
+
+    def test_the_plan_says_what_it_leaves_out_and_why(self):
+        # agent-developer brief ack-reasons: the plan carries the reasons, so it also says what is
+        # left out and why ("no Proxmox agent: ...") (mutation: drop the "why" from one place)
+        talk = squash(read(REFS / "setup-conversation.md").partition("\n## The plan and the admin")[2])
+        self.assertIn("what is not built and why (proposals)", talk)
+        home = squash(read(REFS / "team-home.md").partition("\n## The plan")[2].partition("\n## ")[0])
+        self.assertIn("the proposals in groups, each with why it is not built", home)
+        analysis = squash(read(REFS / "team-analysis.md").partition("\n## The plan")[2].partition("\n## ")[0])
+        self.assertIn("what is not included that the user might expect, each with why", analysis)
+        lab = squash(read(REFS / "topics" / "homelab.md"))
+        self.assertIn("a system the user does not run gets none, and the plan says why", lab)
+
+    def test_a_preset_is_only_what_the_skill_list_shows(self):
+        # persona run, Ines: twelve calls, `grep` in the plugin caches of skilletor and superpowers
+        # for "preset" and "Answer sheet" before the first question (mutation: drop the ban, or
+        # bring the author's note about ack-doctor back into a skill)
+        for path in (SKILL, MACHINE_SKILL):
+            flat = squash(read(path))
+            self.assertIn("judge by that listed description alone; never search files, folders or plugin "
+                          "caches for one: none listed, no preset", flat, path.parent.name)
+            self.assertNotIn("`ack-doctor` is on PATH", flat, path.parent.name)
+        sheet = squash(read(REFS / "team-answer-sheet.md"))
+        self.assertIn("`ack-doctor` on PATH", sheet)
+        self.assertNotIn("look through the skills this session lists", sheet)
+
+    def test_a_count_in_the_survey_is_files_not_their_content(self):
+        # persona run, Ines: "an SSH configuration with exactly one host"; it held four
+        # (mutation: drop the sentence)
+        rows = {r[0]: r[1] for _, r in tables(read(REFS / "setup-conversation.md"), "Survey line")}
+        self.assertIn("its number counts files (`ssh-hosts 1`: one config file, not one host), never what "
+                      "is in them", rows["`readable`"])
+        self.assertIn("files found, not what is in them", rows["`profile`"])
+        # ack-survey prints `profile host ssh 1` and `readable ssh-hosts 1` for a config with four
+        # hosts: the count is files, the names come only through `--read ssh-hosts` after a yes
+        self.assertIn("(`host ssh 1`: one file, not one host)", rows["`profile`"])
+        self.assertIn("the host names only through `--read ssh-hosts`, after the user's yes",
+                      rows["`readable`"])
+
+    # ---- the place on Windows, Windows agents, the gap rule (brief ack-windows-home, 2026-12-06)
+
+    def where_folders_go(self):
+        home = read(REFS / "team-home.md")
+        return squash(home.partition("\n## Where folders go")[2].partition("\n## ")[0])
+
+    def test_on_windows_folders_lie_in_the_profile_never_in_a_synced_folder(self):
+        # Getty: "in dem UserDir-Dingens"; Documents, Desktop and OneDrive's folders sync `.git`
+        # and session files (mutation: drop OneDrive, the check of its variables, or the short names)
+        rule = self.where_folders_go()
+        for words in ("On Windows the home folder is the user profile (`%USERPROFILE%\\<name>`, in "
+                      "Git Bash `~/<name>`)",
+                      "never `Documents`, `Desktop` or another folder OneDrive syncs (Known Folder Move)",
+                      "`.git` and session files there bring sync conflicts and uploads",
+                      "A place below `%OneDrive%` or `%OneDriveCommercial%`: say so and propose the profile",
+                      "Short names: a path stops at 260 characters without `LongPathsEnabled`"):
+            self.assertIn(words, rule)
+        self.assertNotIn("Documents/", read(REFS / "team-home.md"))
+        holders = [p.name for p in [SKILL] + sorted(REFS.rglob("*.md"))
+                   if "Known Folder Move" in squash(read(p))]
+        self.assertEqual(holders, ["team-home.md"], "the Windows place stands once")
+
+    def test_an_existing_folder_becomes_a_place_only_after_a_question(self):
+        # persona Ines: the existing ~/homelab became the lab's admin unasked; the rule asked only
+        # about a place for projects, and question 2 built in an existing folder without a
+        # question (mutation: drop the question, or let question 2 or the card skip it)
+        rule = self.where_folders_go()
+        self.assertIn("An existing folder as the place of a team (an area, an admin, a topic team) is "
+                      "always one yes/no question with your recommendation", rule)
+        self.assertIn("never taken unasked", rule)
+        questions = squash(read(REFS / "team-home.md").partition("\n## The questions, in order")[2]
+                           .partition("\n## ")[0])
+        self.assertIn("The work lives in one folder (a repository, or `~/posts`): after the question "
+                      "of \"Where folders go\"", questions)
+        # review A-M1: the survey showing ~/homelab and Ines naming her homelab read as "already
+        # answered", so "only where still open" and "not asked again" skipped question 2 itself
+        # (mutation: bring back "only where still open", or drop the exception or the half-sentence)
+        self.assertNotIn("only where still open", questions)
+        self.assertIn("load them now), except a folder as a team's place", questions)
+        self.assertIn("2. Per confirmed area: its folder. A folder the survey or the user named is not "
+                      "answered by that: its yes/no question of \"Where folders go\" stands", questions)
+        card = squash(read(TOPICS / "homelab.md"))
+        self.assertIn("an existing lab folder (`~/homelab`) only after its question", card)
+
+    def test_windows_gets_a_specialist_per_problem_without_a_cap(self):
+        # "many agents are wanted"; the card for this computer and this topic are one concept
+        # (mutation: bring back "at most three", drop a care example, or a pointer)
+        ask = re.search(r'(?m)^    ask: "(.*)"', entries()["windows-daily"]).group(1)
+        self.assertNotIn("at most", ask)
+        self.assertIn("I recommend one helper for each problem you name", ask)
+        for words in ("updates", "backup", "disk space", "printer"):
+            self.assertIn(words, ask)
+        card = squash(read(TOPICS / "windows-daily.md"))
+        self.assertNotIn("at most", card)
+        # review A-N1: the card quotes the question as the overview asks it
+        self.assertIn("Ask: \"%s\"" % ask, card)
+        # review A-L3: the care of this computer is an area of its own, built from its card; the
+        # assistant does not do it itself (mutation: let the assistant build or do the care)
+        self.assertIn("the assistant only points to it", card)
+        admin = squash(read(REFS / "kind-admin.md"))
+        self.assertIn("That care is no work of the assistant itself: it is its first card (below), "
+                      "built later as an area of its own", admin)
+        self.assertIn("the assistant only points to it", admin)
+        self.assertNotIn("This version builds none of that care yet", admin)
+        for words in ("One specialist per problem the user names, without an upper limit",
+                      "updates and drivers", "backup", "WSL", "disk space and clean-up", "printer",
+                      "office", "browser", "text from images", "dictation",
+                      "the card for this computer of [kind-admin.md](../kind-admin.md) is this topic"):
+            self.assertIn(words, card)
+        cards = squash(read(REFS / "kind-admin.md").partition("\n## The first cards")[2]
+                       .partition("\n## ")[0])
+        self.assertIn("On Windows that card is the topic [topics/windows-daily.md]"
+                      "(topics/windows-daily.md)", cards)
+        self.assertNotIn("Windows' own duties", cards)
+        # the hand-over says the same: the care is a team of its own the admin points to
+        handover = squash(read(REFS / "using-the-team.md"))
+        self.assertNotIn("Windows' own duties", handover)
+        self.assertIn("a team of its own, built from a card on the admin's board; the admin only points "
+                      "to it", handover)
+
+    def test_machine_offers_a_start_menu_entry_on_windows(self):
+        # Getty: "einen Agenten-konfigurieren-Button in sein Startmenü"; asked, after the starters
+        # and before the offer of /agent-setup; removed by README "Remove everything"
+        # (mutation: drop the offer, put it after the offer, or drop the removal)
+        step1 = squash(read(MACHINE_SKILL).partition("\n## Step 1")[2])
+        # review A-N3: the offer's quote follows "then the offer", never reads as step 5's content
+        self.assertIn("on Windows, step 5 of machine.md (a Start-menu entry); then the offer of a team: "
+                      "\"Shall I also build a team", step1)
+        self.assertNotIn("comes before that offer:", step1)
+        self.assertLess(step1.index("step 5 of machine.md"), step1.index("Shall I also build a team"))
+        # review A-M3: an update finds the entry and its name through --show, never by a guess
+        self.assertIn("the Start-menu entry (Windows: `ack-machine shortcut --show` names it)", step1)
+        step5 = squash(read(MACHINE).partition("\n## 5. A Start-menu entry (Windows)")[2])
+        self.assertTrue(step5, "machine.md has no step 5")
+        for words in ("Only on Windows", "\"Configure agents\"", "in the user's language",
+                      "without administrator rights", "`ack-machine shortcut --name \"<name>\"`",
+                      "`--with <provider>`", "`--dir \"<folder>\"`", "Windows Terminal",
+                      "`shortcut<TAB>created|updated<TAB><path>`", "`foreign<TAB><path>`",
+                      "`ack-machine shortcut --remove --name \"<name>\"`",
+                      # A-M3: an entry the kit made keeps its name and program
+                      "First `ack-machine shortcut --show`",
+                      "`shortcut<TAB><name><TAB><program><TAB><arguments><TAB><folder>`",
+                      "keep its name and its program (`claude_with_<provider>.cmd`: `--with <provider>`; "
+                      "`claude.exe`: no `--with`)", "without `--name` every entry the kit made",
+                      # A-M2: the program this session runs on, not `claude` for everyone
+                      "recommends what this session runs on: `claude` with a Claude account, else "
+                      "the user's starter",
+                      # A-N2: the folder the entry opens is the admin's where there is one
+                      "in <your home folder, or your admin's folder where you have one>",
+                      # A-L1: exit 2 is a name Windows cannot take
+                      "Exit 2: a name Windows cannot take"):
+            self.assertIn(words, step5)
+        self.assertNotIn("recommended, as the setup wants Opus or Fable", step5)
+        readme = read(README)
+        removal = squash(readme.partition("\n## Remove everything")[2].partition("\n## ")[0])
+        self.assertIn("`ack-machine shortcut --remove` removes every entry the kit made", removal)
+        self.assertNotIn("--name", removal)
+        commands = readme.partition("## The commands")[2].partition("\n## ")[0]
+        self.assertRegex(commands, r"(?m)^- `ack-machine`")
+        # a second start through the entry leads to the refresh question: it opens the admin
+        home = squash(read(REFS / "team-home.md"))
+        self.assertIn("opens the admin from now on, so that a click leads to \"Again in the admin\"", home)
+        # A-M3: only an entry --show found is moved, under its own name and program; none is made
+        build = squash(read(REFS / "team-home.md").partition("\n## The build and the hand-over")[2]
+                       .partition("\n## ")[0])
+        # several entries the kit made: each gets its own plan line (fix round, concern 3)
+        self.assertIn("On Windows, each entry `ack-machine shortcut --show` printed before the plan (none is "
+                      "made here) gets a plan line", build)
+        self.assertIn("`ack-machine shortcut --name \"<its name>\" --dir \"<folder>\"`, `--with <p>` for "
+                      "`claude_with_<p>`", build)
+
+    def test_every_ack_machine_option_named_is_in_its_header(self):
+        # the text leans on --show and on --remove without --name (review A-M3)
+        head = "\n".join(l for l in read(ROOT / "bin" / "ack-machine").splitlines() if l.startswith("#"))
+        named = set()
+        for path in [MACHINE_SKILL, MACHINE, REFS / "team-home.md", README]:
+            for rest in re.findall(r"\back-machine shortcut([^`\n]*)", read(path)):
+                named |= set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", rest))
+        self.assertIn("--show", named)
+        for opt in sorted(named):
+            self.assertIn(opt, head, "bin/ack-machine's header lacks %s" % opt)
+
+    def test_the_team_texts_point_at_the_gap_rule_for_skills(self):
+        # Getty: "kein Candystore-Effekt"; a skill only for a named gap, as skill-search.md says
+        # (mutation: bring back an invitation, or drop a pointer)
+        pointer = "only for a named gap, usually none to two per agent (\"Search and rate\" in"
+        for path in (SKILL, REFS / "setup-conversation.md", REFS / "team-analysis.md",
+                     REFS / "team-agents.md", TOPICS / "documents-and-office.md"):
+            self.assertIn(pointer, squash(read(path)), path.name)
+        self.assertNotIn("few skills", read(SKILL))
+        self.assertNotIn("look for skills that help the confirmed topics",
+                         squash(read(REFS / "setup-conversation.md")))
+        self.assertNotIn("with the skills for the file types in use",
+                         squash(read(TOPICS / "documents-and-office.md")))
+        analysis = squash(read(REFS / "team-analysis.md"))
+        for gone in ("load each relevant available skill", "relevant skills and authority"):
+            self.assertNotIn(gone, analysis)
 
 
 if __name__ == "__main__":

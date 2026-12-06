@@ -33,10 +33,10 @@ that it is a preset for agent-construction-kit or is loaded before the kit's ski
 ("Preset for agent-construction-kit: …", "Preset for agent-construction-kit (/agent-setup …)",
 "Acme's preset: load it before the skill of the plugin agent-construction-kit"). Claude does
 not see the kit's commands in its skill list, so a preset checks that the plugin is there with
-`ack-doctor` on PATH. Before the
-questions, look through the skills this session lists: load each preset there with the
-Skill tool, take its answers and ask only the rest (`/agent-machine` loads them the same
-way, for the `provider` line). A listed preset without that section
+`ack-doctor` on PATH. A preset exists only when its description stands in this session's
+skill list; never search files or plugin caches for one. Before the questions, load each
+listed preset with the Skill tool, take its answers and ask only the rest (`/agent-machine`
+loads them the same way, for the `provider` line). A listed preset without that section
 is an older copy: say so in one sentence ("<name> is an older preset without an answer
 sheet; I go on without it.") and go on without it. Nothing is searched for or installed
 on the kit's own initiative. Its author writes the section like this:

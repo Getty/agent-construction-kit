@@ -2,6 +2,7 @@
 // one from the bash scripts in bin/ (and share/claude-with), which are thin shims onto it.
 //
 //   ack proxy | claude-with | wrappers   the ports of ack-proxy, claude-with, ack-wrappers
+//   ack machine      ack-machine (src/cmd/machine.ts)
 //   ack lib-check    load every shipped provider definition through the library and
 //                    checksum share/; prints name<TAB>status<TAB>detail, exit 0 or 1
 import { mkdtempSync } from "node:fs";
@@ -10,6 +11,8 @@ import { dirname, join } from "node:path";
 import { runTeam } from "./cmd/team.ts";
 import { libCheck } from "./lib-check.ts";
 import { runDoctor } from "./cmd/doctor.ts";
+import { runFeedback } from "./cmd/feedback.ts";
+import { runMachine } from "./cmd/machine.ts";
 import { runSurvey } from "./cmd/survey.ts";
 import { repoMain } from "./cmd/repo.ts";
 import { runClaudeWith } from "./cmd/claude-with.ts";
@@ -23,6 +26,7 @@ async function main(argv: string[]): Promise<number> {
   const [command] = argv;
   if (command === "doctor") return runDoctor(root);
   if (command === "survey") return runSurvey(argv.slice(1), root);
+  if (command === "feedback") return runFeedback(argv.slice(1), root);
   const ctx: Ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
     const none = join(mkdtempSync(join(tmpdir(), "ack-lib-check-")), "none");
@@ -35,8 +39,9 @@ async function main(argv: string[]): Promise<number> {
   if (command === "proxy") return runProxy(argv.slice(1), ctx);
   if (command === "claude-with") return runClaudeWith(argv.slice(1), ctx);
   if (command === "wrappers") return runWrappers(argv.slice(1), ctx);
+  if (command === "machine") return runMachine(argv.slice(1), ctx);
   console.error(`ack: unknown command '${command ?? ""}'.`);
-  console.error("ack: run one of: claude-with, doctor, lib-check, proxy, repo, survey, team, wrappers");
+  console.error("ack: run one of: claude-with, doctor, feedback, lib-check, machine, proxy, repo, survey, team, wrappers");
   return 2;
 }
 

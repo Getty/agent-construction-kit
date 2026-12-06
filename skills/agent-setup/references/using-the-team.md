@@ -111,9 +111,10 @@ After the hand-over, a sentence or two each, for what applies; nothing else:
   it can add one folder, the admin, that keeps track of them."
 - Only where the user wants this computer itself looked after: "The admin that
   `/agent-setup` can set up in your home folder looks after this computer, on every
-  platform." On Windows add: "That covers Windows' own duties: updates, installed programs,
-  the search path (PATH) and other settings, services, WSL, Git for Windows. A project agent
-  hands such work over instead of changing the system on the side."
+  platform." On Windows add: "Its care (updates, installed programs, the search path (PATH)
+  and other settings, services, WSL, Git for Windows) is a team of its own, built from a card
+  on the admin's board; the admin only points to it. A project agent hands such work over
+  instead of changing the system on the side."
 - Only if the user asked for it, an issue tracker as the board: "That comes with a later
   version of the kit; until then you bring single entries in as cards."
 - A preset named starters (`provider`): nothing of that was installed during the build.

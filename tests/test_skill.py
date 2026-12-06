@@ -4,9 +4,10 @@ import unittest
 
 from helpers import ROOT, Sandbox
 
-# The kit has three skills, each a manual command (/agent-setup, /agent-machine, /agent-tune).
+# The kit has four skills, each a manual command (/agent-setup, /agent-machine, /agent-tune,
+# /agent-feedback).
 SKILLS_DIR = ROOT / "skills"
-SKILL_NAMES = ("agent-setup", "agent-machine", "agent-tune")
+SKILL_NAMES = ("agent-setup", "agent-machine", "agent-tune", "agent-feedback")
 SKILL_DIR = SKILLS_DIR / "agent-setup"       # the team procedure and its references
 SKILL = SKILL_DIR / "SKILL.md"
 MACHINE_DIR = SKILLS_DIR / "agent-machine"   # the machine procedure and its references
@@ -55,7 +56,7 @@ def skill_docs(name):
 
 
 def docs():
-    """SKILL.md and the references of all three skills."""
+    """SKILL.md and the references of all four skills."""
     return [d for name in SKILL_NAMES for d in skill_docs(name)]
 
 
@@ -146,7 +147,7 @@ def shipped_providers():
 
 class SkillTest(Sandbox):
     def test_frontmatter(self):
-        # three manual commands: nothing starts them but the user, so there is no
+        # four manual commands: nothing starts them but the user, so there is no
         # "Use when" trigger text to match and no entry question
         self.assertEqual(sorted(p.name for p in SKILLS_DIR.iterdir()), sorted(SKILL_NAMES))
         for name in SKILL_NAMES:
@@ -263,8 +264,8 @@ class SkillTest(Sandbox):
                       "(references/machine.md)", "Nothing leaves this machine without their word",
                       "never ask for one, never read or write a key file yourself"):
             self.assertIn(words, flat, "agent-machine SKILL.md lacks %r" % words)
-        # presets: seen through ack-doctor on PATH, loaded by the skill itself
-        self.assertIn("`ack-doctor` is on PATH", flat)
+        # presets: loaded by the skill itself; how a preset sees the kit is the author's
+        # business (team-answer-sheet.md), never a search of the session's
         self.assertIn("load every one yourself (Skill tool)", flat)
         self.assertIn("`provider` line", flat)
         self.assertIn("../agent-setup/references/team-answer-sheet.md", text)
@@ -285,7 +286,7 @@ class SkillTest(Sandbox):
 
         has("intro", "I have a small shop website here",
             "I have a homelab and want to develop things", "`/agent-machine`", "`## Answer sheet`",
-            "`ack-doctor` is on PATH", "load every one yourself (Skill tool)")
+            "load every one yourself (Skill tool)")
         # the open question of the understanding carries what the words after the command leave open
         self.assertIn("In a folder among several areas: ask which one this folder is for; in an empty "
                       "folder: ask what will be made here.", squash(read(REFS / "setup-conversation.md")))
@@ -310,7 +311,7 @@ class SkillTest(Sandbox):
         has("Step 1", "`/reload-plugins`", "machine.md", "../agent-machine/references/machine.md",
             "each in one question as in Step 0", "all `ok`: skip this step")
         has("Step 2", "`ack-repo inspect`", "`ack-repo init`", "`ack-repo disk-remote`",
-            "question 1 first. Then `ack-team check`", "never overwrite an agent file unasked",
+            "no refresh question. Then `ack-team check`", "never overwrite an agent file unasked",
             "no scan, topics or brainstorming",
             "A wanted change gets its plan and yes (Step 3, item 5), then Steps 4 to 6", "hub mode",
             "Starting there selects no admin", "offers after the understanding",
@@ -331,7 +332,7 @@ class SkillTest(Sandbox):
 
     def test_step_references_name_their_file(self):
         steps = set(re.findall(r"^## (\d+)\. ", read(MACHINE), re.M))
-        self.assertEqual(steps, {"1", "2", "3", "4"})
+        self.assertEqual(steps, {"1", "2", "3", "4", "5"})   # 5: the Start-menu entry (Windows)
         for doc in docs() + [README]:
             text = " ".join(read(doc).split())
             for n in re.findall(r"(?i)\bstep (\d+) of \[?machine\.md", text):
@@ -404,6 +405,10 @@ class SkillTest(Sandbox):
         for name in SKILL_NAMES:
             n = len(read(SKILLS_DIR / name / "SKILL.md").splitlines())
             self.assertLessEqual(n, 120, "%s/SKILL.md has %d lines" % (name, n))
+            # review K6: the line limit is not kept by one long line; tables excepted
+            for line in read(SKILLS_DIR / name / "SKILL.md").splitlines():
+                if not line.startswith(("|", "description:")):
+                    self.assertLessEqual(len(line), 130, "%s/SKILL.md: %r" % (name, line[:60]))
 
     def test_no_escaped_pipe_in_code(self):
         # the model reads raw Markdown: `a \| b` in a table would be run with the backslash
@@ -675,6 +680,31 @@ class SkillTest(Sandbox):
             self.assertIsNotNone(contents, "%s: ## Contents lists nothing" % name)
             self.assertEqual(len(contents.group(1).splitlines()), len(heads) - 1,
                              "%s: ## Contents and the ## sections differ" % name)
+
+    def test_references_wrapped_short_keep_their_lines_short(self):
+        # review2 K3: a reference close to its limit is not kept under it by one long line;
+        # tables and code blocks excepted (mutation: join two lines of kind-admin.md)
+        for name in ("team-home.md", "kind-admin.md", "setup-conversation.md"):
+            for line in FENCE.sub("", read(REFS / name)).splitlines():
+                if not line.startswith("|"):
+                    self.assertLessEqual(len(line), 100, "%s: %r" % (name, line[:60]))
+
+    def test_every_command_says_why_in_its_reply(self):
+        # agent-developer brief ack-reasons (Getty, 2026-12-06): /agent-feedback exports what the
+        # session shows, never the thinking; a reason given only there is lost to the user and to
+        # the feedback. One rule, worded alike in all three commands (mutation: drop it from one
+        # SKILL.md, or reword it in one)
+        found = {}
+        for name in ("agent-setup", "agent-machine", "agent-tune"):
+            text = squash(read(SKILLS_DIR / name / "SKILL.md"))
+            m = re.search(r"Say why in your reply, never only in your thinking.*?you now assume\.", text)
+            self.assertIsNotNone(m, "%s/SKILL.md has no rule to say why" % name)
+            found[name] = m.group(0)
+        self.assertEqual(len(set(found.values())), 1, found)
+        rule = found["agent-setup"]
+        for words in ("`/agent-feedback` see only the reply", "a skipped step",
+                      "a departure from this text", "what you saw", "what you tried, what came back"):
+            self.assertIn(words, rule)
 
     def test_answer_sheet_keys_and_the_rules_header(self):
         text = read(REFS / "team-answer-sheet.md")
@@ -1056,8 +1086,9 @@ class SkillTest(Sandbox):
         for words in ('"Preset for agent-construction-kit: …"',
                       '"Preset for agent-construction-kit (/agent-setup …)"', "says, in any words,",
                       '"Acme\'s preset: load it before the skill of the plugin '
-                      'agent-construction-kit"', "look through the skills this "
-                      "session lists: load each preset there with the Skill tool",
+                      'agent-construction-kit"', "A preset exists only when its "
+                      "description stands in this session's skill list",
+                      "load each listed preset with the Skill tool",
                       "is an older copy", "I go on without it.",
                       "Nothing is searched for or installed on the kit's own initiative."):
             self.assertIn(words, presets)
@@ -1068,7 +1099,7 @@ class SkillTest(Sandbox):
         for skill in (SKILL, MACHINE_SKILL):     # both commands load the presets themselves
             flat_skill = " ".join(read(skill).split())
             self.assertIn("load every one yourself (Skill tool)", flat_skill, skill.parent.name)
-            self.assertIn("`ack-doctor` is on PATH", flat_skill, skill.parent.name)
+            self.assertIn("judge by that listed description alone", flat_skill, skill.parent.name)
             self.assertIn("preset for this kit", flat_skill, skill.parent.name)
         for words in ("Trusting runs that source's code", "after the yes `skilletor trust <name>`"):
             self.assertIn(words, sheet)
@@ -1211,7 +1242,8 @@ class SkillTest(Sandbox):
         existing = re.search(r"## An existing team (.*?) ## ", analysis).group(1)
         self.assertIn("question 1 comes first", existing)
         skill = " ".join(read(SKILL).split())
-        self.assertIn("without a repository of its own, question 1 first", skill)
+        # review2 round: SKILL.md sends an existing team to that section at once, which says it
+        self.assertIn('read "An existing team" in team-analysis.md now', skill)
         rules = read(REFS / "team-rules.md")
         template = [b for b in FENCE.findall(rules) if "<!-- ack:" in b][0]
         outside = template.partition("## Outside input")[2].partition("## ")[0]
@@ -1241,7 +1273,7 @@ class SkillTest(Sandbox):
         for doc in docs():
             self.assertNotIn("safe.directory", read(doc), doc.name)
         q1 = re.search(r" 1\. \*\*Repository\*\*(.*?) 2\. \*\*A second copy\*\*", analysis).group(1)
-        inside = q1.partition("`inside` or `home`:")[2]
+        inside = q1.partition("`home`: \"Your home folder")[2]
         self.assertIn("I recommend yes.\" (No: the light form; its files then lie in `<top>`.) "
                       "Then `ack-repo init --own`", inside)
         self.assertIn("Exit 2 of either init for the home folder: Step 2 of SKILL.md", inside)
@@ -1293,15 +1325,13 @@ class SkillTest(Sandbox):
         for words in (
                 "I also see signs of <a> and <b>. Do you work on those here?",
                 "After the confirmed picture",
-                "The admin, only with two or more confirmed areas or when the user asked for one "
-                "place for everything", "One area: no admin",
+                "The admin on top ([kind-admin.md](kind-admin.md)), only with two or more confirmed "
+                "areas or when the user asked for one place for everything", "One area: nothing above it",
                 "`customers` is a boundary, not a kind",
                 "The parent is no area", "It is never built with another kind's rules",
                 "Shall I build it?", "harbor",
                 "Nothing is written into the home folder itself."):
             self.assertIn(words, home)
-        for name in ("team-home.md", "kind-admin.md"):
-            self.assertNotIn("homelab", read(REFS / name), name)
 
     def test_every_survey_line_is_documented(self):
         printed = set()
@@ -1413,7 +1443,7 @@ class SkillTest(Sandbox):
             self.assertTrue((PROVIDER_DIR / (n + ".conf")).is_file(), n)
         self.assertEqual(sorted(names), shipped_providers())
 
-    def test_readme_names_the_three_commands(self):
+    def test_readme_names_the_four_commands(self):
         text = squash(read(README))
         for name in SKILL_NAMES:
             self.assertIn("`/%s`" % name, text, name)
@@ -1421,12 +1451,93 @@ class SkillTest(Sandbox):
         for gone in ("/agent-construction-kit:tune", "Set up my machine for agent teams",
                      "set up my machine for agent teams", "build an agent team for this project"):
             self.assertNotIn(gone, text, "README still carries the old entry: %r" % gone)
-        self.assertRegex(text, r"never starts these three on its own")
+        self.assertRegex(text, r"never starts these four on its own")
+        # review2 K7: the intro counts them right (mutation: "three commands" again)
+        self.assertIn("You work with it through four commands", text)
+
+    def test_readme_says_what_feedback_collects_and_that_nothing_is_sent(self):
+        # agent-developer brief ack-feedback (2026-12-06): the export stays on the machine,
+        # secrets are always hidden, the user looks inside before passing it on
+        # (mutation: drop the section, the "sends nothing", the look-inside or the command entry)
+        text = read(README)
+        section = squash(text.partition("\n## Give feedback")[2].partition("\n## ")[0])
+        self.assertTrue(section, "README has no section Give feedback")
+        for words in ("`/agent-feedback`", "sends nothing", "always hidden", "host names",
+                      "look inside", "ack-feedback-"):
+            self.assertIn(words, section, "README Give feedback: %r missing" % words)
+        commands = text.partition("## The commands")[2].partition("\n## ")[0]
+        self.assertRegex(commands, r"(?m)^- `ack-feedback`", "README: The commands has no `ack-feedback` entry")
+        # review2 K8, K9: it writes that one file and changes nothing else; "only you" is said for
+        # the platforms with file modes, Windows as it is (bin/ack-feedback: the home folder's
+        # permissions) (mutation: "it only reads" again, or "readable only by you" for all three)
+        intro = squash(text.partition("\n## Before you start")[0])
+        self.assertNotIn("it only reads and sends nothing", intro)
+        self.assertIn("it changes nothing else and sends nothing", intro)
+        for words in ("Then one more question", "on Linux and macOS readable only by you",
+                      "on Windows it has the permissions of your home folder, none of its own"):
+            self.assertIn(words, section, "README Give feedback: %r missing" % words)
+        # review2 K10: the example is what `ack-feedback write` prints: the absolute path, then a
+        # `session` line per session (mutation: a ~ path, or drop the session line)
+        entry = re.search(r"^- `ack-feedback`(.*?)(?=^- |\Z)", commands, re.S | re.M).group(1)
+        block = re.search(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", entry, re.S | re.M).group(1)
+        rows = [line.split() for line in block.splitlines() if line.strip()]
+        self.assertEqual([r[0] for r in rows[:3]], ["file", "session", "hidden"], rows)
+        self.assertTrue(rows[0][1].startswith("/"), "README: the `file` line shows %r" % rows[0][1])
+        self.assertIn(rows[1][1][:8], rows[0][1], "README: the file name carries the session's start")
 
     def test_readme_names_both_install_lines(self):
         text = read(README)       # raw: the commands sit in a code block, one per line
-        self.assertIn("/plugin marketplace add Getty/marketplace", text)
-        self.assertIn("/plugin install agent-construction-kit@getty", text)
+        # until 1.0 the kit is listed in getty-next, added by its https URL (no SSH probe, no key)
+        self.assertIn("/plugin marketplace add https://github.com/Getty/getty-next.git", text)
+        self.assertIn("/plugin install agent-construction-kit@getty-next", text)
+
+    def test_readme_installs_in_the_user_scope_and_links_the_provider_file(self):
+        # beta 1 (Getty, 2026-12-06): a tester with only z.ai needed a Claude Code on GLM first;
+        # the file is for the AI the user already has (mutation: drop the scope, the link, a
+        # platform, the key rule or the definitions as the source of the values)
+        text = read(README)
+        top = squash(text.partition("\n## Before you start")[0])
+        self.assertIn("user scope", top)
+        self.assertIn("**[SETUP-PROVIDER.md](SETUP-PROVIDER.md)**", top)
+        self.assertIn("--scope user", text)
+        guide = ROOT / "SETUP-PROVIDER.md"
+        self.assertTrue(guide.is_file())
+        raw = read(guide)
+        flat = squash(raw)
+        self.assertFalse(re.search("[\u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df]", raw))
+        # the two starter templates of step 3 (bash, cmd) made it longer than the start lines
+        self.assertLessEqual(len(raw.splitlines()), 150)
+        for words in ("Linux", "macOS", "Windows", "https://code.claude.com/docs/en/setup",
+                      "`share/providers/<name>.conf`", "never from memory",
+                      "The key never goes into the chat, a command line", "/plugin marketplace add https://github.com/Getty/getty-next.git",
+                      "/plugin install agent-construction-kit@getty-next", "--scope user", "`/agent-machine`",
+                      "`ANTHROPIC_AUTH_TOKEN`"):
+            self.assertIn(words, flat, words)
+        # review M7, M8, K3, K4, K5: the beta lines stand on their own; the guard values of the
+        # definitions come along, so the first session can call tools
+        for words in ("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", "ENABLE_TOOL_SEARCH",
+                      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "ANTHROPIC_API_KEY=''",
+                      "`${X}` stands for the file's `X` line", "runs a first command"):
+            self.assertIn(words, flat, words)
+        for words in ("README wins", "When it asks where to install"):
+            self.assertNotIn(words, flat, words)
+        # review2 K6: huggingface, novita and synthetic set UNKNOWN_MODEL_WINDOW=1; every
+        # variable of the table is in both starter templates (mutation: drop it from the table or a block)
+        self.assertIn("| `UNKNOWN_MODEL_WINDOW` | `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` |", raw)
+        starts = [re.search(r"^```%s\n(.*?)^```" % lang, raw, re.S | re.M).group(1)
+                  for lang in ("bash", "bat")]
+        for names in re.findall(r"^\| (?:`[A-Z_]+`(?:, )?)+ \| ((?:`[A-Z_]+`(?:, )?)+) \|$", raw, re.M):
+            for name in re.findall(r"`([A-Z_]+)`", names):
+                for block in starts:
+                    self.assertRegex(block, r"\b%s\b" % name, "SETUP-PROVIDER.md: %s not in a starter template" % name)
+        provider = read(ROOT / "src" / "lib" / "provider.ts")
+        for keys, names in re.findall(r"^\| ((?:`[A-Z_]+`(?:, )?)+) \| ((?:`[A-Z_]+`(?:, )?)+) \|$", raw, re.M):
+            for key, name in zip(re.findall(r"`([A-Z_]+)`", keys), re.findall(r"`([A-Z_]+)`", names)):
+                self.assertRegex(provider, r'\b%s: "%s"' % (key, name), "%s is not %s" % (key, name))
+        for var in set(re.findall(r"\b(ANTHROPIC_[A-Z_]+|CLAUDE_CODE_[A-Z_]+)\b", raw)):
+            self.assertRegex(provider, r"\b%s\b" % var, "SETUP-PROVIDER.md names %s, which the kit never sets" % var)
+        for key in re.findall(r"^\| `([A-Z_]+)`", raw, re.M):
+            self.assertTrue(any(re.search(r"(?m)^%s=" % key, read(p)) for p in PROVIDER_DIR.glob("*.conf")), key)
 
     def test_readme_prerequisites_come_before_the_install(self):
         text = read(README)       # raw: the install commands sit in a code block
@@ -1490,10 +1601,19 @@ class SkillTest(Sandbox):
         self.assertIn("\n## Start in your home folder", "\n" + between,
                       "README: no '## Start in your home folder' between Install and Your first team")
         section = squash(between.partition("## Start in your home folder")[2].partition("\n## ")[0])
-        for words in ("never what is inside a file", "`admin`", "`AREAS`", "Shall I build it?",
+        for words in ("never what is inside a file", "`assistant`", "`AREAS`", "Shall I build it?",
                       "Nothing is written into the home folder itself",
-                      "from then on, start Claude in `admin`"):
+                      "from then on, start Claude in the admin's folder"):
             self.assertIn(words, section, "README home start: %r missing" % words)
+        # review2 K11, K5: only a setup the kit built asks what to refresh; in the home folder
+        # starters alone are no earlier setup, as Step 2 of SKILL.md says (mutation: "any
+        # folder with a team" again, or drop the home folder sentence)
+        self.assertIn("in any folder with a team the kit built, `/agent-setup` typed again asks first "
+                      "what to refresh", section)
+        self.assertIn("In the home folder itself it asks no such question: the kit's starters alone "
+                      "are no earlier setup", section)
+        self.assertIn("asks no refresh question: the kit's starters alone are no earlier setup",
+                      squash(read(SKILL)))
         # the roadmap's hub item is done (mutation: leave it a promise)
         roadmap = text.partition("## Roadmap")[2].partition("\n## ")[0]
         hub = re.search(r"^\d+\. (.*?)(?=^\d+\. |\Z)", roadmap[roadmap.index("management hub") - 40:],

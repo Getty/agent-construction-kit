@@ -2,7 +2,7 @@
 // src/ack.ts
 import { mkdtempSync as mkdtempSync2 } from "fs";
 import { tmpdir as tmpdir2 } from "os";
-import { dirname as dirname5, join as join7 } from "path";
+import { dirname as dirname5, join as join8 } from "path";
 
 // src/cmd/team.ts
 import { accessSync as accessSync2, constants as constants2, existsSync as existsSync2, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, statSync as statSync6, writeSync } from "fs";
@@ -2297,6 +2297,8 @@ ack-doctor: reinstall agent-construction-kit.
         emit(`wrapper:${n}`, "ok", `${p} (permissions ${perm})`);
       else if (st === "foreign")
         emit(`wrapper:${n}`, "info", `${p} (not made by this kit)`);
+      else if (st === "setup")
+        emit(`wrapper:${n}`, "warn", `${p} (the starter from the setup guide; ack-wrappers install replaces it)`);
     }
   } else {
     emit("wrapper:list", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");
@@ -2307,10 +2309,17 @@ function runDoctor(root) {
   return doctor(process.env, stdio2, { root });
 }
 
-// src/cmd/survey.ts
-import { spawnSync as spawnSync7 } from "child_process";
-import { existsSync as existsSync3, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, statSync as statSync9 } from "fs";
-import { dirname as dirname2, join as join4 } from "path";
+// src/cmd/feedback.ts
+import { spawnSync as spawnSync6 } from "child_process";
+import { closeSync as closeSync4, fchmodSync, existsSync as existsSync3, openSync as openSync4, readdirSync as readdirSync5, readFileSync as readFileSync8, realpathSync as realpathSync4, statSync as statSync9, writeSync as writeSync3 } from "fs";
+import { isIPv6 } from "net";
+import * as os from "os";
+import { basename, join as join4 } from "path";
+
+// src/cmd/signals.ts
+import { closeSync as closeSync3, constants as constants4, fstatSync, lstatSync as lstatSync3, openSync as openSync3, readdirSync as readdirSync4, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
+import { availableParallelism, totalmem } from "os";
+import { delimiter as delimiter2, join as join3 } from "path";
 
 // src/cmd/signals-catalog.ts
 import { readFileSync as readFileSync7 } from "fs";
@@ -2504,52 +2513,7 @@ function loadCatalog(file) {
   return parseCatalog(text);
 }
 
-// src/cmd/signals-ollama.ts
-import { spawnSync as spawnSync6 } from "child_process";
-var OLLAMA_PORT = 11434;
-var NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
-var CHILD = `
-const net = require("node:net");
-const port = Number(process.env.ACK_PROBE_PORT);
-const done = (code) => process.exit(code);
-const timer = setTimeout(() => done(1), 300);
-let buf = "";
-const s = net.connect({ host: "127.0.0.1", port });
-s.on("error", () => done(1));
-s.on("connect", () => s.write("GET /api/tags HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n"));
-s.on("data", (d) => { buf += d.toString("utf8"); if (buf.length > 1048576) done(1); });
-s.on("end", () => {
-  clearTimeout(timer);
-  const i = buf.indexOf("\\r\\n\\r\\n");
-  if (!/^HTTP\\/1\\.[01] 200/.test(buf) || i < 0) return done(1);
-  try {
-    const v = JSON.parse(buf.slice(i + 4));
-    for (const m of Array.isArray(v.models) ? v.models : []) if (m && typeof m.name === "string") console.log(m.name);
-    done(0);
-  } catch { done(1); }
-});
-`;
-function probeOllama(port = OLLAMA_PORT) {
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    return null;
-  const r = spawnSync6(process.execPath, ["-e", CHILD], {
-    env: { NO_PROXY: "*", no_proxy: "*", ACK_PROBE_PORT: String(port) },
-    encoding: "utf8",
-    timeout: 3000,
-    stdio: ["ignore", "pipe", "ignore"],
-    maxBuffer: 1024 * 1024
-  });
-  if (r.status !== 0 || typeof r.stdout !== "string")
-    return null;
-  const names = r.stdout.split(`
-`).map((l) => l.trim()).filter((l) => NAME.test(l));
-  return [...new Set(names)].slice(0, 100);
-}
-
 // src/cmd/signals.ts
-import { closeSync as closeSync3, constants as constants4, fstatSync, lstatSync as lstatSync3, openSync as openSync3, readdirSync as readdirSync4, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
-import { availableParallelism, totalmem } from "os";
-import { delimiter as delimiter2, join as join3 } from "path";
 var PROFILE_KEYS = {
   language: "languages",
   tool: "tools",
@@ -3532,6 +3496,1375 @@ function signalJson(r) {
 `;
 }
 
+// src/cmd/feedback.ts
+var USAGE = "usage: ack-feedback list | write [--no-hosts] [--max-kb N] [SESSION...]";
+var KIT_COMMANDS = /^(?:agent-construction-kit:)?(agent-setup|agent-machine|agent-tune)$/;
+var KIT_NAMES = ["agent-setup", "agent-machine", "agent-tune"];
+var DEFAULT_KB = 2048;
+var MIN_KB = 16;
+var esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var SECRET_WORD = /key|token|secret|pass|pwd|auth|credential|cookie|session|private/i;
+var NAME_WITH_WORD = String.raw`[\w.-]*?(?:key|token|secret|pass|pwd|auth|credential|cookie|session|private)[\w.-]*`;
+var BENIGN_WORD = /author(?!i[sz]ation)|key(?:board|stroke|word|frame|binding|map|pad|note)|hotkey|monkey|donkey|turkey|whiskey|jockey|hockey|passthrough|passive|compass|bypass|passage|passenger|pass(?:ed|es|ing|iert|end|en|t)(?![a-z])|session(?:start|end)|tokeniz[a-z]*|^(?:old)?pwd$/gi;
+var FILE_EXT = /\.(?:rs|ts|tsx|js|jsx|mjs|cjs|py|go|rb|pl|pm|t|md|json|ya?ml|toml|sh|c|h|cc|cpp|hpp|java|kt|swift|cs|php|txt|log|lock|html|css)$/i;
+function secretName(name) {
+  return !FILE_EXT.test(name) && SECRET_WORD.test(name.replace(/^-+/, "").replace(BENIGN_WORD, ""));
+}
+function flagSecret(flag) {
+  if (!/^--?[A-Za-z]/.test(flag) || /^--?no-/i.test(flag))
+    return false;
+  return secretName(flag) && !/(?:stdin|file|path|dir|env|var|type|mode|cmd|command|helper|url|name|method|id|private|public)$/i.test(flag);
+}
+var HEADER_NAME = /^(?:Proxy-)?Authorization$|^(?:Set-)?Cookie$/i;
+function placeholderValue(raw) {
+  const v = raw.trim().replace(/[,;]$/, "");
+  if (v.includes("<hidden:"))
+    return true;
+  const single = /^\\?'/.test(v);
+  const u = v.replace(/^\\?["'`]|\\?["'`]$/g, "").trim();
+  if (u === "" || /^<[^<>\n]*>$/.test(u) || /^\*+$/.test(u))
+    return true;
+  if (/^(?:true|false|null|nil|none|undefined|yes|no|on|off|0|1)$/i.test(u))
+    return true;
+  if (/^(?:string|number|boolean|unknown|any|object|never|void|bigint|symbol)(?:\[\])?(?:[ \t]*\|[ \t]*[A-Za-z]+(?:\[\])?)*$/.test(u))
+    return true;
+  if (single)
+    return false;
+  return /^\$(?:\{|\(|[A-Za-z_])/.test(u) || /^%[A-Za-z_][\w]*%/.test(u) || /^\{\{[\s\S]*\}\}$/.test(u) || /^(?:process\.env\b|import\.meta\.env\b|os\.environ\b|os\.getenv\(|getenv\(|System\.getenv\(|Deno\.env\b|ENV\[|env\()/.test(u) || /^[A-Z][A-Z0-9_]*$/.test(u) && /_|^[A-Z]+$/.test(u) && secretName(u) && u.length >= 5;
+}
+var PAIR = /(?<![A-Za-z0-9_.])(\\?["']|)([A-Za-z_][A-Za-z0-9_.-]*)\1([ \t]*(?:=>|:=|\?=|\+=|==?|:(?![:/]))[ \t]*)/g;
+var QUOTED = /\\"[^"\n]*?\\"|"(?:[^"\\\n]|\\.)*"?|'[^'\n]*'?|`[^`\n]*`?/y;
+var SHELL_VALUE = /(?:[^\s"'`&\\]|\\(?![nrt"']))+/y;
+var KEY_BLOCK = "(?:[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?|OpenVPN Static key V\\d)";
+var PRIVATE_KEY_END = `-----END ${KEY_BLOCK}-----`;
+var QV = String.raw`"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`;
+var SHORT_PASSWORD = (prog, flag, v) => flag === "-p" && (/^(?:mysql\w*|mariadb\w*|sshpass|docker|podman)$/.test(prog) || (prog === "" || prog.startsWith("-")) && !/^\d+$/.test(v)) || flag === "-a" && prog === "redis-cli";
+var TOKENISH = /(?:(?<=\\[nrt])|(?<![A-Za-z0-9_.+/\\-]))[A-Za-z0-9_.+/-]{24,}={0,2}(?![A-Za-z0-9_.+/=-])/g;
+var NOT_A_KEY = /^(?:(?:srv)?toolu_|msg_|req_|call_|session_01|MDEw|[A-Z]{1,3}_kw|AAAA[BCE][0-9A-Za-z]NzaC1|sha(?:1|256|384|512)-)/;
+var PUBLIC_DATA = new RegExp([
+  String.raw`-----BEGIN PGP PUBLIC KEY BLOCK-----(?:(?:\\r)?(?:\\n|\r?\n)[A-Za-z-]+:[^\n\\]*)*(?:[A-Za-z0-9+/=\s]|\\[rn])*(?:-----END PGP PUBLIC KEY BLOCK-----)?`,
+  String.raw`\b(?:ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-nistp(?:256|384|521)|sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com)[ \t]+AAAA[A-Za-z0-9+/]+={0,3}`,
+  String.raw`\bdata:[\w.+-]+\/[\w.+%-]+(?:;[\w.+%-]+=[\w.+%-]+)*;base64,[A-Za-z0-9+/=%]+`
+].join("|"), "g");
+var wordy = (t) => (t.match(/[a-z]{4,}/g) ?? []).join("").length >= 0.7 * t.length;
+var mixed = (t) => /[A-Z]/.test(t) && /[a-z]/.test(t) && /\d/.test(t);
+function keyLike(t) {
+  if (t.length < 24 || !mixed(t))
+    return false;
+  if (/^[0-9a-fA-F_-]+$/.test(t) || NOT_A_KEY.test(t))
+    return false;
+  const pieces = t.split(/[-_]+/).filter(Boolean);
+  if (pieces.length > 1 && pieces.every((x) => x.length <= 8 || !mixed(x) || /^[0-9a-f]+$/i.test(x) || wordy(x)))
+    return false;
+  return !wordy(t);
+}
+function lineContext(s, at) {
+  const pre = s.slice(s.lastIndexOf(`
+`, at - 1) + 1, at);
+  let depth = 0;
+  let dq = false;
+  let sq = false;
+  for (let i = 0;i < pre.length; i++) {
+    const c = pre[i];
+    if (c === "\\")
+      i++;
+    else if (c === '"' && !sq)
+      dq = !dq;
+    else if (c === "'" && !dq && !(/[A-Za-z]/.test(pre[i - 1] ?? "") && /[A-Za-z]/.test(pre[i + 1] ?? "")))
+      sq = !sq;
+    else if (!dq && !sq && "{[(".includes(c))
+      depth++;
+    else if (!dq && !sq && "}])".includes(c))
+      depth = Math.max(0, depth - 1);
+  }
+  return { flow: depth > 0, dq, sq, prose: /[A-Za-z0-9)][ \t]+$/.test(pre) };
+}
+function lineValueEnd(s, from, ctx) {
+  let e = from;
+  for (;e < s.length; e++) {
+    const c = s[e];
+    if (c === `
+` || c === "\r" || c === "`")
+      break;
+    if (ctx.dq && (c === '"' || c === "\\" && (s[e + 1] === '"' || s[e + 1] === "n")))
+      break;
+    if (ctx.sq && c === "'")
+      break;
+    if (ctx.flow && ",}])".includes(c))
+      break;
+    if (ctx.prose && /[.;,]/.test(c) && /\s/.test(s[e + 1] ?? " "))
+      break;
+    if (c === ";" && /[ \t]/.test(s[e + 1] ?? ""))
+      break;
+  }
+  while (e > from && /[\s,;]/.test(s[e - 1]))
+    e--;
+  return e;
+}
+function blockEnd(s, nameAt, end) {
+  const lineStart = s.lastIndexOf(`
+`, nameAt - 1) + 1;
+  const indent = /^[ \t]*/.exec(s.slice(lineStart))[0].length;
+  let e = end;
+  let at = s.indexOf(`
+`, end);
+  while (at >= 0) {
+    const next = s.indexOf(`
+`, at + 1);
+    const line = s.slice(at + 1, next < 0 ? s.length : next);
+    if (line.trim() !== "" && /^[ \t]*/.exec(line)[0].length <= indent)
+      break;
+    if (line.trim() !== "")
+      e = at + 1 + line.replace(/\s+$/, "").length;
+    if (next < 0)
+      break;
+    at = next;
+  }
+  return e;
+}
+var SKIP_USERS = new Set(["root", "admin", "user", "users", "home", "hidden", "host", "ip", "test", "runner", "ubuntu", "debian"]);
+
+class Redactor {
+  o;
+  counts = new Map;
+  homeRes;
+  userRe;
+  hostRe = null;
+  constructor(o) {
+    this.o = o;
+    const win = process.platform === "win32" || /^[A-Za-z]:[\\/]/.test(o.home);
+    const forms = new Set;
+    const add = (h) => {
+      if (h.length < 2)
+        return;
+      const slash = h.replaceAll("\\", "/");
+      forms.add(h);
+      forms.add(slash);
+      forms.add(slash.replaceAll("/", "\\"));
+      forms.add(slash.replaceAll("/", "\\\\"));
+      const drive = /^([A-Za-z]):\//.exec(slash);
+      if (drive)
+        forms.add(`/${drive[1].toLowerCase()}/${slash.slice(3)}`);
+    };
+    add(o.home);
+    try {
+      add(realpathSync4(o.home));
+    } catch {}
+    const flags = win ? "gi" : "g";
+    this.homeRes = [...forms].sort((a, b) => b.length - a.length).map((h) => new RegExp(`${esc(h)}(?![A-Za-z0-9_.-])`, flags));
+    this.homeRes.push(/(?<![A-Za-z0-9])[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)[^\\/\s~"'<>]{1,6}~\d(?![A-Za-z0-9])/gi);
+    const u = o.user;
+    this.userRe = u.length >= 3 && !SKIP_USERS.has(u.toLowerCase()) ? new RegExp(`(?:(?<=\\\\[nrt])|(?<![A-Za-z0-9_]))${esc(u)}(?![A-Za-z0-9_])`, flags) : null;
+    this.setHosts(o.hostNames);
+  }
+  setHosts(names) {
+    const list = [...new Set(names.filter((n) => n.length >= 2 && !publicHostName(n)))].sort((a, b) => b.length - a.length);
+    this.hostRe = list.length ? new RegExp(`(?:(?<=\\\\[nrt])|(?<![A-Za-z0-9_.-]))(?:${list.map(esc).join("|")})(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, "gi") : null;
+  }
+  count(kind, n = 1) {
+    this.counts.set(kind, (this.counts.get(kind) ?? 0) + n);
+  }
+  snapshot() {
+    return new Map(this.counts);
+  }
+  restore(m) {
+    this.counts = new Map(m);
+  }
+  input(v) {
+    return JSON.stringify(this.walk(v ?? {}, "", false, ""));
+  }
+  hidden() {
+    this.count("secret");
+    return "<hidden:secret>";
+  }
+  walk(v, key, under, prog) {
+    const secret = under || key !== "" && secretName(key);
+    const count = /tokens$/i.test(key);
+    if (typeof v === "string") {
+      if (secret && !placeholderValue(v) && !(count && /^\d+$/.test(v)))
+        return this.hidden();
+      return this.text(v);
+    }
+    if (typeof v === "number" && secret && !count)
+      return this.hidden();
+    if (Array.isArray(v)) {
+      const p = prog || (typeof v[0] === "string" ? programOf(v[0]) : "");
+      return v.map((x, i) => {
+        const prev = v[i - 1];
+        if (typeof x === "string" && typeof prev === "string" && (flagSecret(prev) || SHORT_PASSWORD(p, prev, x)) && !placeholderValue(x))
+          return this.hidden();
+        return this.walk(x, key, secret, p);
+      });
+    }
+    if (v !== null && typeof v === "object") {
+      const o = v;
+      const label = ["name", "key", "Name", "Key"].map((k) => o[k]).find((x) => typeof x === "string");
+      const named = label !== undefined && secretName(label);
+      const cmd = ["command", "cmd", "program", "executable"].map((k) => o[k]).find((x) => typeof x === "string");
+      const p = cmd !== undefined ? programOf(cmd) : prog;
+      const out = {};
+      for (const [k, x] of Object.entries(o))
+        out[this.text(k)] = this.walk(x, k, secret || named && /^value$/i.test(k), p);
+      return out;
+    }
+    return v;
+  }
+  valueEnd(s, from, shell, nameAt) {
+    const c = s[from];
+    if (c === undefined || c === `
+` || c === "\r" || c === "=" || c === ">")
+      return null;
+    QUOTED.lastIndex = from;
+    const q = QUOTED.exec(s);
+    if (q)
+      return from + q[0].length;
+    if ("{[(<".includes(c))
+      return null;
+    if (shell) {
+      SHELL_VALUE.lastIndex = from;
+      const v = SHELL_VALUE.exec(s);
+      if (!v)
+        return null;
+      const e = from + v[0].length - (v[0].endsWith(",") ? 1 : 0);
+      return e > from ? e : null;
+    }
+    let e = lineValueEnd(s, from, lineContext(s, nameAt));
+    if (e <= from)
+      return null;
+    if (/^[|>][+-]?\d*$/.test(s.slice(from, e)))
+      e = blockEnd(s, nameAt, e);
+    return e;
+  }
+  pairs(s) {
+    let out = "";
+    let at = 0;
+    PAIR.lastIndex = 0;
+    for (let m = PAIR.exec(s);m; m = PAIR.exec(s)) {
+      const name = m[2];
+      if (!secretName(name) || HEADER_NAME.test(name))
+        continue;
+      const from = m.index + m[0].length;
+      const end = this.valueEnd(s, from, m[3] === "=", m.index);
+      if (end === null)
+        continue;
+      const v = s.slice(from, end);
+      if (placeholderValue(v) || /tokens$/i.test(name) && /^\d+(?![\w.])/.test(v))
+        continue;
+      out += `${s.slice(at, from)}<hidden:secret>`;
+      at = end;
+      PAIR.lastIndex = end;
+      this.count("secret");
+    }
+    return out + s.slice(at);
+  }
+  tokens(s) {
+    let out = "";
+    let at = 0;
+    for (const m of s.matchAll(PUBLIC_DATA)) {
+      out += this.tokensIn(s.slice(at, m.index)) + m[0];
+      at = m.index + m[0].length;
+    }
+    return out + this.tokensIn(s.slice(at));
+  }
+  tokensIn(s) {
+    return s.replace(TOKENISH, (m) => {
+      if (NOT_A_KEY.test(m))
+        return m;
+      const parts = /[+]|=$/.test(m) && !/^(?:\/|~|\.{1,2}\/)/.test(m) ? [m] : m.split(/([/.])/);
+      return parts.map((p) => {
+        if (!keyLike(p))
+          return p;
+        this.count("token");
+        return "<hidden:token>";
+      }).join("");
+    });
+  }
+  text(input) {
+    let s = input;
+    const sub = (re, kind, rep) => {
+      s = s.replace(re, (m, ...g) => {
+        const r = rep(m, ...g);
+        if (r === null)
+          return m;
+        this.count(kind);
+        return r;
+      });
+    };
+    const hide = (kind) => (_m, pre) => `${pre}<hidden:${kind}>`;
+    const quotedOr = (rest) => `("[^"\\n]*"|'[^'\\n]*'|${rest})`;
+    const named = (_m, pre, name, v) => secretName(name) && !placeholderValue(v) ? `${pre}<hidden:secret>` : null;
+    sub(new RegExp(`-----BEGIN ${KEY_BLOCK}-----[\\s\\S]*?(?:${PRIVATE_KEY_END}|$)`, "g"), "private-key", () => "<hidden:private-key>");
+    sub(new RegExp(`^[\\s\\S]*${PRIVATE_KEY_END}`), "private-key", () => "<hidden:private-key>");
+    sub(/LS0tLS1CRUdJTi[A-Za-z0-9+/=]*/g, "private-key", () => "<hidden:private-key>");
+    sub(/Private-Lines:[ \t]*\d+[\s\S]*?(?:Private-(?:MAC|Hash):[^\n]*|$)/g, "private-key", () => "<hidden:private-key>");
+    sub(/\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/?#"'<>`]*@[^\s/?#"'<>`]*)/g, "url-credentials", (_m, scheme, auth) => `${scheme}://<hidden:url-credentials>@${stripUrl(`${scheme}://${auth}`).slice(scheme.length + 3)}`);
+    sub(/(hooks\.slack\.com\/services\/)[A-Za-z0-9/_-]+/g, "token", hide("token"));
+    sub(/(discord(?:app)?\.com\/api\/webhooks\/\d+\/)[A-Za-z0-9_-]+/g, "token", hide("token"));
+    sub(/\b(bot)\d{5,}:[A-Za-z0-9_-]{30,}/g, "token", hide("token"));
+    sub(/([?&](?:sig|signature|key|X-Amz-(?:Signature|Credential|Security-Token))=)[^&\s"'#<>`]+/gi, "secret", hide("secret"));
+    sub(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, "jwt", () => "<hidden:jwt>");
+    sub(/\b((?:Proxy-)?Authorization|(?:Set-)?Cookie)(\\?["']?)([ \t]*[:=][ \t]*)(?:(\\?["'])((?:(?!\4)[^\n])*)|([^\r\n"'`\;}]+))/gi, "token", (_m, name, q, sep, open, quoted, bare) => {
+      const v = (quoted ?? bare ?? "").replace(/\s+$/, "");
+      const scheme = /^(?:Bearer|Basic|Token|Digest|Bot|Negotiate)[ \t]+/i.exec(v)?.[0] ?? "";
+      const rest = v.slice(scheme.length);
+      if (placeholderValue(rest.split(/[ \t]/)[0]))
+        return null;
+      return `${name}${q}${sep}${open ?? ""}${scheme}<hidden:token>${(quoted ?? bare ?? "").slice(v.length)}`;
+    });
+    sub(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "token", hide("token"));
+    sub(/\b(?:sk-[A-Za-z0-9_-]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|ya29\.[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36}|(?:fw|gsk|dckr_pat|glsa|shpat|whsec|r8|lsv2_(?:pt|sk))_[A-Za-z0-9_-]{12,}|(?:xai|pplx|nvapi|pypi)-[A-Za-z0-9_-]{16,}|tskey-[A-Za-z0-9-]{10,}|AGE-SECRET-KEY-1[0-9A-Z]{20,}|[0-9a-f]{32}\.[A-Za-z0-9]{8,})/g, "token", () => "<hidden:token>");
+    sub(new RegExp(`\\b(mysql(?:dump|admin|sh)?\\b[^\\n;&|]*?[ \\t]-p)${quotedOr(`[^\\s"'-][^\\s"']*`)}`, "g"), "secret", hide("secret"));
+    sub(new RegExp(`\\b((?:sshpass|docker[ \\t]+login)\\b[^\\n;&|]*?[ \\t]-p[ \\t]*)${quotedOr(`[^\\s"']+`)}`, "g"), "secret", hide("secret"));
+    sub(new RegExp(`\\b(redis-cli\\b[^\\n;&|]*?[ \\t]-a[ \\t]+)${quotedOr(`[^\\s"']+`)}`, "g"), "secret", hide("secret"));
+    sub(new RegExp(`\\b(gh[ \\t]+secret[ \\t]+set\\b[^\\n;&|]*?[ \\t](?:--body|-b)(?:[ \\t]+|=))${quotedOr(`[^\\s"']+`)}`, "g"), "secret", hide("secret"));
+    sub(/\b(ConvertTo-SecureString\b(?:[ \t]+-String)?[ \t]+)("[^"\n]*"|'[^'\n]*'|[^\s"'$(-][^\s"']*)/gi, "secret", hide("secret"));
+    sub(/\b(curl\b[^\n;&|]*?[ \t](?:-u[ \t]*|--user[ \t=]+)["']?[^\s:"']*:)[^\s"']+/g, "secret", hide("secret"));
+    sub(/\b((?:machine|login|account|default)\b[^\n]*?\bpassword[ \t]+)\S+/g, "secret", hide("secret"));
+    sub(/(?<!\S)([A-Za-z0-9.*_-]+:(?:\d{2,5}|\*):[^:\s]+:[^:\s]+:)([^:\s]+)(?!\S)/g, "secret", hide("secret"));
+    sub(new RegExp(`\\b(IDENTIFIED[ \\t]+(?:WITH[ \\t]+\\w+[ \\t]+)?(?:BY|AS)[ \\t]+(?:PASSWORD[ \\t]*\\(?[ \\t]*)?)(${QV})`, "gi"), "secret", hide("secret"));
+    sub(new RegExp(`(?<![\\w-])(--?[A-Za-z][\\w-]*)([ \\t]+)(?!-)${quotedOr(`[^\\s"'\`;&|]+`)}`, "g"), "secret", (_m, flag, sp, v) => flagSecret(flag) && !placeholderValue(v) ? `${flag}${sp}<hidden:secret>` : null);
+    sub(/\b(setx(?:\.exe)?[ \t]+(?:\/[mM][ \t]+)?["']?([A-Za-z_][\w.-]*)["']?[ \t]+)("[^"\n]*"?|'[^'\n]*'?|[^\s"']+)/gi, "secret", named);
+    sub(/\b(Env:[\\/]?([A-Za-z_][\w.-]*)["']?(?:[ \t]+-Value)?[ \t]+)(?![=:-])("[^"\n]*"?|'[^'\n]*'?|[^\s"';|)]+)/gi, "secret", named);
+    sub(new RegExp(`(\\(\\s*["']([A-Za-z_][\\w.-]*)["']\\s*,\\s*)(${QV})`, "g"), "secret", named);
+    sub(new RegExp(`((["'])(--?[A-Za-z][\\w-]*)\\2\\s*,\\s*)(${QV})`, "g"), "secret", (_m, pre, _q, flag, v) => flagSecret(flag) && !placeholderValue(v) ? `${pre}<hidden:secret>` : null);
+    sub(new RegExp(`((["']?)\\b(?:name|key)\\2[ \\t]*[:=][ \\t]*(["']?)([A-Za-z_][\\w.-]*)\\3[ \\t]*,?[ \\t]*(?:\\r?\\n[ \\t]*-?[ \\t]*)?(["']?)value\\5[ \\t]*[:=][ \\t]*)(${QV}|[^\\s,}\\]"'][^\\n,}\\]"']*)`, "gi"), "secret", (_m, pre, _q1, _q2, name, _q3, v) => {
+      const val = v.replace(/\s+$/, "");
+      return secretName(name) && !placeholderValue(val) ? `${pre}<hidden:secret>${v.slice(val.length)}` : null;
+    });
+    sub(new RegExp(`(?<![\\w.$-])((${NAME_WITH_WORD})[ \\t]+)(${QV})`, "gi"), "secret", (_m, pre, name, v) => secretName(name) && !HEADER_NAME.test(name) && !placeholderValue(v) ? `${pre}<hidden:secret>` : null);
+    sub(/^([ \t]*([a-z][a-z0-9_]*) +)([^\s#-]\S*)(?=[ \t]*$)/gm, "secret", named);
+    sub(new RegExp(`(?<![\\w.$=:/-])((${NAME_WITH_WORD})[ \\t]+)([A-Za-z0-9_+][A-Za-z0-9_.+/~-]{3,}={0,2})(?![^\\s,;)])`, "gi"), "secret", (_m, pre, name, v) => secretName(name) && !HEADER_NAME.test(name) && !/^(?:[a-z]+|[A-Z][a-z]+|[A-Z]+)[.,;:!?]?$/.test(v) && !/-$/.test(v) && !/^\d{1,3}$/.test(v) && !placeholderValue(v) ? `${pre}<hidden:secret>` : null);
+    s = this.pairs(s);
+    sub(/(?<![\w.%+-])([A-Za-z0-9][A-Za-z0-9._%+-]*)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g, "email", (_m, local) => local === "git" ? null : "<hidden:email>");
+    for (const re of this.homeRes)
+      sub(re, "home", () => "~");
+    s = this.tokens(s);
+    if (this.o.hosts) {
+      if (this.hostRe)
+        sub(this.hostRe, "host", () => "<hidden:host>");
+      sub(/(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w]|\.\d)/g, "ip", (m, a, b, c, d) => {
+        if ([a, b, c, d].some((x) => Number(x) > 255))
+          return null;
+        if (a === "127" || m === "0.0.0.0")
+          return null;
+        return "<hidden:ip>";
+      });
+      sub(/(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:.])/g, "ip", (m) => isIPv6(m) && m !== "::" && m !== "::1" ? "<hidden:ip>" : null);
+    }
+    if (this.userRe)
+      sub(this.userRe, "user", () => "<hidden:user>");
+    return s;
+  }
+}
+function programOf(cmd) {
+  return basename(cmd.trim().split(/\s+/)[0] ?? "").replace(/\.exe$/i, "");
+}
+function readJsonl(file) {
+  let text;
+  try {
+    text = readFileSync8(file, "utf8");
+  } catch {
+    return [];
+  }
+  return parseJsonl(text);
+}
+function parseJsonl(text) {
+  const out = [];
+  for (const line of text.split(`
+`)) {
+    if (line.trim() === "")
+      continue;
+    try {
+      const r = JSON.parse(line);
+      if (r !== null && typeof r === "object" && !Array.isArray(r))
+        out.push(r);
+    } catch {}
+  }
+  return out;
+}
+var message = (r) => r["message"] !== null && typeof r["message"] === "object" ? r["message"] : {};
+var blocks = (r) => {
+  const c = message(r)["content"];
+  return Array.isArray(c) ? c.filter((b) => b !== null && typeof b === "object") : [];
+};
+function userText(r) {
+  const c = message(r)["content"];
+  if (typeof c === "string")
+    return c;
+  return blocks(r).filter((b) => b["type"] === "text" && typeof b["text"] === "string").map((b) => b["text"]).join(`
+`);
+}
+function cleanUserText(t) {
+  let s = t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "");
+  const name = /<command-name>([\s\S]*?)<\/command-name>/.exec(s);
+  if (name) {
+    const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(s);
+    s = `${name[1].trim()}${args && args[1].trim() ? ` ${args[1].trim()}` : ""}`;
+  }
+  return s.trim();
+}
+function kitCommand(r) {
+  if (r["type"] === "user" && r["isMeta"] !== true) {
+    const t = userText(r);
+    const tag = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(t);
+    const typed = /^\s*\/(\S+)/.exec(t);
+    for (const m of [tag, typed]) {
+      const k = m ? KIT_COMMANDS.exec(m[1]) : null;
+      if (k)
+        return k[1];
+    }
+  }
+  if (r["type"] === "assistant") {
+    for (const b of blocks(r)) {
+      if (b["type"] !== "tool_use" || b["name"] !== "Skill")
+        continue;
+      const skill = b["input"]?.["skill"];
+      const k = typeof skill === "string" ? KIT_COMMANDS.exec(skill) : null;
+      if (k)
+        return k[1];
+    }
+  }
+  return null;
+}
+var tsOf = (r) => typeof r["timestamp"] === "string" ? r["timestamp"] : "";
+function findSessions(projects) {
+  const out = [];
+  let dirs = [];
+  try {
+    dirs = readdirSync5(projects);
+  } catch {
+    return out;
+  }
+  for (const d of dirs) {
+    const pd = join4(projects, d);
+    let files = [];
+    try {
+      files = readdirSync5(pd).filter((f) => f.endsWith(".jsonl"));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      const file = join4(pd, f);
+      let raw;
+      try {
+        raw = readFileSync8(file);
+      } catch {
+        continue;
+      }
+      if (!KIT_NAMES.some((n) => raw.includes(n)))
+        continue;
+      const records = parseJsonl(raw.toString("utf8"));
+      const commands = [];
+      let cwd = "";
+      let first = "";
+      let last = "";
+      let firstText = "";
+      for (const r of records) {
+        const k = kitCommand(r);
+        if (k && !commands.includes(k))
+          commands.push(k);
+        if (cwd === "" && typeof r["cwd"] === "string")
+          cwd = r["cwd"];
+        const ts = tsOf(r);
+        if (ts !== "" && (r["type"] === "user" || r["type"] === "assistant")) {
+          if (first === "" || ts < first)
+            first = ts;
+          if (ts > last)
+            last = ts;
+        }
+        if (firstText === "" && r["type"] === "user" && r["isMeta"] !== true)
+          firstText = cleanUserText(userText(r));
+      }
+      if (commands.length === 0)
+        continue;
+      out.push({ id: f.slice(0, -".jsonl".length), file, projectDir: pd, cwd, first, last, commands, firstText, records });
+    }
+  }
+  return out.sort((a, b) => a.last < b.last ? 1 : a.last > b.last ? -1 : a.id.localeCompare(b.id));
+}
+function subagentsOf(s) {
+  const dir = join4(s.projectDir, s.id, "subagents");
+  let files = [];
+  try {
+    files = readdirSync5(dir).filter((f) => f.endsWith(".jsonl")).sort();
+  } catch {
+    return [];
+  }
+  return files.map((f) => {
+    const id = f.replace(/^agent-/, "").replace(/\.jsonl$/, "");
+    let type = "subagent";
+    try {
+      const meta = JSON.parse(readFileSync8(join4(dir, f.replace(/\.jsonl$/, ".meta.json")), "utf8"));
+      if (typeof meta["agentType"] === "string")
+        type = meta["agentType"];
+    } catch {}
+    const records = readJsonl(join4(dir, f)).sort((a, b) => tsOf(a) < tsOf(b) ? -1 : tsOf(a) > tsOf(b) ? 1 : 0);
+    return { id, type, records };
+  });
+}
+var ARG_FLAGS = new Set(["-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w", "-P"]);
+var HOSTISH = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/;
+var LOCAL_SUFFIX = "(?:local|lan|home|internal|corp|intranet|localdomain|home\\.arpa|fritz\\.box)";
+var PRIVATE_SUFFIX = new RegExp(`\\.${LOCAL_SUFFIX}$`, "i");
+var LOCAL_NAME = new RegExp(`(?:(?<=\\\\[nrt])|(?<![A-Za-z0-9_.\\\\-]))((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+${LOCAL_SUFFIX})(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, "gi");
+var NOT_TLD = /^(?:json|txt|md|sh|py|ts|js|yaml|yml|toml|conf|cfg|ini|log|git|tar|gz|zip|pem|pub|key|lock)$/i;
+var SERVICES = new Set(("localhost github gitlab bitbucket codeberg gitea forgejo sourcehut sr launchpad googlesource google amazon amazonaws aws azure " + "visualstudio microsoft docker cloudflare heroku vercel netlify npm npmjs pypi anthropic openai claude huggingface digitalocean hetzner").split(" "));
+var COMMON_WORDS = new Set(("a about after again all also am an and any are as at back be been before big both but by call can come could day did do does done down " + "each end even every few find first for from get give go good got great had has have he help her here him his how i if in into is it its " + "just keep know last left let like line little long look made make man many may me more most much must my name need new next no not now " + "number of off old on once one only open or other our out over own part people place put read right run same say see set she should show " + "side small so some start still such take than that the their them then there these they thing think this those time to too try two under " + "up us use used very want was way we well went were what when where which while who why will with word work would write yes you your " + "server servers host hosts home office box main master backup media web www mail test tests dev prod production stage staging build " + "builder ci jump gateway router desktop laptop cloud storage data files file git docs shell remote local origin default config user users " + "admin root client service app api db database cache proxy vpn node nodes worker runner agent linux windows mac macos ubuntu debian " + "fedora arch alpine centos raspberry pi " + "der die das und ist nicht ein eine zu mit auf f\xFCr von im den dem des es sich auch als so wie wir ich sie er du bei nach noch nur oder " + "aber wenn dann schon hier da was wer wo alles mehr kein keine jetzt gut neu alt haus heim arbeit b\xFCro buero kiste rechner hallo ja nein " + "doch mal um aus vor \xFCber ueber unter durch bis ohne gegen zum zur vom beim ins").split(" "));
+function publicHostName(name) {
+  const n = name.toLowerCase();
+  if (/^\d+(?:\.\d+)*$/.test(n) || n.includes(":"))
+    return true;
+  if (!n.includes("."))
+    return COMMON_WORDS.has(n) || SERVICES.has(n) || SERVICES.has(n.split(/[-_]/)[0]);
+  if (PRIVATE_SUFFIX.test(n))
+    return false;
+  const labels = n.split(".");
+  if (/^(?:example|test|invalid|localhost)$/.test(labels[labels.length - 1]) || /(?:^|\.)example\.(?:com|org|net)$/.test(n))
+    return true;
+  return SERVICES.has(labels[labels.length - 2]);
+}
+var RECEIVERS = new Set("self this that ctx env src opts options args cfg config conf settings paths path process user dirs info state props params result data".split(" "));
+function codeLike(name) {
+  const m = /^(?:.*\.)?([^.]+)\.(home|local)$/i.exec(name);
+  if (!m)
+    return false;
+  return m[2] !== m[2].toLowerCase() || m[1].length < 3 || RECEIVERS.has(m[1].toLowerCase());
+}
+function hostCandidate(name, from) {
+  if (!HOSTISH.test(name) || publicHostName(name))
+    return false;
+  if (from === "config")
+    return true;
+  if (name.includes(".")) {
+    if (PRIVATE_SUFFIX.test(name))
+      return from === "target" || !codeLike(name);
+    const tld = name.slice(name.lastIndexOf(".") + 1);
+    return from === "target" && /^[A-Za-z]{2,24}$/.test(tld) && !NOT_TLD.test(tld);
+  }
+  return (from === "target" || from === "url") && /[0-9-]/.test(name) && /[A-Za-z]/.test(name);
+}
+function shellHosts(cmd) {
+  const out = [];
+  const host = (t) => {
+    const h = t.replace(/^["']|["']$/g, "").replace(/^[^@]*@/, "").replace(/:.*$/, "");
+    if (HOSTISH.test(h) && !/^\d+(?:\.\d+)*$/.test(h))
+      out.push(h);
+  };
+  for (const seg of cmd.split(/[;&|\n()]+/)) {
+    const tok = seg.trim().split(/\s+/);
+    for (let i = 0;i < tok.length; i++) {
+      const prog = basename(tok[i]);
+      if (prog === "ssh" || prog === "mosh") {
+        for (let j = i + 1;j < tok.length; j++) {
+          const t = tok[j];
+          if (t.startsWith("-")) {
+            if (ARG_FLAGS.has(t))
+              j++;
+            continue;
+          }
+          host(t);
+          break;
+        }
+      } else if (prog === "scp" || prog === "sftp" || prog === "rsync") {
+        for (const t of tok.slice(i + 1))
+          if (!t.startsWith("-") && !t.includes("://") && /^[^/]+:/.test(t))
+            host(t);
+        if (prog === "sftp") {
+          const t = tok.slice(i + 1).find((x) => !x.startsWith("-"));
+          if (t)
+            host(t);
+        }
+      }
+    }
+  }
+  return out;
+}
+function textHosts(text) {
+  const out = [];
+  for (const m of text.matchAll(/\b([A-Za-z][A-Za-z0-9+.-]*):\/\/(?:[^\s/@]*@)?([A-Za-z0-9][A-Za-z0-9.-]*)/g)) {
+    const h = m[2].replace(/\.$/, "");
+    if (hostCandidate(h, /^(?:ssh|sftp|scp|rsync|git\+ssh|ssh\+git)$/i.test(m[1]) ? "target" : "url"))
+      out.push(h);
+  }
+  for (const m of text.matchAll(/(?:(?<=\\[nrt])|(?<![\w.\\-]))git@([A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])[:/]/g))
+    if (hostCandidate(m[1], "target"))
+      out.push(m[1]);
+  for (const m of text.matchAll(LOCAL_NAME))
+    if (hostCandidate(m[1], "text"))
+      out.push(m[1]);
+  return out;
+}
+function sshConfigHosts(home) {
+  let text = "";
+  try {
+    const p = join4(home, ".ssh", "config");
+    if (!statSync9(p).isFile())
+      return [];
+    text = readFileSync8(p, "utf8");
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const block of text.split(/^(?=[ \t]*(?:Host|Match)\b)/im)) {
+    const real = /^[ \t]*HostName[ \t]+(\S+)/im.exec(block)?.[1];
+    if (real && !/^[0-9a-fA-F.:]+$/.test(real) && publicHostName(real))
+      continue;
+    out.push(...sshHosts(block.split(/\r?\n/)[0]));
+    if (real)
+      out.push(real);
+  }
+  return out.filter((h) => hostCandidate(h, "config"));
+}
+function stringsOf(v, out = []) {
+  if (typeof v === "string")
+    out.push(v);
+  else if (Array.isArray(v))
+    for (const x of v)
+      stringsOf(x, out);
+  else if (v && typeof v === "object")
+    for (const x of Object.values(v))
+      stringsOf(x, out);
+  return out;
+}
+var TEXT_MAX = 6000;
+var INPUT_MAX = 600;
+var RESULT_LINES = 15;
+var RESULT_MAX = 1500;
+function clip(s, max, note) {
+  return s.length > max ? `${s.slice(0, max)}
+${note(s.length - max)}` : s;
+}
+function clipResult(s) {
+  const lines = s.split(`
+`);
+  let out = s;
+  if (lines.length > RESULT_LINES)
+    out = `${lines.slice(0, RESULT_LINES).join(`
+`)}
+[... ${lines.length - RESULT_LINES} more lines cut]`;
+  return clip(out, RESULT_MAX, (n) => `[... ${n} more characters cut]`);
+}
+function fenced(text) {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const f = "`".repeat(longest + 1);
+  return `${f}text
+${text}
+${f}
+`;
+}
+var when = (ts) => ts ? ts.replace("T", " ").replace(/\.\d+/, "").replace(/Z$/, "") : "(no time)";
+function resultText(b) {
+  const c = b["content"];
+  if (typeof c === "string")
+    return c;
+  if (Array.isArray(c))
+    return c.map((x) => x && x["type"] === "text" && typeof x["text"] === "string" ? x["text"] : `[${String(x?.["type"] ?? "part")}]`).join(`
+`);
+  return "";
+}
+function entries(records, red, level) {
+  const out = [];
+  let metaSaid = false;
+  let speaker = "";
+  for (const r of records) {
+    const ts = when(tsOf(r));
+    if (r["type"] === "user") {
+      if (r["isMeta"] === true) {
+        if (!metaSaid)
+          out.push(() => `${level} ${ts} user
+
+(the text of a skill was loaded; left out)
+`);
+        if (!metaSaid)
+          speaker = "user";
+        metaSaid = true;
+        continue;
+      }
+      const t = cleanUserText(userText(r));
+      if (t !== "") {
+        out.push(() => `${level} ${ts} user
+
+${clip(red.text(t), TEXT_MAX, (n) => `[... ${n} more characters cut]`)}
+`);
+        speaker = "user";
+      }
+      for (const b of blocks(r)) {
+        if (b["type"] !== "tool_result")
+          continue;
+        const err = b["is_error"] === true ? " (error)" : "";
+        out.push(() => `${level}# result${err}
+
+${fenced(clipResult(red.text(resultText(b))))}`);
+      }
+    } else if (r["type"] === "assistant") {
+      const model = typeof message(r)["model"] === "string" ? ` (${message(r)["model"]})` : "";
+      const heading = `${level} ${ts} assistant${model}
+
+`;
+      for (const b of blocks(r)) {
+        if (b["type"] === "text" && typeof b["text"] === "string" && b["text"].trim() !== "") {
+          const text = b["text"];
+          out.push(() => `${heading}${clip(red.text(text.trim()), TEXT_MAX, (n) => `[... ${n} more characters cut]`)}
+`);
+          speaker = "assistant";
+        } else if (b["type"] === "tool_use") {
+          const input = b["input"];
+          const name = String(b["name"] ?? "?");
+          const head = speaker === "assistant" ? "" : heading;
+          speaker = "assistant";
+          out.push(() => {
+            const shown = red.input(input);
+            return `${head}${level}# tool: ${name}
+
+${fenced(shown.length > INPUT_MAX ? `${shown.slice(0, INPUT_MAX)}
+[... input cut]` : shown)}`;
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+function kitVersion(root, env) {
+  const b = basename(root);
+  if (/^\d+\.\d+/.test(b))
+    return b;
+  if (existsSync3(join4(root, ".git"))) {
+    const r = spawnSync6("git", ["-C", root, "describe", "--tags", "--always", "--dirty"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    if (r.status === 0 && r.stdout.trim() !== "")
+      return `${r.stdout.trim()} (git)`;
+  }
+  return "unknown";
+}
+function systemName() {
+  let pretty = "";
+  if (process.platform === "linux") {
+    try {
+      const m = /^PRETTY_NAME=(.*)$/m.exec(readFileSync8("/etc/os-release", "utf8").replaceAll("\r", ""));
+      if (m)
+        pretty = ` (${m[1].replace(/^["']|["']$/g, "")})`;
+    } catch {}
+  }
+  return `${os.type()} ${os.release()} ${os.arch()}${pretty}`;
+}
+
+class Usage extends Error {
+}
+async function feedback(args, env, io, opts) {
+  const home = homeOf(env);
+  const config = env["CLAUDE_CONFIG_DIR"] || join4(home, ".claude");
+  const projects = join4(config, "projects");
+  const user = env["USER"] || env["LOGNAME"] || env["USERNAME"] || basename(home);
+  const usage = () => {
+    io.err(`${USAGE}
+`);
+    return 2;
+  };
+  const [cmd, ...rest] = args;
+  if (cmd === "-h" || cmd === "--help") {
+    io.out(`${USAGE}
+`);
+    return 0;
+  }
+  if (cmd !== "list" && cmd !== "write")
+    return usage();
+  let hosts = true;
+  let kb = DEFAULT_KB;
+  const wanted = [];
+  try {
+    for (let i = 0;i < rest.length; i++) {
+      const a = rest[i];
+      if (cmd === "write" && a === "--no-hosts")
+        hosts = false;
+      else if (cmd === "write" && a === "--max-kb") {
+        const v = rest[++i];
+        if (v === undefined || !/^[1-9]\d{0,6}$/.test(v) || Number(v) < MIN_KB)
+          throw new Usage;
+        kb = Number(v);
+      } else if (cmd === "write" && !a.startsWith("-"))
+        wanted.push(a);
+      else
+        throw new Usage;
+    }
+  } catch {
+    return usage();
+  }
+  const sessions = findSessions(projects);
+  const plain = new Redactor({ home, user, hosts: false, hostNames: [] });
+  const oneLine = (s) => s.replace(/[\t\r\n]+/g, " ");
+  if (sessions.length === 0) {
+    io.out(`none	${oneLine(plain.text(projects))}
+`);
+    return 1;
+  }
+  if (cmd === "list") {
+    for (const s of sessions) {
+      const first = oneLine(plain.text(s.firstText.split(`
+`)[0])).slice(0, 80);
+      io.out(`session	${s.id}	${when(s.last).slice(0, 16)}	${oneLine(plain.text(s.cwd))}	${s.commands.join(",")}	${first}
+`);
+    }
+    return 0;
+  }
+  const chosen = [];
+  for (const w of wanted) {
+    const hit = sessions.filter((s) => s.id === w || s.id.startsWith(w));
+    const exact = hit.find((s) => s.id === w);
+    if (!exact && hit.length !== 1) {
+      io.err(hit.length === 0 ? `ack-feedback: no session of the kit starts with ${w}.
+ack-feedback: run ack-feedback list and take an id from it.
+` : `ack-feedback: more than one session starts with ${w}.
+ack-feedback: give more of its id (ack-feedback list shows them).
+`);
+      return 2;
+    }
+    const s = exact ?? hit[0];
+    if (!chosen.includes(s))
+      chosen.push(s);
+  }
+  if (chosen.length === 0)
+    chosen.push(sessions[0]);
+  chosen.sort((a, b) => a.last < b.last ? -1 : a.last > b.last ? 1 : 0);
+  const subs = new Map(chosen.map((s) => [s.id, subagentsOf(s)]));
+  const machine = opts.hostname ?? os.hostname();
+  const names = [...sshConfigHosts(home), ...[machine, machine.split(".")[0]].filter((h) => hostCandidate(h, "config"))];
+  const allRecords = chosen.flatMap((s) => [...s.records, ...subs.get(s.id).flatMap((a) => a.records)]);
+  for (const r of allRecords) {
+    for (const b of blocks(r)) {
+      if (b["type"] === "tool_use") {
+        const c = b["input"]?.["command"];
+        if (typeof c === "string")
+          names.push(...shellHosts(c).filter((h) => hostCandidate(h, "target")));
+      }
+    }
+    for (const t of stringsOf(message(r)["content"]))
+      names.push(...textHosts(t));
+  }
+  const red = new Redactor({ home, user, hosts, hostNames: names });
+  const versions = [...new Set(allRecords.map((r) => r["version"]).filter((v) => typeof v === "string"))].sort();
+  const models = [...new Set(allRecords.filter((r) => r["type"] === "assistant").map((r) => message(r)["model"]).filter((m) => typeof m === "string" && m !== "<synthetic>"))].sort();
+  let doctorOut = "";
+  try {
+    doctorOut = opts.doctorText ? await opts.doctorText() : await runDoctorText(env, opts.root);
+  } catch {
+    doctorOut = "(ack-doctor could not run)";
+  }
+  const now = (opts.now ?? (() => new Date))();
+  const stamp = now.toISOString().replace("T", " ").slice(0, 16);
+  const hostsSaid = hosts ? "Host names and IP addresses are hidden as well: the names of ~/.ssh/config and this machine, and in the sessions the targets of " + "ssh, scp, rsync and git@ and names such as nas.lan; a plain word or a service such as github stays." : "Host names and IP addresses are not hidden (the user chose so).";
+  const head = `# agent-construction-kit feedback export
+
+<!-- ack-feedback: schema=1 -->
+
+` + `Written by ack-feedback on ${stamp} UTC. It holds ${chosen.length} Claude Code session(s) in which a command of ` + `agent-construction-kit ran, so that its author can see what happened. Nothing was sent: whoever has this file ` + `decides whether to pass it on. Keys, tokens, passwords, e-mail addresses, the home folder (shown as ~) and the user ` + `name are hidden. ${hostsSaid} Every hidden piece reads <hidden:KIND>; long tool inputs and results are shortened, ` + `with a note where. Hiding works on patterns: the value next to any name with key, token, secret, pass, pwd, auth, ` + `credential, cookie, session or private in it goes, and so does any long mix of upper and lower case letters and ` + `digits (as token), which may take an id or a name with it. A password typed in plain prose, a customer or project ` + `name stays, and so do real names of people (an author line of git log, git config user.name): look for them ` + `before you pass the file on. The names of tools and subagents stay, since they show what ran; an MCP tool's name ` + `carries the name its server was given. A user name shorter than three letters, or a common one such as root or ` + `admin, stays as a word; paths in the home folder are hidden all the same.
+
+` + `## Machine
+
+` + `- kit: ${red.text(kitVersion(opts.root, env))}
+- Claude Code: ${red.text(versions.join(", ")) || "unknown"}
+- system: ${red.text(systemName())}
+` + `- models: ${red.text(models.join(", ")) || "none named"}
+- sessions: ${chosen.map((s) => s.id).join(", ")}
+
+` + `### ack-doctor
+
+${fenced(red.text(doctorOut.replace(/\n+$/, "")))}
+`;
+  const max = kb * 1024;
+  const RESERVE = 1024;
+  const parts = [];
+  for (const s of chosen) {
+    parts.push(() => `## Session ${s.id}
+
+- folder: ${s.cwd ? red.text(s.cwd) : "unknown"}
+- from ${when(s.first)} to ${when(s.last)} UTC
+- commands: ${s.commands.join(", ")}
+`);
+    parts.push(...entries(s.records, red, "###"));
+    for (const a of subs.get(s.id)) {
+      parts.push(() => `### Subagent ${a.type} (${a.id})
+`);
+      parts.push(...entries(a.records, red, "####"));
+    }
+  }
+  let body = "";
+  let used = Buffer.byteLength(head);
+  let kept = 0;
+  for (;kept < parts.length; kept++) {
+    const before = red.snapshot();
+    const c = `${parts[kept]()}
+`;
+    const n = Buffer.byteLength(c);
+    if (used + n + RESERVE > max) {
+      red.restore(before);
+      break;
+    }
+    body += c;
+    used += n;
+  }
+  const cut = parts.length - kept;
+  if (cut > 0)
+    body += `[cut: the export reached its limit of ${kb} KB; ${cut} more entries left out]
+
+`;
+  const tally = new Map([...red.counts].sort((a, b) => a[0].localeCompare(b[0])));
+  const foot = `## Hidden
+
+${tally.size ? [...tally].map(([k, n]) => `- ${k}: ${n}`).join(`
+`) : "- nothing"}
+`;
+  const text = head + body + foot;
+  const short = chosen[chosen.length - 1].id.slice(0, 8);
+  const day = now.toISOString().slice(0, 10);
+  let path = "";
+  let fd = -1;
+  for (let n = 1;n < 100 && fd < 0; n++) {
+    path = join4(home, `ack-feedback-${day}-${short}${n > 1 ? `-${n}` : ""}.md`);
+    try {
+      fd = openSync4(path, "wx", 384);
+    } catch (e) {
+      if (e.code !== "EEXIST") {
+        io.err(`ack-feedback: cannot write ${path}.
+ack-feedback: check that the home folder is writable, then run this again.
+`);
+        return 1;
+      }
+    }
+  }
+  if (fd < 0) {
+    io.err(`ack-feedback: there are 99 exports of this session for today in ${home} already.
+ack-feedback: remove the ones not needed, then run this again.
+`);
+    return 1;
+  }
+  try {
+    try {
+      fchmodSync(fd, 384);
+    } catch {}
+    writeSync3(fd, text);
+  } finally {
+    closeSync4(fd);
+  }
+  io.out(`file	${path}	${Buffer.byteLength(text)}
+`);
+  for (const s of chosen)
+    io.out(`session	${s.id}
+`);
+  for (const [k, n] of tally)
+    io.out(`hidden	${k}	${n}
+`);
+  if (cut > 0)
+    io.out(`cut	${cut}
+`);
+  return 0;
+}
+async function runDoctorText(env, root) {
+  let out = "";
+  await doctor(env, { out: (t) => out += t, err: (t) => out += t }, { root });
+  return out;
+}
+function runFeedback(args, root) {
+  return feedback(args, process.env, stdio2, { root });
+}
+
+// src/cmd/machine.ts
+import { spawnSync as spawnSync7 } from "child_process";
+import { statSync as statSync10 } from "fs";
+
+// src/cmd/console-io.ts
+import { existsSync as existsSync4, writeSync as writeSync4 } from "fs";
+import { join as join5 } from "path";
+function shareOf(root) {
+  return existsSync4(join5(root, "share", "providers")) ? join5(root, "share") : root;
+}
+function writeAll(fd, text) {
+  const buf = Buffer.from(text, "utf8");
+  let off = 0;
+  while (off < buf.length) {
+    try {
+      off += writeSync4(fd, buf, off, buf.length - off);
+    } catch (e) {
+      const code = e.code;
+      if (code === "EAGAIN") {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+        continue;
+      }
+      if (code === "EPIPE")
+        return;
+      throw e;
+    }
+  }
+}
+var consoleIo = {
+  out: (t) => writeAll(1, t),
+  err: (t) => writeAll(2, t)
+};
+
+class Quit extends Error {
+  code;
+  constructor(code) {
+    super(`exit ${code}`);
+    this.name = "Quit";
+    this.code = code;
+  }
+}
+async function guarded(io, body) {
+  try {
+    return await body();
+  } catch (e) {
+    if (e instanceof Quit)
+      return e.code;
+    if (e instanceof AckError) {
+      for (const l of e.lines)
+        io.err(`${l}
+`);
+      return e.code;
+    }
+    throw e;
+  }
+}
+
+// src/cmd/machine.ts
+var SETUP_PROMPT = "/agent-construction-kit:agent-setup";
+var SHORTCUT_MARK = "agent-construction-kit shortcut";
+var DESCRIPTION = `Claude Code with ${SETUP_PROMPT} [${SHORTCUT_MARK} v1]`;
+var DEFAULT_NAME = "Configure agents";
+var USAGE2 = "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --show";
+function quoteWinArg(s) {
+  return `"${s.replace(/(\\+)$/, "$1$1")}"`;
+}
+function shortcutLaunch(o) {
+  if (o.terminal === "")
+    return { target: o.program, args: SETUP_PROMPT, folder: o.folder, icon: o.icon };
+  return {
+    target: o.terminal,
+    args: `-d ${quoteWinArg(o.folder)} ${quoteWinArg(o.program)} ${SETUP_PROMPT}`,
+    folder: o.folder,
+    icon: o.icon
+  };
+}
+var SCRIPT = `$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+function B64([string]$s) { [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([string]$s)) }
+try {
+  $lnk = $env:ACK_LNK_PATH
+  $sh = New-Object -ComObject WScript.Shell
+  if ($env:ACK_LNK_LIST) {
+    if ([System.IO.Directory]::Exists($lnk)) {
+      foreach ($f in [System.IO.Directory]::GetFiles($lnk)) {
+        if (-not $f.EndsWith('.lnk', [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        $s = $null
+        try { $s = $sh.CreateShortcut($f) } catch { continue }
+        if (-not ([string]$s.Description).Contains($env:ACK_LNK_MARK)) { continue }
+        if ($env:ACK_LNK_LIST -eq 'remove') { [System.IO.File]::Delete($f); 'removed|' + (B64 $f) }
+        else { 'entry|' + (B64 $f) + '|' + (B64 $s.TargetPath) + '|' + (B64 $s.Arguments) + '|' + (B64 $s.WorkingDirectory) }
+      }
+    }
+    'done'
+    exit 0
+  }
+  $state = 'created'
+  if ([System.IO.Directory]::Exists($lnk)) { 'foreign'; exit 3 }
+  if ([System.IO.File]::Exists($lnk)) {
+    $desc = ''
+    try { $desc = [string]$sh.CreateShortcut($lnk).Description } catch { }
+    if (-not $desc.Contains($env:ACK_LNK_MARK)) { 'foreign'; exit 3 }
+    if ($env:ACK_LNK_REMOVE -eq '1') { [System.IO.File]::Delete($lnk); 'removed'; exit 0 }
+    $state = 'updated'
+  } elseif ($env:ACK_LNK_REMOVE -eq '1') { 'absent'; exit 0 }
+  [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($lnk))
+  $s = $sh.CreateShortcut($lnk)
+  $s.TargetPath = $env:ACK_LNK_TARGET
+  $s.Arguments = $env:ACK_LNK_ARGS
+  $s.WorkingDirectory = $env:ACK_LNK_DIR
+  $s.Description = $env:ACK_LNK_DESC
+  if ($env:ACK_LNK_ICON) { $s.IconLocation = $env:ACK_LNK_ICON }
+  $s.Save()
+  $state
+} catch {
+  'error: ' + $_.Exception.Message
+  exit 1
+}
+`;
+var winPath = (p) => p.replaceAll("/", "\\");
+var isDir3 = (p) => {
+  try {
+    return statSync10(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+function windowsProgram(p) {
+  if (/\.(exe|cmd|bat)$/i.test(p))
+    return p;
+  for (const ext of [".exe", ".cmd"])
+    if (isExecutable(p + ext))
+      return p + ext;
+  return null;
+}
+var fromB64 = (s) => Buffer.from(s ?? "", "base64").toString("utf8");
+var fwd3 = (p) => p.replaceAll("\\", "/");
+function entryProgram(target, args) {
+  if (!/(^|[\\/])wt(\.exe)?$/i.test(target))
+    return target;
+  const m = /^-d\s+"[^"]*"\s+"([^"]+)"/.exec(args);
+  return m === null ? target : m[1];
+}
+
+class Machine {
+  env;
+  ctx;
+  platform;
+  constructor(ctx, platform) {
+    this.ctx = ctx;
+    this.env = ctx.env;
+    this.platform = platform;
+  }
+  out(s) {
+    this.ctx.io.out(`${s}
+`);
+  }
+  fail(code, what, todo) {
+    this.ctx.io.err(`ack-machine: ${what}
+ack-machine: ${todo}
+`);
+    throw new Quit(code);
+  }
+  usage(msg) {
+    this.fail(2, msg, `usage: ${USAGE2} (see the header of bin/ack-machine).`);
+  }
+  run(argv) {
+    const [sub, ...rest] = argv;
+    if (sub === "--help" || sub === "-h" || sub === "help") {
+      this.out(`usage: ${USAGE2}`);
+      return 0;
+    }
+    if (sub === undefined)
+      this.usage("missing subcommand.");
+    if (sub !== "shortcut")
+      this.usage(`unknown subcommand '${sub}'.`);
+    return this.shortcut(this.parse(rest));
+  }
+  parse(args) {
+    const o = { name: "", dir: "", with: "", remove: false, show: false };
+    for (let i = 0;i < args.length; i++) {
+      const a = args[i];
+      if (a === "--remove") {
+        o.remove = true;
+        continue;
+      }
+      if (a === "--show") {
+        o.show = true;
+        continue;
+      }
+      const eq = a.indexOf("=");
+      const opt = a.startsWith("--") && eq >= 0 ? a.slice(0, eq) : a;
+      if (opt !== "--name" && opt !== "--dir" && opt !== "--with") {
+        this.usage(a.startsWith("-") ? `unknown option '${opt}'.` : `unexpected argument '${a}'.`);
+      }
+      let val;
+      if (eq >= 0 && a.startsWith("--"))
+        val = a.slice(eq + 1);
+      else {
+        if (i + 1 >= args.length)
+          this.usage(`${opt} needs a value.`);
+        val = args[++i];
+      }
+      if (val === "")
+        this.usage(`${opt} needs a non-empty value.`);
+      if (opt === "--name")
+        o.name = val;
+      else if (opt === "--dir")
+        o.dir = val;
+      else
+        o.with = val;
+    }
+    if (o.show && args.length > 1)
+      this.usage("--show takes no other option.");
+    if (/[\\/:*?"<>|\x00-\x1f]/.test(o.name) || /[. ]$/.test(o.name) || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(o.name)) {
+      this.fail(2, `'${o.name}' cannot be a file name on Windows.`, `pass --name without \\ / : * ? " < > |, not ending in a dot or a space.`);
+    }
+    if (o.with !== "" && (/[^a-z0-9_-]/.test(o.with) || o.with.startsWith("-"))) {
+      this.fail(2, `'${o.with}' is not a valid provider name (a-z, 0-9, - and _).`, "pass the name of an installed starter, as 'ack-wrappers list' shows it.");
+    }
+    return o;
+  }
+  shortcut(o) {
+    if (this.platform !== "win32") {
+      this.out(`shortcut	skipped	${this.platform}`);
+      this.ctx.io.err(`ack-machine: a start-menu entry exists only on Windows; nothing was done.
+`);
+      return 0;
+    }
+    const appdata = this.env["APPDATA"] ?? "";
+    if (appdata === "")
+      this.fail(1, "APPDATA is not set, so the start menu cannot be found.", "run it from a normal Windows sign-in, where APPDATA is set.");
+    const programs = `${appdata.replace(/[\\/]+$/, "")}/Microsoft/Windows/Start Menu/Programs`;
+    const ps = onPath("powershell", this.env) || onPath("pwsh", this.env);
+    if (ps === "")
+      this.fail(1, "neither powershell nor pwsh is on PATH.", "run it from a Windows shell that has PowerShell on PATH.");
+    if (o.show || o.remove && o.name === "")
+      return this.list(ps, programs, o.show ? "show" : "remove");
+    const lnk = `${programs}/${o.name || DEFAULT_NAME}.lnk`;
+    let launch = null;
+    if (!o.remove)
+      launch = this.launch(o);
+    const r = this.powershell(ps, {
+      ACK_LNK_PATH: winPath(lnk),
+      ACK_LNK_REMOVE: o.remove ? "1" : "",
+      ACK_LNK_TARGET: launch?.target ?? "",
+      ACK_LNK_ARGS: launch?.args ?? "",
+      ACK_LNK_DIR: launch?.folder ?? "",
+      ACK_LNK_DESC: launch === null ? "" : DESCRIPTION,
+      ACK_LNK_ICON: launch?.icon ?? ""
+    });
+    const word = r.said.at(-1) ?? "";
+    const where = shown(lnk);
+    if (word === "foreign") {
+      this.out(`foreign	${where}`);
+      this.fail(3, `${where} was not created by agent-construction-kit, so it was left alone.`, "pass --name with another name, or remove that entry by hand.");
+    }
+    const ok = o.remove ? ["removed", "absent"] : ["created", "updated"];
+    if (r.status !== 0 || !ok.includes(word)) {
+      this.fail(1, `PowerShell could not ${o.remove ? "remove" : "write"} the start-menu entry (${r.detail}).`, "check that the start menu folder is writable, then run this again.");
+    }
+    this.out(`shortcut	${word}	${where}`);
+    if (launch !== null)
+      this.out(`launch	${launch.target}	${launch.args}	${launch.folder}`);
+    return 0;
+  }
+  powershell(ps, vars) {
+    const encoded = Buffer.from(SCRIPT, "utf16le").toString("base64");
+    const r = spawnSync7(ps, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+      env: { ...this.env, ACK_LNK_MARK: SHORTCUT_MARK, ACK_LNK_LIST: "", ...vars },
+      encoding: "utf8",
+      timeout: 60000,
+      windowsHide: true
+    });
+    const said = `${r.stdout ?? ""}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
+    const detail = (said.at(-1) || `${r.stderr ?? ""}`.trim().split(/\r?\n/).at(-1) || r.error?.message || `exit ${r.status}`).replace(/^error: /, "");
+    return { status: r.status, said, detail };
+  }
+  list(ps, programs, mode) {
+    const r = this.powershell(ps, { ACK_LNK_PATH: winPath(programs), ACK_LNK_LIST: mode, ACK_LNK_REMOVE: "" });
+    if (r.status !== 0 || r.said.at(-1) !== "done") {
+      this.fail(1, `PowerShell could not ${mode === "show" ? "read" : "remove"} the start-menu entries (${r.detail}).`, "check that the start menu folder is readable and writable, then run this again.");
+    }
+    if (mode === "remove") {
+      const gone = r.said.filter((l) => l.startsWith("removed|")).map((l) => fwd3(fromB64(l.split("|")[1])));
+      for (const p of gone.sort())
+        this.out(`shortcut	removed	${p}`);
+      return 0;
+    }
+    const entries = r.said.filter((l) => l.startsWith("entry|")).map((l) => {
+      const [, path, target, args, folder] = l.split("|").map(fromB64);
+      const name = (path ?? "").split(/[\\/]/).at(-1).replace(/\.lnk$/i, "");
+      return { name, program: entryProgram(target ?? "", args ?? ""), args: args ?? "", folder: folder ?? "" };
+    });
+    entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    for (const e of entries)
+      this.out(`shortcut	${e.name}	${e.program}	${e.args}	${e.folder}`);
+    return 0;
+  }
+  claude() {
+    const found = findClaude(this.env);
+    if (found !== null || this.env["ACK_CLAUDE_BIN"])
+      return found === null ? null : windowsProgram(found);
+    const exe = onPath("claude.exe", this.env);
+    if (exe !== "")
+      return exe;
+    const own = `${homeOf(this.env)}/.local/bin/claude.exe`;
+    return isExecutable(own) ? own : null;
+  }
+  launch(o) {
+    let folder = homeOf(this.env);
+    if (o.dir !== "") {
+      const tilde = this.platform === "win32" ? /^~(?:$|[/\\])/ : /^~(?:$|\/)/;
+      const dir = tilde.test(o.dir) ? `${folder}${o.dir.slice(1)}` : o.dir;
+      const d = absDir(dir, this.env);
+      if (d === null)
+        this.fail(1, `the folder ${dir} does not exist.`, "create it first, or pass --dir with an existing folder.");
+      folder = d;
+    } else if (!isDir3(folder)) {
+      this.fail(1, `the home folder ${folder} does not exist.`, "pass --dir with an existing folder.");
+    }
+    const claude = this.claude();
+    let program;
+    if (o.with !== "") {
+      const file = `claude_with_${o.with}.cmd`;
+      let p = onPath(file, this.env);
+      if (p === "") {
+        const own = `${homeOf(this.env)}/.local/bin/${file}`;
+        if (isExecutable(own))
+          p = own;
+      }
+      if (p === "")
+        this.fail(1, `there is no starter ${file} on PATH or in ~/.local/bin.`, `install it with 'ack-wrappers install ${o.with}', then run this again.`);
+      program = p;
+    } else {
+      if (claude === null)
+        this.fail(1, "Claude Code (claude.exe) was not found.", "install Claude Code first, or pass --with PROVIDER for a claude_with_ starter.");
+      program = claude;
+    }
+    return shortcutLaunch({
+      program: winPath(program),
+      folder: winPath(folder),
+      terminal: winPath(onPath("wt", this.env)),
+      icon: claude !== null && /\.exe$/i.test(claude) ? `${winPath(claude)},0` : ""
+    });
+  }
+}
+async function runMachine(argv, ctx, platform = process.platform) {
+  return guarded(ctx.io, () => new Machine(ctx, platform).run(argv));
+}
+
+// src/cmd/survey.ts
+import { spawnSync as spawnSync9 } from "child_process";
+import { existsSync as existsSync5, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync9, statSync as statSync11 } from "fs";
+import { dirname as dirname2, join as join6 } from "path";
+
+// src/cmd/signals-ollama.ts
+import { spawnSync as spawnSync8 } from "child_process";
+var OLLAMA_PORT = 11434;
+var NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
+var CHILD = `
+const net = require("node:net");
+const port = Number(process.env.ACK_PROBE_PORT);
+const done = (code) => process.exit(code);
+const timer = setTimeout(() => done(1), 300);
+let buf = "";
+const s = net.connect({ host: "127.0.0.1", port });
+s.on("error", () => done(1));
+s.on("connect", () => s.write("GET /api/tags HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n"));
+s.on("data", (d) => { buf += d.toString("utf8"); if (buf.length > 1048576) done(1); });
+s.on("end", () => {
+  clearTimeout(timer);
+  const i = buf.indexOf("\\r\\n\\r\\n");
+  if (!/^HTTP\\/1\\.[01] 200/.test(buf) || i < 0) return done(1);
+  try {
+    const v = JSON.parse(buf.slice(i + 4));
+    for (const m of Array.isArray(v.models) ? v.models : []) if (m && typeof m.name === "string") console.log(m.name);
+    done(0);
+  } catch { done(1); }
+});
+`;
+function probeOllama(port = OLLAMA_PORT) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    return null;
+  const r = spawnSync8(process.execPath, ["-e", CHILD], {
+    env: { NO_PROXY: "*", no_proxy: "*", ACK_PROBE_PORT: String(port) },
+    encoding: "utf8",
+    timeout: 3000,
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 1024 * 1024
+  });
+  if (r.status !== 0 || typeof r.stdout !== "string")
+    return null;
+  const names = r.stdout.split(`
+`).map((l) => l.trim()).filter((l) => NAME.test(l));
+  return [...new Set(names)].slice(0, 100);
+}
+
 // src/cmd/survey.ts
 var TAB3 = "\t";
 
@@ -3547,9 +4880,9 @@ class Fail extends Error {
   }
 }
 var byteCmp2 = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
-function isDir3(p) {
+function isDir4(p) {
   try {
-    return statSync9(p).isDirectory();
+    return statSync11(p).isDirectory();
   } catch {
     return false;
   }
@@ -3569,15 +4902,15 @@ function existsOrLink(p) {
     return false;
   }
 }
-function entries(dir) {
+function entries2(dir) {
   try {
-    return readdirSync5(dir).filter((n) => !n.startsWith(".")).sort(byteCmp2);
+    return readdirSync6(dir).filter((n) => !n.startsWith(".")).sort(byteCmp2);
   } catch {
     return [];
   }
 }
 function help(file) {
-  const lines = readFileSync8(file, "utf8").split(`
+  const lines = readFileSync9(file, "utf8").split(`
 `);
   const out = [];
   for (const line of lines.slice(1)) {
@@ -3590,7 +4923,7 @@ function help(file) {
 `).join("");
 }
 function lastCommit(project, ceiling, env) {
-  const r = spawnSync7("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
+  const r = spawnSync9("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
     env: { ...env, GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"]
@@ -3661,7 +4994,7 @@ function run(argvIn, env, io, opts, now, started) {
   let dir;
   if (argv.length === 1) {
     dir = slashes(argv[0]);
-    if (dir.startsWith("-") && !isDir3(dir))
+    if (dir.startsWith("-") && !isDir4(dir))
       usage(`unknown option '${argv[0]}'.`);
   } else {
     const home = env["HOME"];
@@ -3675,7 +5008,7 @@ function run(argvIn, env, io, opts, now, started) {
   }
   if (!signalsOnly && !onPath("git", env))
     throw new Fail(2, "git is not installed.", "install git and run ack-survey again.");
-  if (!isDir3(dir))
+  if (!isDir4(dir))
     throw new Fail(2, `'${dir}' is not a directory.`, "pass an existing directory, or none for the home folder.");
   const abs = absDir(dir, env);
   if (abs === null)
@@ -3685,7 +5018,7 @@ function run(argvIn, env, io, opts, now, started) {
   const platform = /^(msys|cygwin)/.test(ostype) ? "windows" : ostype.startsWith("darwin") ? "macos" : process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
   let shownDir = shown(abs);
   if (/^(msys|cygwin)/.test(ostype) && process.platform !== "win32") {
-    const c = spawnSync7("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const c = spawnSync9("cygpath", ["-m", abs], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const w = c.status === 0 ? c.stdout.replace(/\n+$/, "") : "";
     if (w !== "")
       shownDir = w;
@@ -3695,7 +5028,7 @@ function run(argvIn, env, io, opts, now, started) {
   const signals = () => {
     let catalog;
     try {
-      catalog = loadCatalog(join4(opts.shareDir ?? join4(dirname2(opts.helpFile), "..", "share"), "signals.yaml"));
+      catalog = loadCatalog(join6(opts.shareDir ?? join6(dirname2(opts.helpFile), "..", "share"), "signals.yaml"));
     } catch (e) {
       if (!(e instanceof CatalogError))
         throw e;
@@ -3729,10 +5062,10 @@ function run(argvIn, env, io, opts, now, started) {
   const pipeline = [];
   const mark = (rel, name, path) => {
     if (/^(posts|drafts)$/i.test(name)) {
-      if (isDir3(path))
+      if (isDir4(path))
         content.push(rel);
     } else if (/^(inbox|drop|incoming)$/i.test(name)) {
-      if (isDir3(path))
+      if (isDir4(path))
         pipeline.push(rel);
     }
   };
@@ -3744,20 +5077,20 @@ function run(argvIn, env, io, opts, now, started) {
   const tree = (rel, name, path) => {
     if (!existsOrLink(`${path}/.git`))
       return false;
-    if (existsSync3(`${path}/AREAS`) && !isDir3(`${path}/AREAS`)) {
+    if (existsSync5(`${path}/AREAS`) && !isDir4(`${path}/AREAS`)) {
       hubs.push(rel);
       return true;
     }
     proj.push(rel);
     if (/^[Pp]5-/.test(name))
       p5.push(rel);
-    if (existsSync3(`${path}/pyproject.toml`))
+    if (existsSync5(`${path}/pyproject.toml`))
       py.push(`${rel}/pyproject.toml`);
-    if (existsSync3(`${path}/package.json`))
+    if (existsSync5(`${path}/package.json`))
       js.push(`${rel}/package.json`);
     return true;
   };
-  for (const n of entries(B)) {
+  for (const n of entries2(B)) {
     if (skip.includes(n))
       continue;
     const p = `${B}/${n}`;
@@ -3765,11 +5098,11 @@ function run(argvIn, env, io, opts, now, started) {
     if (!enter(n, p))
       continue;
     if (tree(n, n, p)) {
-      for (const m of entries(p))
+      for (const m of entries2(p))
         mark(`${n}/${m}`, m, `${p}/${m}`);
       continue;
     }
-    for (const m of entries(p)) {
+    for (const m of entries2(p)) {
       const q = `${p}/${m}`;
       mark(`${n}/${m}`, m, q);
       if (enter(m, q))
@@ -3788,8 +5121,8 @@ function run(argvIn, env, io, opts, now, started) {
       date = lastCommit(`${B}/${r}`, ceil, env);
     }
     let team = "none";
-    for (const f of entries(`${B}/${r}/.claude/agents`)) {
-      if (f.endsWith(".md") && existsSync3(`${B}/${r}/.claude/agents/${f}`)) {
+    for (const f of entries2(`${B}/${r}/.claude/agents`)) {
+      if (f.endsWith(".md") && existsSync5(`${B}/${r}/.claude/agents/${f}`)) {
         team = "team";
         break;
       }
@@ -3815,7 +5148,7 @@ function run(argvIn, env, io, opts, now, started) {
       out.push(`family${TAB3}${fam[i]}${TAB3}${j - i}`);
     i = j;
   }
-  const evid = (names) => names.filter((n) => existsSync3(`${B}/${n}`));
+  const evid = (names) => names.filter((n) => existsSync5(`${B}/${n}`));
   const ops = evid([".kube", ".docker", ".ssh/config", ".ansible"]);
   if (ops.length)
     out.push(`signal${TAB3}operations${TAB3}${ops.join(", ")}`);
@@ -3824,9 +5157,9 @@ function run(argvIn, env, io, opts, now, started) {
     perl.push(p5.join(", "));
   if (perl.length)
     out.push(`signal${TAB3}fleet${TAB3}perl: ${perl.join(", ")}`);
-  if (existsSync3(`${B}/.pypirc`) && py.length >= 3)
+  if (existsSync5(`${B}/.pypirc`) && py.length >= 3)
     out.push(`signal${TAB3}fleet${TAB3}python: .pypirc${py.map((x) => `, ${x}`).join("")}`);
-  if (existsSync3(`${B}/.npmrc`) && js.length >= 3)
+  if (existsSync5(`${B}/.npmrc`) && js.length >= 3)
     out.push(`signal${TAB3}fleet${TAB3}node: .npmrc${js.map((x) => `, ${x}`).join("")}`);
   if (content.length)
     out.push(`signal${TAB3}content${TAB3}${content.join(", ")}`);
@@ -3846,13 +5179,13 @@ function run(argvIn, env, io, opts, now, started) {
   return 0;
 }
 function runSurvey(args, root) {
-  const arg0 = process.env["ACK_ARG0"] || join4(root, "bin", "ack-survey");
-  return survey(args, process.env, stdio2, { helpFile: join4(root, "bin", "ack-survey"), arg0, shareDir: join4(root, "share") });
+  const arg0 = process.env["ACK_ARG0"] || join6(root, "bin", "ack-survey");
+  return survey(args, process.env, stdio2, { helpFile: join6(root, "bin", "ack-survey"), arg0, shareDir: join6(root, "share") });
 }
 
 // src/cmd/repo.ts
-import { spawnSync as spawnSync8 } from "child_process";
-import { accessSync as accessSync4, constants as constants5, existsSync as existsSync4, lstatSync as lstatSync5, readdirSync as readdirSync6, readFileSync as readFileSync9, rmSync, statSync as statSync10, writeFileSync, writeSync as writeSync3 } from "fs";
+import { spawnSync as spawnSync10 } from "child_process";
+import { accessSync as accessSync4, constants as constants5, existsSync as existsSync6, lstatSync as lstatSync5, readdirSync as readdirSync7, readFileSync as readFileSync10, rmSync, statSync as statSync12, writeFileSync, writeSync as writeSync5 } from "fs";
 
 // src/cmd/repo-help.ts
 var REPO_HELP = [
@@ -3934,16 +5267,16 @@ class Exit2 extends Error {
     this.code = code;
   }
 }
-function isDir4(p) {
+function isDir5(p) {
   try {
-    return statSync10(p).isDirectory();
+    return statSync12(p).isDirectory();
   } catch {
     return false;
   }
 }
 function isFileAt(p) {
   try {
-    return statSync10(p).isFile();
+    return statSync12(p).isFile();
   } catch {
     return false;
   }
@@ -3959,7 +5292,7 @@ function lexists(p) {
 var byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function glob(dir) {
   try {
-    return readdirSync6(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
+    return readdirSync7(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
   } catch {
     return [];
   }
@@ -3994,11 +5327,11 @@ class Run {
   }
   git(args, cd) {
     const env = cd === undefined ? this.env : { ...this.env, PWD: cd };
-    const r = spawnSync8("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const r = spawnSync10("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: r.status === 0, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
   toplevel(dir) {
-    if (!isDir4(dir))
+    if (!isDir5(dir))
       return null;
     const r = this.git(["rev-parse", "--show-toplevel"], dir);
     return r.ok && r.out !== "" ? r.out : null;
@@ -4011,7 +5344,7 @@ class Run {
     if (sameDir(top, this.home, this.env)) {
       this.where = "home";
     } else {
-      const pre = isDir4(dir) ? this.git(["rev-parse", "--show-prefix"], dir) : { ok: false, out: "" };
+      const pre = isDir5(dir) ? this.git(["rev-parse", "--show-prefix"], dir) : { ok: false, out: "" };
       if ((pre.ok ? pre.out : "") !== "")
         this.where = "inside";
     }
@@ -4072,7 +5405,7 @@ function countTests(dir) {
   const walk = (d, depth) => {
     let entries;
     try {
-      entries = readdirSync6(d, { withFileTypes: true });
+      entries = readdirSync7(d, { withFileTypes: true });
     } catch {
       return;
     }
@@ -4101,9 +5434,9 @@ function cmdInspect(r, args) {
   const dir = args[0] === undefined || args[0] === "" ? "." : args[0];
   if (args.length > 1)
     r.usageErr("inspect takes at most one directory.");
-  if (dir.startsWith("-") && !isDir4(dir))
+  if (dir.startsWith("-") && !isDir5(dir))
     r.usageErr(`unknown option '${dir}'.`);
-  if (!isDir4(dir))
+  if (!isDir5(dir))
     r.fail(2, `'${dir}' is not a directory.`, "pass an existing directory.");
   let base = absDir(dir, r.env);
   if (base === null)
@@ -4127,7 +5460,7 @@ function cmdInspect(r, args) {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    const st = spawnSync8("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const st = spawnSync10("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split(`
 `).length - 1));
     for (const name of r.git(["-C", top, "remote"]).out.split(`
@@ -4149,7 +5482,7 @@ function cmdInspect(r, args) {
     r.line("home", shown(base));
     return;
   }
-  const has = (f) => existsSync4(`${base}/${f}`);
+  const has = (f) => existsSync6(`${base}/${f}`);
   for (const f of ["Makefile.PL", "Build.PL", "dist.ini", "cpanfile"])
     if (has(f))
       r.line("signal", "perl", f);
@@ -4175,7 +5508,7 @@ function cmdInspect(r, args) {
     for (const n of ciWorkflows(base, ext))
       r.line("signal", "ci", `.github/workflows/${n}`);
   for (const d of ["t", "tests", "test", "spec", "__tests__"]) {
-    if (!isDir4(`${base}/${d}`))
+    if (!isDir5(`${base}/${d}`))
       continue;
     const { n, nested } = countTests(`${base}/${d}`);
     r.line("tests", d, String(n), nested ? "nested" : "flat");
@@ -4208,7 +5541,7 @@ function cmdInspect(r, args) {
         continue;
       if (!re.test(e))
         continue;
-      if (!isDir4(s) || !existsSync4(`${s}/.git`))
+      if (!isDir5(s) || !existsSync6(`${s}/.git`))
         continue;
       if (kebab(e).split("-")[0] !== mine)
         continue;
@@ -4223,7 +5556,7 @@ function yamlUser(file, host) {
     return null;
   let text;
   try {
-    text = readFileSync9(file, "utf8");
+    text = readFileSync10(file, "utf8");
   } catch {
     return null;
   }
@@ -4270,7 +5603,7 @@ function sshKnows(r, host) {
     if (!isFileAt(p))
       return null;
     try {
-      return readFileSync9(p, "utf8");
+      return readFileSync10(p, "utf8");
     } catch {
       return null;
     }
@@ -4355,14 +5688,14 @@ function cmdInit(r, args) {
       own = true;
       continue;
     }
-    if (a.startsWith("-") && !isDir4(a))
+    if (a.startsWith("-") && !isDir5(a))
       r.usageErr(`unknown option '${a}'.`);
     if (dir !== "")
       r.usageErr("init takes at most one directory.");
     dir = a;
   }
   dir = dir === "" ? "." : dir;
-  if (!isDir4(dir))
+  if (!isDir5(dir))
     r.fail(2, `'${dir}' is not a directory.`, "create it or pass an existing directory.");
   const abs = absDir(dir, r.env);
   if (abs === null)
@@ -4446,7 +5779,7 @@ function cmdDiskRemote(r, args) {
   }
   if (target === "")
     r.usageErr("disk-remote needs a target directory.");
-  if (!isDir4(dir))
+  if (!isDir5(dir))
     r.fail(2, `'${dir}' is not a directory.`, "pass the repository with --dir.");
   const abs = absDir(dir, r.env);
   if (abs === null)
@@ -4462,7 +5795,7 @@ function cmdDiskRemote(r, args) {
   if (r.where !== "ok") {
     r.fail(2, `'${sh}' has no repository of its own; it lies in the one at '${top}'.`, `run ack-repo init --own '${sh}' first (after the user's yes), then disk-remote.`);
   }
-  if (!isDir4(target))
+  if (!isDir5(target))
     r.fail(2, `the target '${target}' does not exist.`, "mount or create it, then run ack-repo again.");
   if (!writable(target))
     r.fail(2, `the target '${target}' is not writable.`, "check the permissions or the mount.");
@@ -4486,7 +5819,7 @@ function cmdDiskRemote(r, args) {
         name = "origin";
     }
   }
-  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync8("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
+  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync10("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
   if (!nameOk)
     r.fail(2, `'${name}' cannot be the name of a remote.`, "pass a name of letters, digits and dashes with --name, such as --name usb.");
   let state;
@@ -4586,16 +5919,16 @@ function repoMain(args) {
   const err = [];
   const self = process.env["ACK_SELF"];
   const code = runRepo(args, { env: process.env, ...self ? { self } : {} }, { out: (s) => out.push(s), err: (s) => err.push(s) });
-  writeAll(1, out.join(""));
-  writeAll(2, err.join(""));
+  writeAll2(1, out.join(""));
+  writeAll2(2, err.join(""));
   return code;
 }
-function writeAll(fd, text) {
+function writeAll2(fd, text) {
   const buf = Buffer.from(text);
   let off = 0;
   while (off < buf.length) {
     try {
-      off += writeSync3(fd, buf, off);
+      off += writeSync5(fd, buf, off);
     } catch (e) {
       if (e.code !== "EAGAIN")
         return;
@@ -4604,7 +5937,7 @@ function writeAll(fd, text) {
 }
 
 // src/cmd/claude-with.ts
-import { statSync as statSync11 } from "fs";
+import { statSync as statSync13 } from "fs";
 
 // src/lib/replace-process.ts
 import { dlopen, FFIType } from "bun:ffi";
@@ -4669,61 +6002,8 @@ async function spawnAndMirror(bin, args, env) {
   process.exit(code);
 }
 
-// src/cmd/console-io.ts
-import { existsSync as existsSync5, writeSync as writeSync4 } from "fs";
-import { join as join5 } from "path";
-function shareOf(root) {
-  return existsSync5(join5(root, "share", "providers")) ? join5(root, "share") : root;
-}
-function writeAll2(fd, text) {
-  const buf = Buffer.from(text, "utf8");
-  let off = 0;
-  while (off < buf.length) {
-    try {
-      off += writeSync4(fd, buf, off, buf.length - off);
-    } catch (e) {
-      const code = e.code;
-      if (code === "EAGAIN") {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
-        continue;
-      }
-      if (code === "EPIPE")
-        return;
-      throw e;
-    }
-  }
-}
-var consoleIo = {
-  out: (t) => writeAll2(1, t),
-  err: (t) => writeAll2(2, t)
-};
-
-class Quit extends Error {
-  code;
-  constructor(code) {
-    super(`exit ${code}`);
-    this.name = "Quit";
-    this.code = code;
-  }
-}
-async function guarded(io, body) {
-  try {
-    return await body();
-  } catch (e) {
-    if (e instanceof Quit)
-      return e.code;
-    if (e instanceof AckError) {
-      for (const l of e.lines)
-        io.err(`${l}
-`);
-      return e.code;
-    }
-    throw e;
-  }
-}
-
 // src/cmd/claude-with.ts
-var USAGE = "claude-with: usage: claude-with [--provider NAME] [--permissions ask|allow|skip] [--print-env] [--] [claude args...]";
+var USAGE3 = "claude-with: usage: claude-with [--provider NAME] [--permissions ask|allow|skip] [--print-env] [--] [claude args...]";
 async function runClaudeWith(argv, ctx) {
   return guarded(ctx.io, () => main(argv, ctx));
 }
@@ -4788,7 +6068,7 @@ async function main(argv, ctx) {
   const fail = (msg) => {
     io.err(`${msg}
 `);
-    io.err(`${USAGE}
+    io.err(`${USAGE3}
 `);
     throw new Quit(2);
   };
@@ -4972,7 +6252,7 @@ async function main(argv, ctx) {
 }
 function warnReadable(ctx, keyfile) {
   try {
-    const mode = statSync11(keyfile).mode;
+    const mode = statSync13(keyfile).mode;
     if ((mode & 32) !== 0 || (mode & 4) !== 0) {
       ctx.io.err(`claude-with: warning: key file '${keyfile}' is readable by other users.
 `);
@@ -4983,8 +6263,8 @@ function warnReadable(ctx, keyfile) {
 }
 
 // src/cmd/proxy.ts
-import { spawnSync as spawnSync9 } from "child_process";
-import { lstatSync as lstatSync6, mkdirSync as mkdirSync2, readFileSync as readFileSync10, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
+import { spawnSync as spawnSync11 } from "child_process";
+import { lstatSync as lstatSync6, mkdirSync as mkdirSync2, readFileSync as readFileSync11, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
 import { dirname as dirname3 } from "path";
 var MARK = "# agent-construction-kit unit v1";
 async function runProxy(argv, ctx) {
@@ -5053,7 +6333,7 @@ function modelList(raw, want) {
 function unitPort(file) {
   let text;
   try {
-    text = readFileSync10(file, "utf8");
+    text = readFileSync11(file, "utf8");
   } catch {
     return "";
   }
@@ -5083,7 +6363,7 @@ function unitWord(s) {
 function unitIsOurs(file) {
   let text;
   try {
-    text = readFileSync10(file, "utf8");
+    text = readFileSync11(file, "utf8");
   } catch {
     return false;
   }
@@ -5209,7 +6489,7 @@ async function cmdCheckSlots(ctx) {
 }
 function systemctl(ctx, args) {
   const l = launchable("systemctl", ["--user", ...args], ctx.env);
-  const r = spawnSync9(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
+  const r = spawnSync11(l.cmd, l.args, { stdio: "ignore", env: ctx.env });
   return r.status === 0;
 }
 function cmdService(ctx, action) {
@@ -5327,48 +6607,49 @@ async function main2(argv, ctx) {
 }
 
 // src/cmd/wrappers.ts
-import { spawn as spawn3, spawnSync as spawnSync10 } from "child_process";
+import { spawn as spawn3, spawnSync as spawnSync12 } from "child_process";
 import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
-  closeSync as closeSync4,
+  closeSync as closeSync5,
   constants as constants6,
   cpSync,
-  existsSync as existsSync6,
+  existsSync as existsSync7,
   fstatSync as fstatSync2,
   lstatSync as lstatSync7,
   mkdirSync as mkdirSync3,
   mkdtempSync,
-  openSync as openSync4,
-  readdirSync as readdirSync7,
-  readFileSync as readFileSync11,
+  openSync as openSync5,
+  readdirSync as readdirSync8,
+  readFileSync as readFileSync12,
   readSync as readSync3,
   readlinkSync as readlinkSync2,
-  realpathSync as realpathSync4,
+  realpathSync as realpathSync5,
   renameSync,
   rmSync as rmSync3,
   rmdirSync,
-  statSync as statSync12,
+  statSync as statSync14,
   writeFileSync as writeFileSync3
 } from "fs";
 import { request as httpRequest } from "http";
 import { tmpdir } from "os";
-import { delimiter as delimiter3, dirname as dirname4, join as join6 } from "path";
+import { delimiter as delimiter3, dirname as dirname4, join as join7 } from "path";
 import { isatty as isatty2 } from "tty";
 var MARK2 = "agent-construction-kit wrapper v1";
+var SETUP_MARK = "agent-construction-kit setup-provider v1";
 var PROMPT = "Reply with the single word OK";
 var WIN = process.platform === "win32";
 var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
-var isDir5 = (p) => {
+var isDir6 = (p) => {
   try {
-    return statSync12(p).isDirectory();
+    return statSync14(p).isDirectory();
   } catch {
     return false;
   }
 };
 var isFile4 = (p) => {
   try {
-    return statSync12(p).isFile();
+    return statSync14(p).isFile();
   } catch {
     return false;
   }
@@ -5405,13 +6686,13 @@ var lines2 = (text) => {
   return l;
 };
 function head(p, max = 65536) {
-  const fd = openSync4(p, "r");
+  const fd = openSync5(p, "r");
   try {
     const buf = Buffer.alloc(Math.min(max, Math.max(fstatSync2(fd).size, 0)));
     const n = readSync3(fd, buf, 0, buf.length, 0);
     return buf.subarray(0, n).toString("utf8");
   } finally {
-    closeSync4(fd);
+    closeSync5(fd);
   }
 }
 async function runWrappers(argv, ctx) {
@@ -5497,7 +6778,7 @@ class Wrappers {
   }
   usageErr(msg) {
     this.err(`ack-wrappers: ${msg}`);
-    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join6(this.root, "bin", "ack-wrappers")}).`);
+    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join7(this.root, "bin", "ack-wrappers")}).`);
     throw new Quit(2);
   }
   ostype() {
@@ -5511,7 +6792,7 @@ class Wrappers {
   }
   pwd() {
     const p = this.env["PWD"];
-    if (p && isDir5(p))
+    if (p && isDir6(p))
       return slashes2(p);
     return slashes2(process.cwd());
   }
@@ -5531,7 +6812,7 @@ class Wrappers {
     let p = path;
     while (p.endsWith("/") && p.slice(0, -1) !== "")
       p = p.slice(0, -1);
-    if (isDir5(p)) {
+    if (isDir6(p)) {
       const a = this.absdir(p);
       if (a !== "")
         return a;
@@ -5540,7 +6821,7 @@ class Wrappers {
   }
   physical(d) {
     try {
-      return slashes2(realpathSync4(d));
+      return slashes2(realpathSync5(d));
     } catch {
       return null;
     }
@@ -5549,7 +6830,7 @@ class Wrappers {
     let d = slashes2(dir);
     while (d.endsWith("/") && d.slice(0, -1) !== "")
       d = d.slice(0, -1);
-    if (isDir5(d))
+    if (isDir6(d))
       d = this.physical(d) ?? d;
     return this.isWindows ? d.toLowerCase() : d;
   }
@@ -5674,13 +6955,13 @@ class Wrappers {
   }
   firstWrapperDir() {
     for (const d of this.pathEntries()) {
-      if (d === "" || !isDir5(d) || !writable2(d))
+      if (d === "" || !isDir6(d) || !writable2(d))
         continue;
       if (Wrappers.vmDir(d))
         continue;
       let names;
       try {
-        names = readdirSync7(d);
+        names = readdirSync8(d);
       } catch {
         continue;
       }
@@ -5697,9 +6978,9 @@ class Wrappers {
   }
   scanPathFor(file) {
     for (const d of this.pathEntries()) {
-      if (d === "" || !isDir5(d))
+      if (d === "" || !isDir6(d))
         continue;
-      if (present2(join6(d, file))) {
+      if (present2(join7(d, file))) {
         const a = this.absdir(d);
         return a === "" ? null : a;
       }
@@ -5715,11 +6996,11 @@ class Wrappers {
     const claude = findClaude(this.env);
     if (claude !== null && claude.includes("/")) {
       let cdir = claude.slice(0, claude.lastIndexOf("/"));
-      if (cdir !== "" && isDir5(cdir) && writable2(cdir)) {
+      if (cdir !== "" && isDir6(cdir) && writable2(cdir)) {
         cdir = this.absdir(cdir);
         const cphys = this.physical(cdir);
         for (const h of [`${this.home}/.local/bin`, `${this.home}/bin`]) {
-          if (!isDir5(h))
+          if (!isDir6(h))
             continue;
           const a = this.absdir(h);
           if (cdir === a || cphys !== null && cphys === this.physical(h))
@@ -5770,7 +7051,15 @@ class Wrappers {
         perm = perm.slice(0, sp);
       return { state: "installed", perm };
     }
+    if (l2.startsWith(`# ${SETUP_MARK}`) || l2.startsWith(`rem ${SETUP_MARK}`))
+      return { state: "setup", perm: "-" };
     return { state: "foreign", perm: "-" };
+  }
+  starterState(file) {
+    const st = this.fileState(file);
+    if (st.state !== "foreign" && this.isWindows && this.fileState(`${file}.cmd`).state === "setup")
+      return { state: "setup", perm: "-" };
+    return st;
   }
   wrapperText(name, perm, data) {
     const prov = name === "danger" ? "" : `--provider ${name} `;
@@ -5809,7 +7098,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return `${p} (not a regular file)`;
     let st;
     try {
-      st = statSync12(p);
+      st = statSync14(p);
     } catch {
       return p;
     }
@@ -5851,7 +7140,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     while (p.endsWith("/") && p.slice(0, -1) !== "")
       p = p.slice(0, -1);
     let d = p;
-    while (!isDir5(d) && d !== "/") {
+    while (!isDir6(d) && d !== "/") {
       d = d.slice(0, d.lastIndexOf("/"));
       if (d === "")
         d = "/";
@@ -5892,8 +7181,8 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
         throw new Quit(2);
       }
     }
-    if (existsSync6(data)) {
-      let ok = isDir5(data);
+    if (existsSync7(data)) {
+      let ok = isDir6(data);
       if (ok) {
         try {
           accessSync5(data, constants6.R_OK | (WIN ? 0 : constants6.X_OK));
@@ -5906,7 +7195,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or fix its permissions.");
         throw new Quit(2);
       }
-      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync7(data).length > 0) {
+      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync8(data).length > 0) {
         this.err(`ack-wrappers: ${data} exists, is not empty and was not made by agent-construction-kit.`);
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or empty this one.");
         throw new Quit(2);
@@ -5923,7 +7212,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   }
   readPid(l) {
     try {
-      return (readFileSync11(`${l}/pid`, "utf8").split(`
+      return (readFileSync12(`${l}/pid`, "utf8").split(`
 `)[0] ?? "").replace(/\r$/, "");
     } catch {
       return "";
@@ -5938,7 +7227,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     }
     let got = "";
     try {
-      got = (readFileSync11(aside, "utf8").split(`
+      got = (readFileSync12(aside, "utf8").split(`
 `)[0] ?? "").replace(/\r$/, "");
     } catch {}
     if (got !== pid) {
@@ -5970,7 +7259,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
           writeFileSync3(`${l}/pid`, `${process.pid}
 `);
         } catch {
-          if (!isDir5(l)) {
+          if (!isDir6(l)) {
             this.lock = "";
             continue;
           }
@@ -5998,8 +7287,8 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   }
   extraCopies() {
     return [
-      [join6(this.root, "bootstrap"), "bootstrap"],
-      [join6(this.root, "dist", "ack.js"), "dist/ack.js"]
+      [join7(this.root, "bootstrap"), "bootstrap"],
+      [join7(this.root, "dist", "ack.js"), "dist/ack.js"]
     ];
   }
   syncShare(data) {
@@ -6014,12 +7303,12 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return;
     writeFileSync3(`${data}/.ack-data`, `agent-construction-kit data directory; the kit overwrites its files here
 `);
-    if (isDir5(`${data}/providers`)) {
-      for (const n of readdirSync7(`${data}/providers`)) {
+    if (isDir6(`${data}/providers`)) {
+      for (const n of readdirSync8(`${data}/providers`)) {
         if (!(n.endsWith(".conf") || n.endsWith(".mcp.json")))
           continue;
         const f = `${data}/providers/${n}`;
-        if (isFile4(f) && !existsSync6(`${this.share}/providers/${n}`))
+        if (isFile4(f) && !existsSync7(`${this.share}/providers/${n}`))
           rmSync3(f, { force: true });
       }
     }
@@ -6042,7 +7331,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       const walk = (rel) => {
         const dir = rel === "" ? srcBase : `${srcBase}/${rel}`;
         chmodSync2(rel === "" ? dstBase : `${dstBase}/${rel}`, 493);
-        for (const e of readdirSync7(dir, { withFileTypes: true })) {
+        for (const e of readdirSync8(dir, { withFileTypes: true })) {
           const r = rel === "" ? e.name : `${rel}/${e.name}`;
           if (e.isDirectory())
             walk(r);
@@ -6057,7 +7346,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       for (const [src, rel] of this.extraCopies()) {
         if (!present2(src))
           continue;
-        if (isDir5(src))
+        if (isDir6(src))
           fix(src, `${data}/${rel}`);
         else
           chmodSync2(`${data}/${rel}`, head(`${data}/${rel}`, 2).startsWith("#!") ? 493 : 420);
@@ -6108,7 +7397,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
   help() {
     let text;
     try {
-      text = readFileSync11(join6(this.root, "bin", "ack-wrappers"), "utf8");
+      text = readFileSync12(join7(this.root, "bin", "ack-wrappers"), "utf8");
     } catch {
       return 0;
     }
@@ -6137,7 +7426,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
         } catch {}
       }
       const file = `${this.findWrapperDir(n)}/claude_with_${n}`;
-      const st = this.fileState(file);
+      const st = this.starterState(file);
       this.out(`${n}	${st.state}	${st.perm}	${file}	${desc}`);
     }
     return 0;
@@ -6165,7 +7454,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       }
       bashW = b;
     }
-    this.tmp = mkdtempSync(join6(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join7(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const newWrapper = this.wrapperText(name, this.perm, data);
     const newCmd = this.isWindows ? this.cmdText(name, this.perm, bashW) : "";
     if (!this.opts.replace) {
@@ -6212,7 +7501,12 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       }
       const s = this.fileState(p);
       let st = "installed";
-      if (s.state === "foreign") {
+      if (s.state === "setup") {
+        const b = this.backup(p);
+        if (b === null)
+          return 1;
+        this.out(b);
+      } else if (s.state === "foreign") {
         if (this.opts.replace) {
           const b = this.backup(p);
           if (b === null)
@@ -6272,7 +7566,13 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     for (const p of files) {
       const kind = p === cmdf ? "cmd" : "wrapper";
       const s = this.fileState(p).state;
-      if (s === "installed") {
+      if (s === "setup") {
+        const b = this.backup(p);
+        if (b === null)
+          return 1;
+        this.out(b);
+        this.out(`${kind}	removed	${name}	${p}`);
+      } else if (s === "installed") {
         rmSync3(p, { force: true });
         this.out(`${kind}	removed	${name}	${p}`);
       } else if (s === "absent" && kind === "wrapper")
@@ -6321,7 +7621,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     const p = this.pathProfile(dir);
     if (p.files === "" || !isFile4(p.files))
       return false;
-    return lines2(readFileSync11(p.files, "utf8")).includes(p.line);
+    return lines2(readFileSync12(p.files, "utf8")).includes(p.line);
   }
   cmdPathFix(args) {
     this.parse(args, "--dir");
@@ -6347,7 +7647,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       return 0;
     }
     if (isFile4(f)) {
-      const have = lines2(readFileSync11(f, "utf8")).find((l) => /^export PATH=.*# agent-construction-kit$/.test(l));
+      const have = lines2(readFileSync12(f, "utf8")).find((l) => /^export PATH=.*# agent-construction-kit$/.test(l));
       if (have !== undefined) {
         if (have === line)
           this.out(`path	unchanged	${f}`);
@@ -6359,17 +7659,17 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     try {
       let prefix = "";
       if (isFile4(f)) {
-        const b = readFileSync11(f);
+        const b = readFileSync12(f);
         if (b.length > 0 && b[b.length - 1] !== 10)
           prefix = `
 `;
       }
-      const fd = openSync4(f, "a");
+      const fd = openSync5(f, "a");
       try {
         writeFileSync3(fd, `${prefix}${line}
 `);
       } finally {
-        closeSync4(fd);
+        closeSync5(fd);
       }
     } catch {
       this.err(`ack-wrappers: cannot write ${f}.`);
@@ -6389,12 +7689,12 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       this.err(`ack-wrappers: run 'ack-wrappers test ${name}' to check that it works.`);
       throw new Quit(2);
     }
-    if (isLink2(f) && !existsSync6(f)) {
+    if (isLink2(f) && !existsSync7(f)) {
       this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
       this.err("ack-wrappers: remove the link or create what it points to.");
       throw new Quit(2);
     }
-    if (!existsSync6(f)) {
+    if (!existsSync7(f)) {
       const kd = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ".";
       try {
         mkdirSync3(kd, { recursive: true });
@@ -6427,7 +7727,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     const editor = this.env["EDITOR"] ?? "";
     const run = (cmd, args, inherit) => {
       const l = launchable(cmd, args, this.env);
-      const r = spawnSync10(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
+      const r = spawnSync12(l.cmd, l.args, { stdio: inherit ? "inherit" : "ignore", env: this.env });
       return r.status === 0;
     };
     if (editor !== "" && isatty2(0)) {
@@ -6532,7 +7832,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       vs.push(v);
     }
     const f = `${this.cfg}/providers/${name}.conf`;
-    if (isLink2(f) && !existsSync6(f)) {
+    if (isLink2(f) && !existsSync7(f)) {
       this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
       this.err("ack-wrappers: remove the link or create what it points to.");
       return 2;
@@ -6548,7 +7848,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     let text = "";
     if (isFile4(f)) {
       try {
-        prev = readFileSync11(f, "utf8");
+        prev = readFileSync12(f, "utf8");
       } catch {
         return 1;
       }
@@ -6631,17 +7931,22 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     this.opts.perm = "";
     this.select(name);
     const file = `${this.findWrapperDir(name)}/claude_with_${name}`;
-    if (this.fileState(file).state !== "installed") {
+    const st = this.starterState(file).state;
+    if (st === "setup") {
+      this.out(`test	missing	the setup starter at ${file} is not the kit's yet \u2014 run: ack-wrappers install ${name}`);
+      return 1;
+    }
+    if (st !== "installed") {
       this.out(`test	missing	no wrapper installed at ${file} \u2014 run: ack-wrappers install ${name}`);
       return 1;
     }
-    this.tmp = mkdtempSync(join6(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join7(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const outFile = `${this.tmp}/out`;
-    const fd = openSync4(outFile, "w");
+    const fd = openSync5(outFile, "w");
     const bash = onPath("bash", this.env);
     const [cmd, cargs] = bash !== "" ? [bash, [file, "-p", PROMPT]] : [file, ["-p", PROMPT]];
     const child = spawn3(cmd, cargs, { stdio: ["ignore", fd, fd], env: this.env });
-    closeSync4(fd);
+    closeSync5(fd);
     this.child = child;
     let exited = false;
     let wst = 0;
@@ -6678,7 +7983,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     if (rc !== 124)
       rc = wst;
     const ans = this.hostOf();
-    const body = readFileSync11(outFile, "utf8");
+    const body = readFileSync12(outFile, "utf8");
     const ls = lines2(body);
     let line = "";
     for (const l of ls) {
@@ -6829,7 +8134,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
     for (const f of [`${this.share}/providers/${name}.conf`, `${this.cfg}/providers/${name}.conf`]) {
       if (!isFile4(f))
         continue;
-      for (const raw of lines2(readFileSync11(f, "utf8"))) {
+      for (const raw of lines2(readFileSync12(f, "utf8"))) {
         const line = trim(raw);
         if (line === "" || line.startsWith("#"))
           continue;
@@ -6911,7 +8216,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       if (!/^[A-Z][A-Z0-9_]*$/.test(o.keyVar))
         this.usageErr("--key-var must be upper case letters, digits and _, starting with a letter.");
     }
-    if (existsSync6(`${this.share}/providers/${name}.conf`)) {
+    if (existsSync7(`${this.share}/providers/${name}.conf`)) {
       this.err(`ack-wrappers: '${name}' is the name of a shipped provider and would hide it.`);
       this.err(`ack-wrappers: pick another name; 'ack-wrappers set ${name} KEY=VALUE' changes the shipped one.`);
       return 2;
@@ -6936,7 +8241,7 @@ rem ${MARK2} provider=${mprov} permissions=${perm}\r
       this.out(`foreign	${f}`);
       let ours = false;
       try {
-        ours = isFile4(f) && readFileSync11(f, "utf8").includes('# Written by "ack-wrappers new-provider"');
+        ours = isFile4(f) && readFileSync12(f, "utf8").includes('# Written by "ack-wrappers new-provider"');
       } catch {}
       if (ours) {
         this.err(`ack-wrappers: a definition named ${name} exists already; pass --replace to overwrite it`);
@@ -7033,10 +8338,12 @@ async function main3(argv) {
     return runDoctor(root);
   if (command === "survey")
     return runSurvey(argv.slice(1), root);
+  if (command === "feedback")
+    return runFeedback(argv.slice(1), root);
   const ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
-    const none = join7(mkdtempSync2(join7(tmpdir2(), "ack-lib-check-")), "none");
-    const lines = libCheck(join7(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
+    const none = join8(mkdtempSync2(join8(tmpdir2(), "ack-lib-check-")), "none");
+    const lines = libCheck(join8(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
     for (const l of lines)
       console.log(`${l.name}	${l.status}	${l.detail}`);
     return lines.some((l) => l.status !== "ok") ? 1 : 0;
@@ -7051,8 +8358,10 @@ async function main3(argv) {
     return runClaudeWith(argv.slice(1), ctx);
   if (command === "wrappers")
     return runWrappers(argv.slice(1), ctx);
+  if (command === "machine")
+    return runMachine(argv.slice(1), ctx);
   console.error(`ack: unknown command '${command ?? ""}'.`);
-  console.error("ack: run one of: claude-with, doctor, lib-check, proxy, repo, survey, team, wrappers");
+  console.error("ack: run one of: claude-with, doctor, feedback, lib-check, machine, proxy, repo, survey, team, wrappers");
   return 2;
 }
 process.exit(await main3(process.argv.slice(2)));

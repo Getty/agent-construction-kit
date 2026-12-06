@@ -9,7 +9,8 @@ whole folder? It stays on this computer. I recommend yes." A no ends nothing: th
 
 ## Structure
 
-Only with a yes, in this order: create the repository (`ack-repo init`), a `.gitignore` that
+Only with a yes, in this order: create the repository (`ack-repo init`; never one inside
+another, "Where folders go" in [team-home.md](../team-home.md)), a `.gitignore` that
 keeps keys, caches, media, archives and other large files out, a first save of the user's
 own files (listed first; other people's documents only after asking), and, only on request,
 a second copy ([team-second-copy.md](../team-second-copy.md)). Plain words for a user who

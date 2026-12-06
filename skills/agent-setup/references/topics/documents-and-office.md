@@ -8,10 +8,11 @@ documents do you write most, and where should results land?"
 
 ## Structure
 
-One agent (`office`) with the skills for the file types in use, and a fixed results folder
-as a rule. A single folder: that agent and `CLAUDE.md`, no board, no hub. A second customer
-or area later: offer a lead for each ([manager-split.md](manager-split.md)), after a yes.
-Skills: [skill-search.md](../skill-search.md) and the sources the topic names.
+One agent (`office`) and a fixed results folder as a rule. A single folder: that agent and
+`CLAUDE.md`, no board, no hub. A second customer or area later: offer a lead for each
+([manager-split.md](manager-split.md)), after a yes. A skill for a file type only for a named
+gap, usually none to two per agent ("Search and rate" in [skill-search.md](../skill-search.md)),
+from the sources the topic names; never the list of the topic.
 
 ## Rules to carry
 

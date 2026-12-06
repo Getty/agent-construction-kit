@@ -15,7 +15,8 @@ body sets the lane. Skilletor provides/updates skills; the main invokes them whi
 ## Choose capabilities from the work
 
 Derive agents from intended deliverables, workflows, tools, knowledge and authority, including planned
-code/runtime parts. Establish acceptance checks, dependencies and approval boundaries first; choose a capability
+code/runtime parts. Agents follow what the user does, never the number of repositories: systems the user runs
+get one agent each ([topics/homelab.md](topics/homelab.md)). Establish acceptance checks, dependencies and approval boundaries first; choose a capability
 only for a useful context, resource, authority or parallelism boundary. Unnecessary hand-offs cost more than they save; no fixed or universal roster.
 
 The core is `worker` and `reviewer`: one owner changes, an independent check follows (a
@@ -50,7 +51,8 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
   changes through it. The researcher gets `Edit, NotebookEdit`: it writes its finding file.
 - `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it
   starts the agent. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
-  Claude Code skips an unknown name without a word.
+  Claude Code skips an unknown name without a word. Beyond the base skills and `<prefix>-core`, an
+  entry only for a named gap, usually none to two per agent ("Search and rate" in [skill-search.md](skill-search.md)).
 - Body: `You are the <prefix>-<role> for **<project>**.`, two or three sentences on lane, return
   and boundary, card lines, "Apply the skills above silently.", then only project-specific traps.
 

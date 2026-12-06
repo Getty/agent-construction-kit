@@ -10,6 +10,12 @@ disable-model-invocation: true
 watch, monitor or scan history. It produces a report and proposed changes, not an
 automatic patch or edit.
 
+Say why in your reply, never only in your thinking (the user and `/agent-feedback` see only
+the reply): one sentence per choice the user did not make (an agent, topic, place, provider
+or source; a skipped step; a departure from this text) with its reason and what you saw
+(survey line, file, answer); on a failure or doubt, what you tried, what came back, what you
+now assume.
+
 ## Establish scope and baseline
 
 1. Confirm the current project, checkout and time range. This invocation authorizes only

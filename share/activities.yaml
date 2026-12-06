@@ -13,9 +13,12 @@
 #   gates     what waits for the user's word
 #   card      the topic card
 #   platform  windows: only there; absent: everywhere
-#   sources   outside skill sources worth checking for this topic (see skill-search.md):
+#   sources   outside skill sources to look a gap of this topic up in (see skill-search.md):
 #             name, purpose, where (a pointer to check at run time, never a promise), license
-#             (to check at run time); the AI checks every one before proposing it
+#             (to check at run time); the AI checks every one before proposing it; a
+#             collection read at a pin is in share/skill-index.yaml, and a topic points there
+#             (where: "<check for a named gap only: share/skill-index.yaml>") instead of
+#             repeating it
 
 topics:
   - id: researcher
@@ -79,6 +82,7 @@ topics:
       - {name: "superpowers", purpose: "brainstorming, plans, test-first work, review", where: "<check: the plugin marketplace entry and its repository>", license: check}
       - {name: "mattpocock-skills", purpose: "extra engineering skills", where: "<check: the marketplace entry and its repository>", license: check}
       - {name: "frontend-design", purpose: "interface design", where: "<check: the marketplace entry>", license: check}
+      - {name: "skill index", purpose: "testing a local web app", where: "<check for a named gap only: share/skill-index.yaml>", license: check}
 
   - id: social-media
     name: Social media
@@ -88,12 +92,14 @@ topics:
     form: agent
     gates: [publish, login, payment]
     card: topics/social-media.md
+    sources:
+      - {name: "skill index", purpose: "posts per platform", where: "<check for a named gap only: share/skill-index.yaml>", license: check}
 
   - id: windows-daily
     name: Everyday Windows problems
     signals: [powershell, winget, scoop, file-sync]
     hint: the platform line says windows
-    ask: "What bothers you most on this computer: printer, office, browser, text from images, dictation? I recommend choosing at most three."
+    ask: "What bothers you on this computer, or should be looked after: updates, backup, disk space, printer, office, browser, text from images, dictation? I recommend one helper for each problem you name."
     form: subagents
     gates: [uac, close-program, change-settings]
     card: topics/windows-daily.md
@@ -108,7 +114,7 @@ topics:
     gates: [overwrite, send]
     card: topics/documents-and-office.md
     sources:
-      - {name: "document skills (docx, xlsx, pdf, pptx)", purpose: "reading and making office files", where: "<check: the skill source of the harness vendor, by file type>", license: check}
+      - {name: "skill index", purpose: "reading and making office files (docx, xlsx, pptx, pdf)", where: "<check for a named gap only: share/skill-index.yaml>", license: check}
       - {name: "diagram-design", purpose: "diagrams as HTML or SVG", where: "<check: the marketplace entry>", license: check}
 
   - id: gameserver

@@ -2,8 +2,8 @@
 
 Instructions for you, the AI that sets up; nothing here is a program. A question ends your
 message: no tool call follows it, and nothing runs or is decided until the answer is there.
-Every stage ends with the user's yes. The
-understanding is never skipped; the head is [house-and-goals.md](house-and-goals.md).
+Every stage ends with the user's yes. The understanding is never skipped; the head is
+[house-and-goals.md](house-and-goals.md).
 
 ## Contents
 
@@ -22,9 +22,9 @@ understanding is never skipped; the head is [house-and-goals.md](house-and-goals
 | Place | Size |
 |---|---|
 | a single folder, no repository | one agent or a skill with a short `CLAUDE.md` ("The light form"); no board, no admin, no look at the home folder |
-| a repository | one team: worker and reviewer, more only with a stated reason; no admin |
+| a repository | one team: for code a worker and a reviewer, and one agent per further job the work has, each said in one sentence; no admin |
 | several repositories the user names | a team each; a lead over them only with the user's yes |
-| the home folder | a team for each area the user confirms; an admin only for two or more, or on request |
+| the home folder | a team for each area the user confirms; on top, for two or more or on request, the admin of the area that covers the rest, else the assistant, only as an offer |
 
 Offer from below upwards, never force from above: a second area named later is a new offer.
 
@@ -65,7 +65,7 @@ alone: the rows from `found` on):
 | Survey line | It says |
 |---|---|
 | `platform` | this system: `linux`, `macos` or `windows` |
-| `hub` | an admin is there (a repository with an `AREAS` file). In the home folder no second one is built: say so and stop; the user types `/exit`, starts Claude there (`cd "<dir>"`, then `claude`) and types `/agent-setup`. In an admin folder the line is its own |
+| `hub` | an admin is there (a repository with an `AREAS` file). In the home folder no second one is built: say so and stop; the user types `/exit`, starts Claude there (`cd "<dir>"`, then `claude`) and types `/agent-setup`; there it first asks what to refresh. In an admin folder the line is its own |
 | `project` | a repository one or two levels down, the date of its last commit (`none`: no commit, or not asked), `team` when it has an agent file in `.claude/agents/`; newest first |
 | `family` | `<n>` projects whose names start with the word `<prefix>`: a family, offered with the plan |
 | `signal` | a sign of an area, by names only, then the names found: `operations` (`.kube`, `.docker`, `.ssh/config`, `.ansible`) servers, containers, a network or a lab; `fleet` (`perl: `, `python: ` or `node: `) packages released in that language; `content` (`posts`, `drafts`) writing to publish; `pipeline` (`inbox`, `drop`, `incoming`) material that comes in to be processed; `machine` (`windows`) on Windows the computer itself needs care |
@@ -73,8 +73,8 @@ alone: the rows from `found` on):
 | `partial` | the look stopped at its time bound; projects not asked yet show `none` as their date: say that it stopped early |
 | `found` | a known file or folder exists (kind, path, sensitivity, tag, meaning); never its content |
 | `root` | a project folder and the languages its file names tell |
-| `profile` | how often a tag was seen |
-| `readable` | what a `--read` source would open: the text of its question |
+| `profile` | how often a tag was seen: files found, not what is in them (`host ssh 1`: one file, not one host) |
+| `readable` | what a `--read` source would open: the text of its question; its number counts files (`ssh-hosts 1`: one config file, not one host), never what is in them; the host names only through `--read ssh-hosts`, after the user's yes |
 | `hint` | what the facts may mean; a hint is a guess and is said as one |
 | `suggest` | a starter or note the machine setup could offer (`/agent-machine`), nothing to build here |
 | `refused` | a path the command would not read; say so, do not work around it |
@@ -134,8 +134,9 @@ rests on it.
 
 ## Skills, then brainstorming
 
-First [skill-search.md](skill-search.md): look for skills that help the confirmed topics,
-rate them, propose few, bind them sparingly.
+First [skill-search.md](skill-search.md): propose a skill only for a named gap, usually none
+to two per agent ("Search and rate" in skill-search.md), never a topic's list; rate each, bind
+it sparingly.
 
 Brainstorm only where the confirmed picture leaves a real choice of structure (several
 areas, a split between agents, a lead over teams); otherwise go straight to the plan. Use
@@ -147,13 +148,15 @@ follow. Do not copy its text. Give it the confirmed picture, the scan results th
 allowed, the cards of the confirmed topics and these rules, derived from how teams work and
 not yet measured:
 
-1. The core is a worker and a reviewer; every other role needs a reason in one sentence,
-   because planned agents mostly never run.
+1. For code the core is a worker and a reviewer; every other agent needs a job of its own,
+   said in one sentence: a thing the user does, a system they run.
 2. Split only at a boundary that helps: other context, other access or authority, or real
    parallelism; never by phase (planner, coder, tester), never a catch-all agent. Parts that
    always change together stay with one agent.
 3. Group by what the user is responsible for, not by tool; one lead per area holds its
-   context. Long work in an area runs as its own session in that area's folder.
+   context. Long work in an area runs as its own session in that area's folder. Systems the
+   user runs (a homelab, servers): one agent per system, each with its own access and
+   damage; the count follows the user's duties, never the number of repositories.
 4. A hub needs several areas and the user's yes. Non-developers: the same, with deliverable
    for code and the user's acceptance list as check.
 
@@ -161,38 +164,34 @@ Brainstorming and the plan stay with you, the main agent: they need the user.
 
 ## The plan and the admin
 
-The plan is one message the user can accept with one yes: the teams, per team the agents
-with their one-sentence reasons, the skills and where they attach, the rules, what is
-installed, what leaves the machine and what is not built (proposals). Only after the yes
-anything is written ([team-analysis.md](team-analysis.md), "The plan" and the build order).
+The plan is one message, accepted with one yes: the teams, per team the agents with their
+one-sentence reasons, the skills and where they attach, the rules, what is installed, what
+leaves the machine and what is not built and why (proposals). Only after the yes anything is
+written ([team-analysis.md](team-analysis.md), "The plan" and the build order).
 
-Propose an admin only where it fits; the form follows the topic (`form` in the overview),
-and agents are named by their purpose, not by a scheme:
+Propose an admin only where it fits, and the user may refuse any proposal; the form follows
+the topic (`form` in the overview), and agents are named by their purpose, not by a scheme:
 
-- a folder or one repository: a single agent or a skill is often enough, with no admin at
-  all;
-- two or more confirmed areas in the home folder, or on request: the home admin
-  ([team-home.md](team-home.md)), a result like any project, with its own folder, team and
-  `CLAUDE.md`;
-- several projects on one topic: a `<topic>-admin` that steers them is not built in this
-  version; it becomes a proposal card (without an admin: a line in the hand-over).
-
-The user may refuse any proposal.
+- a single folder: one agent or a skill (the light form); a repository: its team; no admin at all;
+- two or more confirmed areas in the home folder, or on request: the admin on top
+  ([team-home.md](team-home.md), question 4), a result like any project, with its own folder,
+  team and `CLAUDE.md`: the area that covers the rest, else the optional assistant;
+- several projects on one topic beside other areas: a `<topic>-admin` that steers them is
+  not built in this version; it becomes a proposal card (without an admin: a line in the
+  hand-over). On top means it covers everything the user does here (question 4).
 
 ## The light form
 
 The smallest result: for a single folder without a repository, after a no to the history, or
 on "only the bare minimum". A short `CLAUDE.md` and at most one agent file or one skill; no
 repository, no board, no `OWNERS`, no rules file, no house bundle, no settings. The plan
-names each file and what it is for; after the yes you write those and nothing else, and
-nothing is committed.
+names each file and its purpose; after the yes you write only those; nothing is committed.
 
-Do not run `ack-team check` on it: it would report `rules`, `board` and `git` as `missing`,
-and nothing is added to satisfy it. Check by hand: the agreed files exist; the agent file's
-frontmatter is valid and every skill it names exists; the instructions keep what was agreed,
-the never-open folders included; the user can start the one task. Say once what this form
-lacks (no history to go back to, no second copy, no reviewer) and that `/agent-setup` typed
-here again grows it into a team.
+Do not run `ack-team check` on it: it would report `rules`, `board` and `git` as `missing`;
+nothing is added to satisfy it. Check by hand: the agreed files exist and keep what was
+agreed, the never-open folders included; the agent's frontmatter is valid, every skill it
+names exists; the user can start the task. Say once what this form lacks (no history, no
+second copy, no reviewer) and that `/agent-setup` here again grows it into a team.
 
 "Only the bare minimum", said at any point: no further source, card, skill search,
 brainstorming or note, and no offer of a history or a second copy. One question ("What is the

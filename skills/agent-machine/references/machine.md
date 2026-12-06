@@ -11,6 +11,7 @@ Its step 2 below says which of steps 3 and 4 apply.
 - 2. Starters for other services
 - 3. OpenAI with a ChatGPT subscription
 - 4. Local models
+- 5. A Start-menu entry (Windows)
 
 ## 1. Prerequisites
 
@@ -33,6 +34,8 @@ Claude Code's installer: `curl -fsSL https://claude.ai/install.sh | bash`; on Wi
 no required line is `missing`. New plugins work once the user types `/reload-plugins`, or
 in the next Claude Code session; the setup goes on now. `kit-data` `warn` (the starters
 run an old copy): `install` one starter a `wrapper:` line shows, with its permissions.
+`wrapper:<name>` `warn` (the starter `SETUP-PROVIDER.md` had written): step 2 installs that
+service, and `install` replaces it.
 
 ## superpowers
 
@@ -94,7 +97,7 @@ Ask openly, not from a list: "Besides Claude, do you want to use other model ser
 your agents (a ChatGPT or Codex subscription, an API service like DeepSeek or Kimi) or
 models on your own hardware?" No: the machine setup is done; their normal `claude` keeps
 working. A ChatGPT or Codex subscription is step 3, own hardware step 4. A service
-`ack-wrappers list` shows is ready; any other: [other-services.md](other-services.md).
+`ack-wrappers list` shows as `installed` is ready; any other: [other-services.md](other-services.md).
 
 Then ask once, for all starters: may they act unasked? `ask`: each asks before it changes
 files or runs commands (recommend this). `allow`: asks, but the user can switch the
@@ -106,7 +109,10 @@ to choose. The answer is `<mode>` everywhere below. Per service:
    `path<TAB>pending`, or `missing` once you did path-fix's `manual` step: done, do not
    ask again. On exit 3 (`foreign`): a file of that name exists that this kit did not
    create. Say so; never open or paste it (it may hold a key). Ask whether to replace it
-   (a backup is kept as `.bak-<date>`); add `--replace` only after a clear yes.
+   (a backup is kept as `.bak-<date>`); add `--replace` only after a clear yes. A `setup`
+   starter in `list` (written by `SETUP-PROVIDER.md`) needs no question: `install` replaces
+   it and keeps a backup; tell the user "your starter from the setup is replaced by the
+   kit's; you keep typing `claude_with_<name>`."
 2. `ack-wrappers test <provider>`, with a command timeout of at least 200 seconds (it
    waits up to two minutes). It prints one line `test<TAB>ok|missing<TAB><reason>`.
    - `no key yet`: ask the user to get an API key on the provider's website, not to paste
@@ -139,3 +145,36 @@ Ollama too).
   `ack-wrappers install <name> --permissions <mode>` and `ack-wrappers test <name>`.
 - Nothing found: ask for a model server on another machine (address, model name) and go on
   the same way; a key or a failing test: [other-services.md](other-services.md).
+
+## 5. A Start-menu entry (Windows)
+
+Only on Windows, after the starters and before the offer of `/agent-setup`. First
+`ack-machine shortcut --show`: one line per entry the kit made,
+`shortcut<TAB><name><TAB><program><TAB><arguments><TAB><folder>`, none when there is none. Such
+an entry is changed, never made twice: ask whether to change it, and keep its name and its
+program (`claude_with_<provider>.cmd`: `--with <provider>`; `claude.exe`: no `--with`) unless
+the user changes them (a new name: `ack-machine shortcut --remove --name "<its name>"` first).
+Without one, one question, with the entry's name in the user's language: "Shall I put an
+entry "Configure agents" into your Start menu? A click starts Claude Code with `/agent-setup`
+in <your home folder, or your admin's folder where you have one>, so you can set up or change
+your agents later without typing. I recommend yes." It goes into the user's own Start menu,
+without administrator rights. Where there are starters, the question names the program and
+recommends what this session runs on: `claude` with a Claude account, else the user's starter
+(the one whose host `session-model` names after `via`).
+
+On a yes: `ack-machine shortcut --name "<name>"`, with `--with <provider>` for a starter and
+`--dir "<folder>"` when the user has an admin (this folder's rules header holds `shape=hub`, or
+they name it); without `--dir` the entry opens the home folder. It opens in Windows Terminal
+where that is installed.
+
+- `shortcut<TAB>created|updated<TAB><path>`, then a `launch` line (program, arguments,
+  folder): say where to find it ("Start menu, <name>").
+- Exit 3, `foreign<TAB><path>`: an entry of that name the kit did not make; it stays. Ask for
+  another name.
+- Exit 2: a name Windows cannot take (`\ / : * ? " < > |`, or a dot or space at the end);
+  propose one without them.
+- Exit 1: two lines, what is missing and what to do; relay them.
+
+`ack-machine shortcut --remove --name "<name>"` removes one (`shortcut<TAB>removed`, or
+`absent` when there was none); without `--name` every entry the kit made, one `removed` line
+each.
