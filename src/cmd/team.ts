@@ -12,6 +12,7 @@
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, statSync, writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { absDir, gitRefused, onPath, sameDir, trim, type Env } from "../lib/index.ts";
+import { Redactor } from "./feedback.ts";
 
 const TAB = "\t";
 
@@ -30,6 +31,30 @@ class Exit extends Error {
 }
 
 // ----------------------------------------------------------------------- small helpers
+
+/** Where the ACK file may lie, the first one there counts; a new one is .ack.md. */
+const ACK_FILES = ["ack.md", ".ack.md", ".claude/ack.md"] as const;
+
+/** What ack-feedback hides as a key, a token, a private key, a JWT or a password in a URL. */
+const KEY_KINDS = ["private-key", "url-credentials", "token", "jwt"];
+
+/**
+ * LINE holds something ack-feedback would hide as a key. A secret's name with a value (KEY=x,
+ * password: x) counts only when the value is one word with a digit or of 20 characters or more,
+ * so prose about keys ("Passwort-Manager: Bitwarden, ...") is none. Never returns the value.
+ */
+export function keyOnLine(line: string): boolean {
+  const r = new Redactor({ home: "", user: "", hosts: false, hostNames: [] });
+  const red = r.text(line);
+  if (KEY_KINDS.some((k) => r.counts.has(k))) return true;
+  if (!r.counts.has("secret")) return false;
+  let a = 0;
+  while (a < line.length && a < red.length && line[a] === red[a]) a++;
+  let b = 0;
+  while (b < line.length - a && b < red.length - a && line[line.length - 1 - b] === red[red.length - 1 - b]) b++;
+  const v = line.slice(a, line.length - b).trim().replace(/^["']+|["']+$/g, "");
+  return !/\s/.test(v) && (/\d/.test(v) || v.length >= 20);
+}
 
 /** The lines `while read -r line || [ -n "$line" ]` sees. */
 function lines(text: string): string[] {
@@ -526,6 +551,52 @@ class Team {
     if (!bad) this.emit("claude-md", "ok", "CLAUDE.md", "");
   }
 
+  /**
+   * The ACK file: the setup's decisions for this project (agents, what was left out and why,
+   * locked folders, preferences), read by the kit's commands only. The first of ACK_FILES
+   * counts. One line: which one counts, the others there, a line that looks like a key.
+   */
+  checkAck(): void {
+    const there = ACK_FILES.filter((rel) => {
+      const p = `${this.dir}/${rel}`;
+      try {
+        lstatSync(p);
+      } catch {
+        return false;
+      }
+      return !isDir(p);
+    });
+    if (there.length === 0) {
+      this.emit("ack", "warn", ".ack.md", "no ACK file (ack.md, .ack.md or .claude/ack.md): /agent-setup writes .ack.md with this project's decisions.");
+      return;
+    }
+    const counts = there[0]!;
+    const notes: string[] = [];
+    let status = "ok";
+    for (const rel of there) {
+      const p = `${this.dir}/${rel}`;
+      const text = isFile(p) && readable(p) ? readText(p) : null;
+      if (text === null) {
+        if (rel === counts) {
+          this.emit("ack", "missing", rel, "cannot be read: check its permissions, then run ack-team check again.");
+          return;
+        }
+        continue;
+      }
+      const n = lines(text).findIndex((l) => keyOnLine(l.replace(/\r$/, "")));
+      if (n >= 0 && notes.length === 0) {
+        notes.push(`line ${n + 1} of ${rel} looks like a key: take it out of the file; if the file was shared or committed, replace the key at its provider.`);
+        status = "warn";
+      }
+    }
+    if (there.length > 1) {
+      notes.push(`counts, as the first of ack.md, .ack.md and .claude/ack.md; also there: ${there.slice(1).join(", ")}. Ask the user which one holds the decisions, then merge or remove the others.`);
+      status = "warn";
+    }
+    // "x.; y" reads badly: the key note ends in a full stop, the next one follows after a semicolon
+    this.emit("ack", status, counts, notes.map((t, i) => (i < notes.length - 1 ? t.replace(/\.$/, "") : t)).join("; "));
+  }
+
   checkGit(): void {
     if (this.gitTop === "") {
       const refused = this.hasGit() ? gitRefused(this.dir, this.env) : null;
@@ -697,21 +768,23 @@ class Team {
       const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
       const t = trim(line);
       if (t === "" || t.startsWith("#")) continue;
-      const tabs = line.split(TAB).length - 1;
-      if (tabs >= 3) {
-        this.areasBad(`Line ${n} of AREAS has more than three fields.`);
+      const fields = line.split(TAB);
+      // a fourth field marks an area with customer data: `private`, the only word allowed there
+      if (fields.length > 4) {
+        this.areasBad(`Line ${n} of AREAS has more than four fields (the fourth is private or absent).`);
         return null;
       }
-      if (tabs < 2) {
+      if (fields.length === 4 && trim(fields[3]!) !== "private") {
+        this.areasBad(`Line ${n} of AREAS has a fourth field other than private, the only word allowed there.`);
+        return null;
+      }
+      if (fields.length < 3) {
         this.areasBad(`Line ${n} of AREAS has fewer than three fields.`);
         return null;
       }
-      const first = line.indexOf(TAB);
-      const f = line.slice(0, first);
-      const rest = line.slice(first + 1);
-      const second = rest.indexOf(TAB);
-      const kind = trim(rest.slice(0, second));
-      const board = trim(rest.slice(second + 1));
+      const f = fields[0]!;
+      const kind = trim(fields[1]!);
+      const board = trim(fields[2]!);
       let path = slashes(f);
       if (path.startsWith("~/") && path.length > 2) path = `${this.home}/${path.slice(2)}`;
       else if ((path.startsWith("/") && path.length > 1) || /^[A-Za-z]:\/./.test(path)) {
@@ -871,6 +944,7 @@ class Team {
     this.checkRules();
     this.checkBoard();
     this.checkClaudeMd();
+    this.checkAck();
     this.checkGit();
     this.checkOwners();
     this.checkAreas();

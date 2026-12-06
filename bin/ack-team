@@ -26,6 +26,13 @@
 #              In progress, Review, Done (each the heading's whole text, outside code
 #              fences; warn when one is absent); else missing.
 #   claude-md  warn unless CLAUDE.md exists and names every agent (as a whole name).
+#   ack        one line on the ACK file, the setup's decisions for this project: the first
+#              of ack.md, .ack.md and .claude/ack.md (in DIR) counts and is FILE. ok when
+#              it is readable and nothing in it looks like a key; warn without one (FILE
+#              .ack.md, the name a new one gets), when there are several (TEXT names the
+#              others) or when a line in any of them looks like a key by the patterns of
+#              ack-feedback (TEXT names file and line, never the value); missing when the
+#              one that counts cannot be read.
 #   git        missing without a repository (when a .git is there but git refuses to
 #              read it, the text is the reason, git's or the kit's); warn without a remote.
 #   owners     ok when DIR's OWNERS map is valid (the rules `owner` applies); missing
@@ -39,11 +46,14 @@
 #              an <!-- ack: ... --> header holding shape=hub. AREAS rows are
 #              folder<TAB>kind<TAB>board: the folder absolute or ~/... (read as
 #              $HOME/...), the kind one lowercase word, the board file or karr; blank and
-#              # lines are skipped. Per row, in file order, named as written: ok when the
-#              folder exists, is the top of a git work tree, has a *.md in .claude/agents/
-#              and the board its row names (BOARD.md, or refs/karr/*); missing when one
-#              fails. missing for AREAS when a row is malformed or names a folder twice,
-#              or shape=hub has no AREAS; warn for AREAS without a row. No card is read.
+#              # lines are skipped. An optional fourth field, the word private, marks an
+#              area with customer data; the check treats such a row like any other. Per
+#              row, in file order, named as written: ok when the folder exists, is the
+#              top of a git work tree, has a *.md in .claude/agents/ and the board its row
+#              names (BOARD.md, or refs/karr/*); missing when one fails. missing for AREAS
+#              when a row is malformed (a fourth field other than private included) or
+#              names a folder twice, or shape=hub has no AREAS; warn for AREAS without a
+#              row. No card is read.
 # Exit codes: 0 no line is missing, 1 a line is missing, 2
 # usage error or unusable DIR.
 # Errors are two lines on stderr: "ack-team: <what>" and "ack-team: <what to do>".

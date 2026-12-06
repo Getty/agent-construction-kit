@@ -265,16 +265,24 @@ class WrappersTest(Sandbox):
         texts = sorted(p.read_text() for p in self.bindir.glob("claude_with_minimax.bak-*"))
         self.assertEqual(texts, ["#!/bin/sh\necho one\n", "#!/bin/sh\necho two\n"])
 
-    def test_danger_wrapper_has_no_provider_env(self):
-        self.assertEqual(self.aw("install", "danger").returncode, 0)
-        self.assertIn("provider=none permissions=skip", self.wrapper("danger").read_text())
-        r = self.run_cmd(str(self.wrapper("danger")), "-p", "hi")
-        self.assertTrue(r.stdout.startswith("ARGV:\n--dangerously-skip-permissions\n"), r.stdout)
-        self.assertNotIn("ANTHROPIC_BASE_URL", r.stdout)
+    def test_danger_is_not_offered_any_more(self):
+        # Getty, 2026-12-06: claude_with_danger is gone; install refuses it like an unknown name
+        for args in (("install", "danger"), ("install", "danger", "--permissions", "skip")):
+            r = self.aw(*args)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("not offered any more", r.stderr)
+            self.assertFalse(self.wrapper("danger").exists())
 
-    def test_danger_rejects_other_permissions(self):
-        r = self.aw("install", "danger", "--permissions", "ask")
-        self.assertEqual(r.returncode, 2)
+    def test_an_old_danger_starter_is_listed_and_uninstalled(self):
+        # one the kit made earlier still runs as before, shows in list and goes with uninstall
+        self.write(".local/bin/claude_with_danger",
+                   "#!/usr/bin/env bash\n# agent-construction-kit wrapper v1 provider=none permissions=skip\n"
+                   'exec "%s" --permissions skip -- "$@"\n' % CW.replace("\\", "/"), 0o755)
+        rows = [l.split("\t") for l in self.aw("list").stdout.splitlines()]
+        self.assertEqual([r[1:3] for r in rows if r[0] == "danger"], [["installed", "skip"]])
+        r = self.aw("uninstall", "danger")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("wrapper\tremoved\tdanger\t", r.stdout)
         self.assertFalse(self.wrapper("danger").exists())
 
     def test_unknown_provider_is_exit_2(self):
@@ -553,7 +561,7 @@ class WrappersTest(Sandbox):
         self.assertEqual(rows["minimax"][1:3], ["installed", "ask"])
         self.assertEqual(rows["kimi"][1], "foreign")
         self.assertEqual(rows["fireworks"][1], "absent")
-        self.assertEqual(rows["danger"][1], "absent")
+        self.assertNotIn("danger", rows)   # not offered any more, and none is there
         self.assertTrue(rows["minimax"][3].endswith("claude_with_minimax"))
         self.assertIn("MiniMax", rows["minimax"][4])
 

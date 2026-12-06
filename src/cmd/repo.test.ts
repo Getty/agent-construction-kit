@@ -133,6 +133,25 @@ describe("inspect", () => {
     expect(o.rows[1]).toEqual(["home", shown(sb.home)]);
   });
 
+  test("sync: one line for a folder in a sync folder (OneDrive by its variable, Dropbox by info.json), right after git; none elsewhere", () => {
+    const box = join(work, "Dropbox");
+    const d = join(box, "Haushalt");
+    mkdirSync(d, { recursive: true });
+    const od = join(work, "OneDrive");
+    mkdirSync(join(od, "Belege"), { recursive: true });
+    const plain = ar(["inspect", d]);
+    expect(fact(plain, "sync")).toEqual([]);
+    mkdirSync(join(work, ".dropbox"));
+    writeFileSync(join(work, ".dropbox", "info.json"), JSON.stringify({ personal: { path: box } }));
+    const viaFile = ar(["inspect", d], { HOME: work });
+    expect(fact(viaFile, "sync")).toEqual([["sync", "dropbox"]]);
+    expect(viaFile.rows.map((r) => r[0]).slice(0, 2)).toEqual(["git", "sync"]);
+    const sub = repo("proj");
+    expect(fact(ar(["inspect", sub], { HOME: work }), "sync")).toEqual([]);
+    const onedrive = ar(["inspect", join(od, "Belege")], { OneDrive: od });
+    expect(fact(onedrive, "sync")).toEqual([["sync", "onedrive"]]);
+  });
+
   test("signals: build files, one make line, workflows in file order", () => {
     const d = repo();
     for (const f of ["Makefile.PL", "cpanfile", "pyproject.toml", "go.mod", "Cargo.toml", "Makefile", "GNUmakefile", ".gitlab-ci.yml", ".github/workflows/b.yaml", ".github/workflows/a.yml", ".github/workflows/c.txt"]) put(d, f);

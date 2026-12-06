@@ -126,6 +126,7 @@ class TeamBase(Sandbox):
             self.put(d, "BOARD.md", "# Board\n\n## Todo\n\n## In progress\n\n## Review\n\n## Done\n")
         names = ", ".join("harbor-" + r for r in ROLES)
         self.put(d, "CLAUDE.md", "# harbor\n\nAgents: %s.\n" % names)
+        self.put(d, ".ack.md", "# harbor\n\nFour agents and a file board; no second copy yet.\n")
         (d / "README").write_text("x\n")
         self.git(d, "add", "-A")
         self.git(d, "commit", "-q", "-m", "first")
@@ -198,6 +199,7 @@ class TeamTest(TeamBase):
             ["rules", "ok", ".claude/rules", ""],
             ["board", "ok", "BOARD.md", ""],
             ["claude-md", "ok", "CLAUDE.md", ""],
+            ["ack", "ok", ".ack.md", ""],
             ["git", "ok", ".", ""],
             ["owners", "ok", "OWNERS", ""],
         ])
@@ -207,7 +209,23 @@ class TeamTest(TeamBase):
         r = self.at("check", str(d), cwd=self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual([x for x in self.rows(r) if x[1] != "ok"], [])
-        self.assertEqual(len(self.rows(r)), len(TEAM_GOOD) + 7)
+        self.assertEqual(len(self.rows(r)), len(TEAM_GOOD) + 8)
+
+    def test_the_ack_file_counts_in_the_order_ack_md_dot_ack_md_claude_ack_md(self):
+        # crosscheck round 2, S4: one line; none is a warning, several name the others
+        d = self.team()
+        os.remove(str(d / ".ack.md"))
+        r = self.at("check", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.of(r, "ack"), [["ack", "warn", ".ack.md", "no ACK file (ack.md, .ack.md or "
+                                              ".claude/ack.md): /agent-setup writes .ack.md with this "
+                                              "project's decisions."]])
+        self.put(d, ".claude/ack.md", "Decisions.\r\n")
+        self.assertEqual(self.of(self.at("check", cwd=d), "ack"), [["ack", "ok", ".claude/ack.md", ""]])
+        self.put(d, "ack.md", "Decisions.\n")
+        row = self.of(self.at("check", cwd=d), "ack")
+        self.assertEqual(row[0][:3], ["ack", "warn", "ack.md"])
+        self.assertIn("also there: .claude/ack.md.", row[0][3])
 
     def test_default_directory_is_the_current_one(self):
         d = self.team()
@@ -805,7 +823,7 @@ class TeamTest(TeamBase):
             self.assertEqual(line.count(TAB), 3, repr(line))
         self.assertEqual([x[0] for x in self.rows(r)],
                          ["agent"] * 4 + ["skill", "settings", "readonly", "readonly", "rules",
-                                          "board", "claude-md", "git"] + ["owners"])
+                                          "board", "claude-md", "ack", "git"] + ["owners"])
         self.assertEqual(lines[4], "skill\tok\tharbor-core\t")
 
     def test_skills_as_block_list_inline_list_and_comma_text(self):

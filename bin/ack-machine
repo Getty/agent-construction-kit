@@ -1,25 +1,32 @@
 #!/usr/bin/env bash
 # ack-machine: what /agent-machine sets up on the machine besides the starters.
 #   ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove]
+#   ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER]
 #   ack-machine shortcut --show
 # shortcut: on Windows, an entry in the user's start menu (%APPDATA%\Microsoft\Windows\Start
 # Menu\Programs\NAME.lnk; no admin rights) that starts Claude Code with
 # /agent-construction-kit:agent-setup: through the starter claude_with_PROVIDER.cmd with
 # --with, else claude.exe; in Windows Terminal when wt is on PATH; in FOLDER (default: the home
 # folder; a leading ~/ or ~ is the home folder). NAME defaults to "Configure agents"; pass it in
-# the user's language. The entry is written with PowerShell (WScript.Shell) and marked in its
+# the user's language. With --open the entry starts the same program in FOLDER, a team's
+# folder, without a command (kind open; --dir is required, NAME defaults to "Open " and the
+# folder's own name). The entry is written with PowerShell (WScript.Shell) and marked in its
 # description ("agent-construction-kit shortcut"): only such an entry is replaced, listed or
-# removed. --show lists the marked entries; --remove removes the entry NAME, and without --name
-# every marked entry. Output is tab separated:
+# removed. --show lists the marked entries of both kinds; --remove removes the entry NAME, and
+# without --name every marked entry; it takes no --with, --dir or --open (a usage error).
+# Output is tab separated:
 #   shortcut<TAB>created|updated|removed|absent<TAB>PATH
 #                                     the entry and what happened to it (--remove without
 #                                     --name: one removed line per entry, none when none)
 #   launch<TAB>TARGET<TAB>ARGUMENTS<TAB>FOLDER
-#                                     what the entry runs (not with --remove)
-#   shortcut<TAB>NAME<TAB>PROGRAM<TAB>ARGUMENTS<TAB>FOLDER
+#                                     what the entry runs (not with --remove); ARGUMENTS
+#                                     are empty for an open entry without Windows Terminal
+#   shortcut<TAB>KIND<TAB>NAME<TAB>PROGRAM<TAB>ARGUMENTS<TAB>FOLDER
 #                                     --show, one line per marked entry, none when none:
-#                                     PROGRAM is claude.exe (claude.cmd) or claude_with_PROVIDER.cmd (the
-#                                     program Windows Terminal runs, when it is the target)
+#                                     KIND is setup (ARGUMENTS end in the setup command) or
+#                                     open; PROGRAM is claude.exe (claude.cmd) or
+#                                     claude_with_PROVIDER.cmd (the program Windows Terminal
+#                                     runs, when it is the target)
 #   foreign<TAB>PATH                  an entry of that name the kit did not make; left alone
 #   shortcut<TAB>skipped<TAB>OS       Linux or macOS: nothing was done
 # Exit codes: 0 ok (also skipped, and --show with no entry), 1 no PowerShell, no claude.exe or

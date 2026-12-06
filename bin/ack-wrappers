@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ack-wrappers: install and manage the claude_with_<provider> wrappers.
 #   ack-wrappers list [--dir DIR]
-#   ack-wrappers install <provider|danger> [--permissions ask|allow|skip] [--dir DIR] [--replace]
+#   ack-wrappers install <provider> [--permissions ask|allow|skip] [--dir DIR] [--replace]
 #   ack-wrappers uninstall <provider|danger> [--dir DIR]
 #   ack-wrappers path-fix [--dir DIR]
 #   ack-wrappers dir [--dir DIR]
 #   ack-wrappers key-template <provider>      ack-wrappers key-edit <provider>
 #   ack-wrappers set <provider> KEY=VALUE...
-#   ack-wrappers test <provider|danger> [--dir DIR]
+#   ack-wrappers test <provider> [--dir DIR]
 #   ack-wrappers probe-local
 #   ack-wrappers new-provider <name> --url URL --model MODEL [--key-var VAR] [--context N] [--small-model MODEL] [--max-output N] [--thinking N] [--description TEXT] [--replace]
 #     a definition for any service or server with an Anthropic-compatible API; without --key-var it needs no key
@@ -15,6 +15,8 @@
 # 2 usage error or unknown provider, 3 a foreign file sits at the target (nothing changed).
 # install also exits 1 when a running install still holds the data directory's lock
 # after ACK_LOCK_WAIT seconds (default 60).
+# claude_with_danger is not offered any more: install danger is a usage error (exit 2); list
+# shows one the kit made earlier, and uninstall danger removes it.
 # install prints "note<TAB>untested<TAB>NAME" for a definition written from the provider's
 # documentation that nobody has tried with the kit yet.
 # install prints a final "path" line when the target directory is not on PATH:

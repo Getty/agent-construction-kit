@@ -69,7 +69,8 @@ function same(args: string[], cwd: string, extra: Record<string, string> = {}): 
   if (!posix) return port(args, cwd, e);
   const b = bash(args, cwd, e);
   const p = port(args, cwd, e);
-  expect(p).toEqual(b);
+  // the ack line (the project's ACK file) came after the port: the original has none
+  expect({ ...p, out: p.out.replace(/^ack\t[^\n]*\n/m, "") }).toEqual(b);
   return p;
 }
 
@@ -126,6 +127,7 @@ describe.skipIf(!posix)("check against the bash original", () => {
   test("a good team prints only ok lines", () => {
     const d = team();
     put(d, "OWNERS", "README\tmain\n.claude/\tmain\n");
+    put(d, ".ack.md", "# Decisions\n\nFour agents, a file board.\n");
     const a = same(["check"], d);
     expect(a.code).toBe(0);
     expect(a.out.split("\n").filter((l) => l !== "" && !l.split("\t")[1]!.startsWith("ok"))).toEqual([]);
@@ -320,7 +322,6 @@ describe.skipIf(!posix)("check against the bash original", () => {
       `${sb.home.replace(/^.*\//, "")}\tx\tfile\n`,
       `~/work-here\toperations\tfile\n`,
       `${area}\toperations\n`,
-      `${area}\toperations\tfile\textra\n`,
       `${area}\tOperations\tfile\n`,
       `${area}\t1ops\tfile\n`,
       `${area}\tops_x\tfile\n`,
@@ -434,6 +435,119 @@ describe("pinned answers", () => {
     expect(a.out).toBe("");
     expect(a.err).toBe(`ack-team: unknown subcommand 'build'.\nack-team: usage: ack-team check [DIR] | owner [--dir DIR] [--] FILE... (see the header of ${shown(orig)}).\n`);
   });
+  // A customer's area carries `private` as a fourth field: the admin's scout reads only counts
+  // and dates there. The bash original knew three fields only, so these answers are pinned.
+  test("an AREAS row may carry private as a fourth field; any other fourth field is malformed", () => {
+    const d = team();
+    const area = team();
+    const check = (table: string) => {
+      put(d, "AREAS", table);
+      return port(["check"], d, env());
+    };
+    for (const t of [`${area}\tops\tfile\tprivate\n`, `${area}\tops\tfile\t private \r\n`]) {
+      const a = check(t);
+      expect(a.out).toContain(`areas\tok\t${area}\t\n`);
+      expect(a.out).not.toContain("areas\tmissing");
+    }
+    const bad: [string, string][] = [
+      [`${area}\tops\tfile\textra\n`, "Line 1 of AREAS has a fourth field other than private, the only word allowed there."],
+      [`${area}\tops\tfile\t\n`, "Line 1 of AREAS has a fourth field other than private, the only word allowed there."],
+      [`${area}\tops\tfile\tprivate\tx\n`, "Line 1 of AREAS has more than four fields (the fourth is private or absent)."],
+    ];
+    for (const [t, why] of bad) {
+      const a = check(t);
+      expect(a.code).toBe(1);
+      expect(a.out).toContain(`areas\tmissing\tAREAS\t${why} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.\n`);
+    }
+  });
+  // The ACK file: the setup's decisions for this project, read by the kit's commands only.
+  describe("the ACK file", () => {
+    const ackLine = (d: string): string[] => {
+      const a = port(["check"], d, env());
+      const rows = a.out.split("\n").filter((l) => l.startsWith("ack\t"));
+      expect(rows.length).toBe(1);
+      return rows[0]!.split("\t");
+    };
+    const decisions = "# Entscheidungen\n\nAgenten: harbor-worker, harbor-reviewer.\nWeggelassen: ein Scout, weil es nur einen Ordner gibt.\nPasswort-Manager: Bitwarden, Schlüssel liegen nur dort.\n";
+
+    test("none: warn, and .ack.md is the name a new one gets; the exit code stays 0", () => {
+      const d = team();
+      const a = port(["check"], d, env());
+      expect(a.code).toBe(0);
+      expect(ackLine(d)).toEqual(["ack", "warn", ".ack.md", "no ACK file (ack.md, .ack.md or .claude/ack.md): /agent-setup writes .ack.md with this project's decisions."]);
+    });
+
+    test("one at each of the three places counts; a folder of that name does not", () => {
+      for (const rel of ["ack.md", ".ack.md", ".claude/ack.md"]) {
+        const d = team();
+        put(d, rel, decisions);
+        expect(ackLine(d)).toEqual(["ack", "ok", rel, ""]);
+      }
+      const d = team();
+      mkdirSync(join(d, "ack.md"));
+      put(d, ".claude/ack.md", decisions.replaceAll("\n", "\r\n"));
+      expect(ackLine(d)).toEqual(["ack", "ok", ".claude/ack.md", ""]);
+    });
+
+    test("several: the first of ack.md, .ack.md, .claude/ack.md counts, the line names the others", () => {
+      const d = team();
+      for (const rel of [".claude/ack.md", ".ack.md", "ack.md"]) put(d, rel, decisions);
+      const [, status, file, text] = ackLine(d);
+      expect([status, file]).toEqual(["warn", "ack.md"]);
+      expect(text).toBe("counts, as the first of ack.md, .ack.md and .claude/ack.md; also there: .ack.md, .claude/ack.md. Ask the user which one holds the decisions, then merge or remove the others.");
+      const two = team();
+      for (const rel of [".claude/ack.md", ".ack.md"]) put(two, rel, decisions);
+      expect(ackLine(two).slice(1, 3)).toEqual(["warn", ".ack.md"]);
+    });
+
+    test("anything that looks like a key: warn with file and line, never the value", () => {
+      // test keys only split in the source, so no scanner takes them for real ones
+      const secret = "Zq8xLm3NvR7tKp2WcY5hJd";
+      const value = "c0ffee" + "B4dK3yV4lu3Xy9Q";
+      const cases: [string, string][] = [
+        ["sk-" + "ant-" + "api03-" + secret, secret],
+        [`Schlüssel: ZAI_API_KEY=${value}`, value],
+        [`export ZAI_API_KEY="${value}"`, value],
+        ["https://ann:" + "s3cr3t" + "@nas.example/x", "s3cr3t"],
+        ["password: " + "hunter" + "2", "hunter" + "2"],
+      ];
+      for (const [line, hidden] of cases) {
+        const d = team();
+        put(d, ".ack.md", `# Entscheidungen\n\nAgenten: harbor-worker.\n${line}\nEnde.\n`);
+        const a = port(["check"], d, env());
+        expect(a.code).toBe(0);
+        const row = ackLine(d);
+        expect(row.slice(0, 3)).toEqual(["ack", "warn", ".ack.md"]);
+        expect(row[3]).toBe("line 4 of .ack.md looks like a key: take it out of the file; if the file was shared or committed, replace the key at its provider.");
+        expect(a.out + a.err).not.toContain(hidden);
+      }
+      // prose about keys is no key
+      const d = team();
+      put(d, ".ack.md", decisions + "Der Schlüssel steht in ~/.config/agent-construction-kit/zai.env, nie hier.\nPasswort: im Passwort-Manager.\n");
+      expect(ackLine(d)).toEqual(["ack", "ok", ".ack.md", ""]);
+    });
+
+    test("a key in a file that does not count is named all the same; several files and a key make one line", () => {
+      const d = team();
+      put(d, "ack.md", decisions);
+      put(d, ".claude/ack.md", "x\n" + "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4\n");
+      const [, status, file, text] = ackLine(d);
+      expect([status, file]).toEqual(["warn", "ack.md"]);
+      expect(text).toStartWith("line 2 of .claude/ack.md looks like a key: ");
+      expect(text).toContain("; counts, as the first of ack.md, .ack.md and .claude/ack.md; also there: .claude/ack.md.");
+    });
+
+    test.skipIf(!posix || process.getuid?.() === 0)("an ACK file that cannot be read is missing, exit 1", () => {
+      const d = team();
+      put(d, ".ack.md", decisions);
+      chmodSync(join(d, ".ack.md"), 0o000);
+      const a = port(["check"], d, env());
+      expect(a.code).toBe(1);
+      expect(ackLine(d)).toEqual(["ack", "missing", ".ack.md", "cannot be read: check its permissions, then run ack-team check again."]);
+      chmodSync(join(d, ".ack.md"), 0o644);
+    });
+  });
+
   test("a missing skill and a dangling link are named", () => {
     const d = team();
     put(d, ".claude/agents/q.md", agentText("q", { skills: ["gone"] }));

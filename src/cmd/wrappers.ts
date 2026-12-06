@@ -1,12 +1,12 @@
 // ack-wrappers: install and manage the claude_with_<provider> wrappers. Port of bin/ack-wrappers.
 //   ack-wrappers list [--dir DIR]
-//   ack-wrappers install <provider|danger> [--permissions ask|allow|skip] [--dir DIR] [--replace]
+//   ack-wrappers install <provider> [--permissions ask|allow|skip] [--dir DIR] [--replace]
 //   ack-wrappers uninstall <provider|danger> [--dir DIR]
 //   ack-wrappers path-fix [--dir DIR]
 //   ack-wrappers dir [--dir DIR]
 //   ack-wrappers key-template <provider>      ack-wrappers key-edit <provider>
 //   ack-wrappers set <provider> KEY=VALUE...
-//   ack-wrappers test <provider|danger> [--dir DIR]
+//   ack-wrappers test <provider> [--dir DIR]
 //   ack-wrappers probe-local
 //   ack-wrappers new-provider <name> --url URL --model MODEL [--key-var VAR] ...
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -62,6 +62,8 @@ const MARK = "agent-construction-kit wrapper v1";
 /** Line 2 of the starter SETUP-PROVIDER.md has the AI write before the kit is installed. */
 const SETUP_MARK = "agent-construction-kit setup-provider v1";
 const PROMPT = "Reply with the single word OK";
+/** What list says of a claude_with_danger the kit made before it stopped offering one. */
+const DANGER_DESC = "an earlier starter without a provider, no longer offered";
 const WIN = process.platform === "win32";
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -360,15 +362,8 @@ class Wrappers {
   private perm = "";
   private prov: Provider | null = null;
   private desc = "";
-  /** _select: loads the provider (or danger); sets perm, prov, desc. */
+  /** _select: loads the provider; sets perm, prov, desc. */
   private select(name: string): void {
-    if (name === "danger") {
-      if (this.opts.perm !== "" && this.opts.perm !== "skip") this.usageErr("danger only takes --permissions skip.");
-      this.perm = "skip";
-      this.prov = null;
-      this.desc = "Claude Code with every permission prompt skipped, no other provider";
-      return;
-    }
     this.prov = loadProvider(name, this.share, this.env);
     this.perm = this.opts.perm || "ask";
     this.desc = this.prov.get("DESCRIPTION");
@@ -484,9 +479,7 @@ class Wrappers {
   }
 
   private wrapperText(name: string, perm: string, data: string): string {
-    const prov = name === "danger" ? "" : `--provider ${name} `;
-    const mprov = name === "danger" ? "none" : name;
-    return `#!/usr/bin/env bash\n# ${MARK} provider=${mprov} permissions=${perm}\nexec "${Wrappers.dq(this.bashPath(data))}/claude-with" ${prov}--permissions ${perm} -- "$@"\n`;
+    return `#!/usr/bin/env bash\n# ${MARK} provider=${name} permissions=${perm}\nexec "${Wrappers.dq(this.bashPath(data))}/claude-with" --provider ${name} --permissions ${perm} -- "$@"\n`;
   }
   /** A path as bash reads it: C:/x becomes /c/x on Windows. */
   private bashPath(p: string): string {
@@ -503,8 +496,7 @@ class Wrappers {
     return w;
   }
   private cmdText(name: string, perm: string, bashW: string): string {
-    const mprov = name === "danger" ? "none" : name;
-    return `@"${bashW}" "%~dp0claude_with_${name}" %*\r\nrem ${MARK} provider=${mprov} permissions=${perm}\r\n`;
+    return `@"${bashW}" "%~dp0claude_with_${name}" %*\r\nrem ${MARK} provider=${name} permissions=${perm}\r\n`;
   }
 
   /** _foreign_note: the path with its kind, size and date. Never its content: a hand-written starter often carries a key. */
@@ -823,22 +815,23 @@ class Wrappers {
 
   private cmdList(args: string[]): number {
     this.parse(args, "--dir");
-    for (const n of [...providerNames(this.share, this.env), "danger"]) {
+    const names = providerNames(this.share, this.env);
+    for (const n of names) {
       let desc = "(definition error)";
-      if (n === "danger") {
-        this.opts.perm = "";
-        this.select("danger");
-        desc = this.desc;
-      } else {
-        try {
-          desc = loadProvider(n, this.share, this.env).get("DESCRIPTION");
-        } catch {
-          // keeps "(definition error)"
-        }
+      try {
+        desc = loadProvider(n, this.share, this.env).get("DESCRIPTION");
+      } catch {
+        // keeps "(definition error)"
       }
       const file = `${this.findWrapperDir(n)}/claude_with_${n}`;
       const st = this.starterState(file);
       this.out(`${n}\t${st.state}\t${st.perm}\t${file}\t${desc}`);
+    }
+    // claude_with_danger is not offered any more; one the kit made earlier shows, so uninstall can take it
+    if (!names.includes("danger")) {
+      const file = `${this.findWrapperDir("danger")}/claude_with_danger`;
+      const st = this.starterState(file);
+      if (st.state === "installed") this.out(`danger\t${st.state}\t${st.perm}\t${file}\t${DANGER_DESC}`);
     }
     return 0;
   }
@@ -848,6 +841,11 @@ class Wrappers {
     this.needNames(1);
     const name = this.opts.args[0]!;
     this.validName(name);
+    if (name === "danger") {
+      this.err("ack-wrappers: 'danger' is not offered any more.");
+      this.err("ack-wrappers: install a provider by its name from ack-wrappers list; ack-wrappers uninstall danger removes an old one.");
+      throw new Quit(2);
+    }
     this.select(name);
     let dir = this.targetDir();
     let file = `${dir}/claude_with_${name}`;
@@ -936,7 +934,7 @@ class Wrappers {
       if (this.pathPending(dir)) this.out(`path\tpending\t${dir}`);
       else this.out(`path\tmissing\t${dir}`);
     }
-    if (name !== "danger" && this.prov!.get("UNTESTED") === "1") {
+    if (this.prov!.get("UNTESTED") === "1") {
       this.out(`note\tuntested\t${name}`);
       this.err(`ack-wrappers: ${name} is set up the way its provider documents it, but nobody has tried it with this kit yet; it may still need a change.`);
     }
@@ -1394,22 +1392,20 @@ class Wrappers {
       }
     }
     // never echo a key, even if a server error quotes one back, whole or in part
-    if (name !== "danger") {
-      const prov = this.prov!;
-      const kv = prov.get("KEY_VAR");
-      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(kv)) line = Wrappers.maskKey(line, this.env[kv] ?? "");
-      line = Wrappers.maskKey(line, keyRead(prov.get("KEY_FILE"), prov.get("KEY_FILE_VAR")) ?? "");
-      const at = prov.get("AUTH_TOKEN");
-      if (!isWord(at)) line = Wrappers.maskKey(line, at);
-      // credentials in BASE_URL (scheme://user:password@host)
-      let s = prov.get("BASE_URL");
-      const i = s.indexOf("://");
-      if (i >= 0) s = s.slice(i + 3);
-      s = s.split("/")[0]!;
-      if (s.includes("@")) {
-        s = s.slice(0, s.lastIndexOf("@"));
-        if (s !== "") line = line.replaceAll(s, "***");
-      }
+    const prov = this.prov!;
+    const kv = prov.get("KEY_VAR");
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(kv)) line = Wrappers.maskKey(line, this.env[kv] ?? "");
+    line = Wrappers.maskKey(line, keyRead(prov.get("KEY_FILE"), prov.get("KEY_FILE_VAR")) ?? "");
+    const at = prov.get("AUTH_TOKEN");
+    if (!isWord(at)) line = Wrappers.maskKey(line, at);
+    // credentials in BASE_URL (scheme://user:password@host)
+    let s = prov.get("BASE_URL");
+    const i = s.indexOf("://");
+    if (i >= 0) s = s.slice(i + 3);
+    s = s.split("/")[0]!;
+    if (s.includes("@")) {
+      s = s.slice(0, s.lastIndexOf("@"));
+      if (s !== "") line = line.replaceAll(s, "***");
     }
     line = line.replaceAll("\t", " ");
     if (line.length > 80) line = `${line.slice(0, 77)}...`;

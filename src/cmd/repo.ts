@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { absDir, gitRefused, kebab, onPath, physDir, sameDir, shown, stripUrl, type Env } from "../lib/index.ts";
+import { regOneDrive, syncService } from "../lib/sync.ts";
 import { REPO_HELP } from "./repo-help.ts";
 
 export interface Io {
@@ -219,6 +220,7 @@ function cmdInspect(r: Run, args: string[]): void {
   if (!isDir(dir)) r.fail(2, `'${dir}' is not a directory.`, "pass an existing directory.");
   let base = absDir(dir, r.env);
   if (base === null) r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
+  const asked = base;
   let top = "";
   const found = r.whereIs(base);
   if (found === null) r.where = "";
@@ -254,6 +256,9 @@ function cmdInspect(r: Run, args: string[]): void {
     r.line("home", shown(base));
     return;
   }
+  // the folder as asked for, not its repository's top: is it kept in sync with a cloud copy?
+  const service = syncService(asked, { env: r.env, platform: process.platform, home: r.home, ...(process.platform === "win32" ? { reg: () => regOneDrive(r.env) } : {}) });
+  if (service !== null) r.line("sync", service);
 
   // build and test signals: top level and .github/workflows only
   const has = (f: string): boolean => existsSync(`${base}/${f}`);

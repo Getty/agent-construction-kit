@@ -2,6 +2,8 @@
 //   claude-with [--provider NAME] [--permissions ask|allow|skip] [--print-env] [--] [claude args...]
 // Exit codes: 2 usage/definition error, 3 key missing, 4 no claude, 5 proxy unreachable,
 // or another program answers on its port (that program is left running).
+// With --provider NAME, claude gets ACK_STARTER=claude_with_NAME: the command that starts the
+// session again (the skills name it for a restart); without one, an outer ACK_STARTER stays.
 import { statSync } from "node:fs";
 import {
   clearEnv,
@@ -217,6 +219,8 @@ async function main(argv: string[], ctx: Ctx): Promise<number> {
     if (mcpKey) env[keyvar] = token;
     // some gateways ask for an empty key, so that a stored Anthropic login is not sent
     if (prov.get("API_KEY_EMPTY") === "1") env["ANTHROPIC_API_KEY"] = "";
+    // the command that starts this session again: the AI names it for a restart, never a bare claude
+    env["ACK_STARTER"] = `claude_with_${provider}`;
   }
   // set by the getty-bun starter for the Bun that runs this, not for claude
   delete env["BUN_RUNTIME_TRANSPILER_CACHE_PATH"];

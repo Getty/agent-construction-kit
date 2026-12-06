@@ -1,11 +1,13 @@
 // ack-machine: what /agent-machine sets up on the machine besides the starters.
 //   ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove]
+//   ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER]
 //   ack-machine shortcut --show
 // shortcut: the user's start-menu entry on Windows that starts Claude Code with
-// /agent-construction-kit:agent-setup; a .lnk written through PowerShell's WScript.Shell, marked
-// in its description, so only the kit's own entries are ever replaced, listed or removed. --show
-// lists them, --remove without --name removes all of them. Elsewhere it does nothing and says
-// so. The header of bin/ack-machine describes the lines and exit codes.
+// /agent-construction-kit:agent-setup (kind setup) or, with --open, in a team's folder without a
+// command (kind open); a .lnk written through PowerShell's WScript.Shell, marked in its
+// description, so only the kit's own entries are ever replaced, listed or removed. --show lists
+// them, --remove without --name removes all of them. Elsewhere it does nothing and says so. The
+// header of bin/ack-machine describes the lines and exit codes.
 import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { absDir, findClaude, homeOf, isExecutable, onPath, shown, type Env } from "../lib/index.ts";
@@ -15,9 +17,18 @@ import { guarded, Quit, type Ctx } from "./console-io.ts";
 export const SETUP_PROMPT = "/agent-construction-kit:agent-setup";
 /** The mark in the entry's description: an entry without it is not the kit's. */
 export const SHORTCUT_MARK = "agent-construction-kit shortcut";
-const DESCRIPTION = `Claude Code with ${SETUP_PROMPT} [${SHORTCUT_MARK} v1]`;
+const DESCRIPTION = { setup: `Claude Code with ${SETUP_PROMPT} [${SHORTCUT_MARK} v1]`, open: `Claude Code [${SHORTCUT_MARK} v1]` } as const;
 const DEFAULT_NAME = "Configure agents";
-export const USAGE = "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --show";
+export const USAGE =
+  "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show";
+
+/** setup: the entry starts /agent-construction-kit:agent-setup; open: Claude Code in a team's folder, no command. */
+export type Kind = "setup" | "open";
+
+/** The kind of an entry, read from its arguments: setup when they end in the setup command (also every entry made before --open). */
+export function entryKind(args: string): Kind {
+  return args.trimEnd().endsWith(SETUP_PROMPT) ? "setup" : "open";
+}
 
 /** One argument of a Windows command line in double quotes; trailing backslashes doubled, so they do not escape the quote. */
 export function quoteWinArg(s: string): string {
@@ -42,11 +53,12 @@ export interface Launch {
  * opens the interactive session with PROMPT as its first input; a .lnk runs a .cmd directly, and
  * so does `wt -d FOLDER PROGRAM ...` (CreateProcess starts cmd.exe for it).
  */
-export function shortcutLaunch(o: { program: string; folder: string; terminal: string; icon: string }): Launch {
-  if (o.terminal === "") return { target: o.program, args: SETUP_PROMPT, folder: o.folder, icon: o.icon };
+export function shortcutLaunch(o: { program: string; folder: string; terminal: string; icon: string; kind?: Kind }): Launch {
+  const prompt = o.kind === "open" ? "" : SETUP_PROMPT;
+  if (o.terminal === "") return { target: o.program, args: prompt, folder: o.folder, icon: o.icon };
   return {
     target: o.terminal,
-    args: `-d ${quoteWinArg(o.folder)} ${quoteWinArg(o.program)} ${SETUP_PROMPT}`,
+    args: `-d ${quoteWinArg(o.folder)} ${quoteWinArg(o.program)}${prompt === "" ? "" : ` ${prompt}`}`,
     folder: o.folder,
     icon: o.icon,
   };
@@ -125,10 +137,12 @@ interface Opts {
   with: string;
   remove: boolean;
   show: boolean;
+  open: boolean;
 }
 
 /** An entry as --show prints it. */
 interface Entry {
+  kind: Kind;
   name: string;
   program: string;
   args: string;
@@ -182,7 +196,7 @@ class Machine {
   }
 
   private parse(args: string[]): Opts {
-    const o: Opts = { name: "", dir: "", with: "", remove: false, show: false };
+    const o: Opts = { name: "", dir: "", with: "", remove: false, show: false, open: false };
     for (let i = 0; i < args.length; i++) {
       const a = args[i]!;
       if (a === "--remove") {
@@ -191,6 +205,10 @@ class Machine {
       }
       if (a === "--show") {
         o.show = true;
+        continue;
+      }
+      if (a === "--open") {
+        o.open = true;
         continue;
       }
       const eq = a.indexOf("=");
@@ -210,13 +228,20 @@ class Machine {
       else o.with = val;
     }
     if (o.show && args.length > 1) this.usage("--show takes no other option.");
-    if (/[\\/:*?"<>|\x00-\x1f]/.test(o.name) || /[. ]$/.test(o.name) || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(o.name)) {
-      this.fail(2, `'${o.name}' cannot be a file name on Windows.`, `pass --name without \\ / : * ? " < > |, not ending in a dot or a space.`);
-    }
+    if (o.remove && (o.with !== "" || o.dir !== "" || o.open)) this.usage("--remove takes only --name: it removes the entry of that name, or every entry of the kit.");
+    if (o.open && o.dir === "") this.usage("--open needs --dir with the team's folder.");
+    this.checkName(o.name);
     if (o.with !== "" && (/[^a-z0-9_-]/.test(o.with) || o.with.startsWith("-"))) {
       this.fail(2, `'${o.with}' is not a valid provider name (a-z, 0-9, - and _).`, "pass the name of an installed starter, as 'ack-wrappers list' shows it.");
     }
     return o;
+  }
+
+  /** NAME as a .lnk file name; a usage error (exit 2) when Windows refuses it. */
+  private checkName(name: string): void {
+    if (/[\\/:*?"<>|\x00-\x1f]/.test(name) || /[. ]$/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name)) {
+      this.fail(2, `'${name}' cannot be a file name on Windows.`, `pass --name without \\ / : * ? " < > |, not ending in a dot or a space.`);
+    }
   }
 
   private shortcut(o: Opts): number {
@@ -232,16 +257,19 @@ class Machine {
     if (ps === "") this.fail(1, "neither powershell nor pwsh is on PATH.", "run it from a Windows shell that has PowerShell on PATH.");
     if (o.show || (o.remove && o.name === "")) return this.list(ps, programs, o.show ? "show" : "remove");
 
-    const lnk = `${programs}/${o.name || DEFAULT_NAME}.lnk`;
     let launch: Launch | null = null;
     if (!o.remove) launch = this.launch(o);
+    // an open entry is named after its folder unless --name says otherwise
+    const fallback = o.open && launch !== null ? `Open ${launch.folder.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1)}` : DEFAULT_NAME;
+    if (o.name === "") this.checkName(fallback);
+    const lnk = `${programs}/${o.name || fallback}.lnk`;
     const r = this.powershell(ps, {
       ACK_LNK_PATH: winPath(lnk),
       ACK_LNK_REMOVE: o.remove ? "1" : "",
       ACK_LNK_TARGET: launch?.target ?? "",
       ACK_LNK_ARGS: launch?.args ?? "",
       ACK_LNK_DIR: launch?.folder ?? "",
-      ACK_LNK_DESC: launch === null ? "" : DESCRIPTION,
+      ACK_LNK_DESC: launch === null ? "" : DESCRIPTION[o.open ? "open" : "setup"],
       ACK_LNK_ICON: launch?.icon ?? "",
     });
     const word = r.said.at(-1) ?? "";
@@ -289,10 +317,10 @@ class Machine {
       .map((l) => {
         const [, path, target, args, folder] = l.split("|").map(fromB64);
         const name = (path ?? "").split(/[\\/]/).at(-1)!.replace(/\.lnk$/i, "");
-        return { name, program: entryProgram(target ?? "", args ?? ""), args: args ?? "", folder: folder ?? "" };
+        return { kind: entryKind(args ?? ""), name, program: entryProgram(target ?? "", args ?? ""), args: args ?? "", folder: folder ?? "" };
       });
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const e of entries) this.out(`shortcut\t${e.name}\t${e.program}\t${e.args}\t${e.folder}`);
+    for (const e of entries) this.out(`shortcut\t${e.kind}\t${e.name}\t${e.program}\t${e.args}\t${e.folder}`);
     return 0;
   }
 
@@ -340,6 +368,7 @@ class Machine {
       folder: winPath(folder),
       terminal: winPath(onPath("wt", this.env)),
       icon: claude !== null && /\.exe$/i.test(claude) ? `${winPath(claude)},0` : "",
+      kind: o.open ? "open" : "setup",
     });
   }
 }

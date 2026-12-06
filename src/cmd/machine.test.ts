@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Sandbox } from "../lib/testlib.ts";
 import type { Env } from "../lib/index.ts";
-import { SETUP_PROMPT, SHORTCUT_MARK, USAGE, quoteWinArg, runMachine, shortcutLaunch } from "./machine.ts";
+import { SETUP_PROMPT, SHORTCUT_MARK, USAGE, entryKind, quoteWinArg, runMachine, shortcutLaunch } from "./machine.ts";
 import { runIn } from "./testcmd.ts";
 
 const posix = process.platform !== "win32";
@@ -75,6 +75,17 @@ describe("shortcutLaunch: the one place of the command line", () => {
     expect(l.folder).toBe("C:\\Users\\Ann Lee\\admin");
   });
 
+  test("--open: the same command line without the setup command", () => {
+    const program = "C:\\Users\\Ann Lee\\.local\\bin\\claude_with_zai.cmd";
+    const folder = "C:\\Users\\Ann Lee\\Haushalt";
+    const plain = shortcutLaunch({ program, folder, terminal: "", icon: "", kind: "open" });
+    expect(plain).toEqual({ target: program, args: "", folder, icon: "" });
+    const wt = shortcutLaunch({ program, folder, terminal: "C:\\wt.exe", icon: "", kind: "open" });
+    expect(wt.args).toBe(`-d "${folder}" "${program}"`);
+    // --show tells the kinds apart by the arguments alone, so entries made before --open count as setup
+    expect([plain.args, wt.args, SETUP_PROMPT, `-d "x" "y" ${SETUP_PROMPT}`].map(entryKind)).toEqual(["open", "open", "setup", "setup"]);
+  });
+
   test("a trailing backslash does not swallow the closing quote", () => {
     expect(quoteWinArg("C:\\")).toBe('"C:\\\\"');
     expect(quoteWinArg("C:\\a b")).toBe('"C:\\a b"');
@@ -104,12 +115,18 @@ describe("ack machine shortcut", () => {
 
   test("usage errors are exit 2 with the usage line", async () => {
     const show = [["--show", "--name", "x"], ["--show", "--remove"], ["--dir", "x", "--show"], ["--show", "--with", "zai"]].map((a) => ["shortcut", ...a]);
+    // --remove looks for the entry by name only: --with or --dir would suggest a narrower removal (review B-L2)
+    show.push(...[["--remove", "--with", "kimi"], ["--dir", "x", "--remove"], ["--remove", "--name", "x", "--with", "kimi"]].map((a) => ["shortcut", ...a]));
+    // --open needs the team folder; it neither shows nor removes (an entry goes by its name)
+    show.push(...[["--open"], ["--open", "--name", "x"], ["--open", "--dir", "x", "--remove"], ["--open", "--remove", "--name", "x"], ["--open", "--show"]].map((a) => ["shortcut", ...a]));
     for (const argv of [[], ["nope"], ["shortcut", "--bogus"], ["shortcut", "--name"], ["shortcut", "--name", ""], ["shortcut", "extra"], ...show]) {
       const r = await machine("win32", argv);
       expect(r.code).toBe(2);
       expect(r.err).toContain(`ack-machine: usage: ${USAGE}`);
     }
-    expect(USAGE).toBe("ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --show");
+    expect(USAGE).toBe(
+      "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show",
+    );
     for (const name of ["a/b", "a\\b", "x:y", "q?", "end.", "end ", "CON"]) {
       const r = await machine("win32", ["shortcut", "--name", name]);
       expect(r.code).toBe(2);
@@ -170,6 +187,41 @@ describe("ack machine shortcut", () => {
     expect(v.args).toBe(args);
     expect(v.dir).toBe(winPath(admin));
     expect(v.icon).toBe(""); // no claude.exe on PATH: Windows' own icon
+  });
+
+  test.skipIf(!posix)("--open: an entry that opens Claude Code in the team folder without a command; named Open FOLDER by default", async () => {
+    fakePowershell();
+    const claude = sb.write("fakebin/claude.exe", "", 0o755);
+    const team = join(sb.home, "Haushalt");
+    mkdirSync(team, { recursive: true });
+    const r = await machine("win32", ["shortcut", "--open", "--dir", "~/Haushalt"]);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    const lnk = join(startMenu, "Open Haushalt.lnk");
+    expect(r.out).toBe(`shortcut\tcreated\t${lnk}\nlaunch\t${winPath(claude)}\t\t${winPath(team)}\n`);
+    expect(seen().v).toMatchObject({
+      path: winPath(lnk),
+      target: winPath(claude),
+      args: "",
+      dir: winPath(team),
+      desc: `Claude Code [${SHORTCUT_MARK} v1]`,
+      icon: `${winPath(claude)},0`,
+      remove: "",
+    });
+
+    const starter = sb.write("fakebin/claude_with_zai.cmd", "@echo off\r\n", 0o755);
+    const wt = sb.write("fakebin/wt", "", 0o755);
+    const named = await machine("win32", ["shortcut", "--open", "--dir", team, "--name", "Haushalt öffnen", "--with", "zai"], { FAKE_PS_SAYS: "updated" });
+    expect(named.err).toBe("");
+    expect(named.code).toBe(0);
+    const args = `-d "${winPath(team)}" "${winPath(starter)}"`;
+    expect(named.out).toBe(`shortcut\tupdated\t${join(startMenu, "Haushalt öffnen.lnk")}\nlaunch\t${winPath(wt)}\t${args}\t${winPath(team)}\n`);
+    expect(seen().v).toMatchObject({ target: winPath(wt), args, dir: winPath(team) });
+    expect(seen().v.args).not.toContain(SETUP_PROMPT);
+
+    const missing = await machine("win32", ["shortcut", "--open", "--dir", join(sb.home, "nowhere")]);
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain("does not exist.");
   });
 
   test.skipIf(!posix)("a missing starter, claude, folder or powershell is exit 1 with two lines", async () => {
@@ -259,7 +311,7 @@ describe("ack machine shortcut: --show, --remove for all, ~ in --dir", () => {
     rmSync(log, { force: true });
   });
 
-  test.skipIf(!posix)("--show prints one line per own entry: NAME, PROGRAM, ARGUMENTS, FOLDER; the program behind wt", async () => {
+  test.skipIf(!posix)("--show prints one line per own entry: KIND, NAME, PROGRAM, ARGUMENTS, FOLDER; the program behind wt", async () => {
     fakePowershell();
     const home = "C:\\Users\\Jörg Lee";
     const claude = `${home}\\.local\\bin\\claude.exe`;
@@ -269,14 +321,16 @@ describe("ack machine shortcut: --show, --remove for all, ~ in --dir", () => {
     const says = [
       listLine("entry", `${winPath(startMenu)}\\Zwei für Jörg.lnk`, viaWt.target, viaWt.args, viaWt.folder),
       listLine("entry", `${winPath(startMenu)}\\Agenten konfigurieren.lnk`, claude, SETUP_PROMPT, home),
+      listLine("entry", `${winPath(startMenu)}\\Haushalt öffnen.lnk`, claude, "", `${home}\\Haushalt`),
       "done",
     ].join("\n");
     const r = await machine("win32", ["shortcut", "--show"], { FAKE_PS_SAYS: says });
     expect(r.err).toBe("");
     expect(r.code).toBe(0);
     expect(r.out).toBe(
-      `shortcut\tAgenten konfigurieren\t${claude}\t${SETUP_PROMPT}\t${home}\n` +
-        `shortcut\tZwei für Jörg\t${starter}\t${viaWt.args}\t${home}\\admin\n`,
+      `shortcut\tsetup\tAgenten konfigurieren\t${claude}\t${SETUP_PROMPT}\t${home}\n` +
+        `shortcut\topen\tHaushalt öffnen\t${claude}\t\t${home}\\Haushalt\n` +
+        `shortcut\tsetup\tZwei für Jörg\t${starter}\t${viaWt.args}\t${home}\\admin\n`,
     );
     expect(seen().v).toMatchObject({ path: winPath(startMenu), list: "show", remove: "", target: "", mark: SHORTCUT_MARK });
   });
@@ -392,8 +446,8 @@ describe.skipIf(!win)("ack machine shortcut on Windows", () => {
     expect(shown.code).toBe(0);
     const rows = shown.out.split("\n").filter((l) => l !== "");
     expect(rows.length).toBe(1);
-    const [kind, name, program, args2, folder2] = rows[0]!.split("\t");
-    expect([kind, name, args2]).toEqual(["shortcut", "Agenten konfigurieren", SETUP_PROMPT]);
+    const [line, kind, name, program, args2, folder2] = rows[0]!.split("\t");
+    expect([line, kind, name, args2]).toEqual(["shortcut", "setup", "Agenten konfigurieren", SETUP_PROMPT]);
     expect(program!.toLowerCase()).toBe(claude.toLowerCase());
     expect(folder2!.toLowerCase()).toBe(admin.toLowerCase());
 
@@ -404,15 +458,27 @@ describe.skipIf(!win)("ack machine shortcut on Windows", () => {
     const absent = await run(["shortcut", "--name", "Agenten konfigurieren", "--remove"]);
     expect(absent.out).toBe(`shortcut\tabsent\t${shownLnk}\n`);
 
-    // two own entries, one in a ~/ folder with a non-ASCII name; --remove without --name takes both, never Mine
-    for (const name of ["Zwei für Jörg", "Eins"]) {
-      const made2 = await run(["shortcut", "--name", name, "--dir", "~/admin folder"]);
-      expect(made2.err).toBe("");
-      expect(made2.code).toBe(0);
-    }
+    // --open: the team folder without a command; read back from the .lnk
+    const opened = await run(["shortcut", "--open", "--dir", "~/admin folder", "--name", "Zwei für Jörg"]);
+    expect(opened.err).toBe("");
+    expect(opened.code).toBe(0);
+    const openLnk = join(startMenu, "Zwei für Jörg.lnk");
+    const back = ps("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); $s.TargetPath; '[' + $s.Arguments + ']'; $s.WorkingDirectory; $s.Description", { ...env, LNK: openLnk });
+    expect(back.status).toBe(0);
+    const [target3, args3, folder3, desc3] = back.stdout.split(/\r?\n/);
+    expect(target3!.toLowerCase()).toBe(claude.toLowerCase());
+    expect(args3).toBe("[]");
+    expect(folder3!.toLowerCase()).toBe(admin.toLowerCase());
+    expect(desc3).toContain(SHORTCUT_MARK);
+
+    // two own entries of both kinds, one with a non-ASCII name; --remove without --name takes both, never Mine
+    const made2 = await run(["shortcut", "--name", "Eins", "--dir", "~/admin folder"]);
+    expect(made2.err).toBe("");
+    expect(made2.code).toBe(0);
     const both = await run(["shortcut", "--show"]);
-    expect(both.out.split("\n").filter((l) => l !== "").map((l) => l.split("\t")[1])).toEqual(["Eins", "Zwei für Jörg"]);
-    expect(both.out.split("\n")[0]!.split("\t")[4]!.toLowerCase()).toBe(admin.toLowerCase());
+    const bothRows = both.out.split("\n").filter((l) => l !== "").map((l) => l.split("\t"));
+    expect(bothRows.map((f) => [f[1], f[2], f[4]])).toEqual([["setup", "Eins", SETUP_PROMPT], ["open", "Zwei für Jörg", ""]]);
+    expect(bothRows[0]![5]!.toLowerCase()).toBe(admin.toLowerCase());
     const all = await run(["shortcut", "--remove"]);
     expect(all.err).toBe("");
     expect(all.code).toBe(0);

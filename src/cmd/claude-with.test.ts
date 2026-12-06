@@ -75,6 +75,25 @@ describe("claude-with", () => {
     expect((await cw(["--provider", "demo", "--print-env"])).err).toBe("");
   });
 
+  // The session's AI reads ACK_STARTER to name the command a restart needs (claude_with_<name>,
+  // not claude). Run as a child, since the end of claude-with replaces the process.
+  test.skipIf(!posix)("ACK_STARTER names the starter for claude; without a provider the outer one stays", () => {
+    sb.fakeBun("claude", "console.log(`ACK_STARTER=${process.env.ACK_STARTER ?? '(unset)'}`)");
+    const start = (args: string[], extra: Record<string, string> = {}) => {
+      const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "ack.ts"), "claude-with", ...args], {
+        env: { ...(sb.env({ DEMO_API_KEY: "k", ...extra }) as Record<string, string>), ACK_FORCE_SPAWN: "1" },
+        stdin: "ignore",
+      });
+      expect(r.exitCode, r.stderr.toString()).toBe(0);
+      return r.stdout.toString();
+    };
+    expect(start(["--provider", "demo", "--", "-p", "hi"])).toBe("ACK_STARTER=claude_with_demo\n");
+    // started from another starter's session: its own name, not the outer one
+    expect(start(["--provider", "demo"], { ACK_STARTER: "claude_with_kimi" })).toBe("ACK_STARTER=claude_with_demo\n");
+    expect(start(["-p", "hi"], { ACK_STARTER: "claude_with_kimi" })).toBe("ACK_STARTER=claude_with_kimi\n");
+    expect(start(["-p", "hi"])).toBe("ACK_STARTER=(unset)\n");
+  });
+
   test("an unknown provider is exit 2 with the library's lines", async () => {
     const r = await cw(["--provider", "nope"]);
     expect(r.code).toBe(2);

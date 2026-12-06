@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { loadProvider } from "../lib/index.ts";
+import { dirname, join } from "node:path";
+import { ACK_CLEAR_VARS, ACK_KNOWN_KEYS, exportName, loadProvider, providerNames } from "../lib/index.ts";
 import { Sandbox } from "../lib/testlib.ts";
 import { maskKey, modelIds, runWrappers } from "./wrappers.ts";
 import { repoRoot, runIn } from "./testcmd.ts";
@@ -71,7 +71,7 @@ describe("modelIds", () => {
 
 describe("ack-wrappers", () => {
   test("usage errors are exit 2 with two lines", async () => {
-    for (const argv of [[], ["bogus"], ["install"], ["install", "no way"], ["install", "danger", "--permissions", "ask"], ["install", "minimax", "--frob", "x"], ["install", "minimax", "--dir"], ["dir", "x"]]) {
+    for (const argv of [[], ["bogus"], ["install"], ["install", "no way"], ["install", "danger"], ["install", "danger", "--permissions", "skip"], ["install", "minimax", "--frob", "x"], ["install", "minimax", "--dir"], ["dir", "x"]]) {
       const r = await aw(argv);
       expect(r.code).toBe(2);
       expect(r.err.trim().split("\n").length).toBeGreaterThanOrEqual(1);
@@ -109,10 +109,34 @@ describe("ack-wrappers", () => {
     expect(again.out.split("\n")[0]).toBe(`wrapper\tupdated\tminimax\t${wrapper}`);
     const list = await aw(["list"]);
     expect(list.out).toContain(`minimax\tinstalled\tskip\t${wrapper}\t`);
-    expect(list.out).toContain("danger\tabsent\t-\t");
+    expect(list.out).not.toContain("danger");
     const gone = await aw(["uninstall", "minimax"]);
     expect(gone.out).toBe(`wrapper\tremoved\tminimax\t${wrapper}\n`);
     expect((await aw(["uninstall", "minimax"])).out).toBe(`wrapper\tabsent\tminimax\t${wrapper}\n`);
+  });
+
+  // claude_with_danger is not offered any more (Getty, 2026-12-06); one the kit made earlier
+  // still shows in list and goes with uninstall, so it can be got rid of.
+  test("install danger is refused like an unknown name (exit 2), nothing is written", async () => {
+    const r = await aw(["install", "danger"]);
+    expect(r.code).toBe(2);
+    expect(r.out).toBe("");
+    expect(r.err).toContain("ack-wrappers: 'danger' is not offered any more.\n");
+    expect(existsSync(join(bindir(), "claude_with_danger"))).toBe(false);
+    expect((await aw(["list"])).out).not.toContain("danger");
+    expect((await aw(["test", "danger"])).code).toBe(2);
+  });
+  test.skipIf(!posix)("a claude_with_danger the kit made earlier is listed and uninstalled", async () => {
+    mkdirSync(bindir(), { recursive: true });
+    const old = join(bindir(), "claude_with_danger");
+    writeFileSync(old, '#!/usr/bin/env bash\n# agent-construction-kit wrapper v1 provider=none permissions=skip\nexec "/x/claude-with" --permissions skip -- "$@"\n');
+    const list = await aw(["list"]);
+    expect(list.code).toBe(0);
+    expect(list.out.split("\n").filter((l) => l.startsWith("danger\t"))).toEqual([`danger\tinstalled\tskip\t${old}\tan earlier starter without a provider, no longer offered`]);
+    const gone = await aw(["uninstall", "danger"]);
+    expect(gone.code).toBe(0);
+    expect(gone.out).toBe(`wrapper\tremoved\tdanger\t${old}\n`);
+    expect(existsSync(old)).toBe(false);
   });
 
   test.skipIf(!posix)("a foreign file is left alone (exit 3); --replace moves it to .bak-DATE", async () => {
@@ -262,9 +286,46 @@ describe("ack-wrappers", () => {
     expect(existsSync(wrapper)).toBe(false);
   });
 
-  test.skipIf(!posix)("the bash starter of SETUP-PROVIDER.md sets the kit's values, and refuses to start without the key", () => {
+  // What the kit's starter clears (clearEnv): every variable a definition can export, keys and backends.
+  const kitClears = (): string[] => [...ACK_KNOWN_KEYS.map(exportName).filter((n): n is string => n !== undefined), ...ACK_CLEAR_VARS];
+  // Left to the kit's starter, as SETUP-PROVIDER.md names them with their reason (review A-L2).
+  const laterKeys = ["CONTEXT_WINDOW", "MAX_CONTEXT_TOKENS", "AUTOCOMPACT_PCT", "MAX_OUTPUT_TOKENS", "EFFORT_LEVEL", "MAX_TOOL_CHAR_BUDGET", "CO_AUTHORED_BY", "OPUS_MODEL_NAME", "SONNET_MODEL_NAME", "HAIKU_MODEL_NAME", "FABLE_MODEL_NAME"];
+  const setupProviders = () => providerNames(join(repoRoot, "share"), env()).filter((n) => {
+    const p = loadProvider(n, join(repoRoot, "share"), env());
+    return p.get("BASE_URL") !== "" && p.get("KEY_VAR") !== "";
+  });
+
+  test("both starters of SETUP-PROVIDER.md clear what the kit's starter clears and set the same names", () => {
+    const bash = template("bash");
+    const bat = template("bat");
+    const unset = [...bash.matchAll(/^unset (.+)$/gm)].flatMap((m) => m[1]!.split(" "));
+    const batClear = [...bat.matchAll(/^for %%v in \(([A-Z_ ]+)\) do set "%%v="$/gm)].flatMap((m) => m[1]!.split(" "));
+    const batEmpty = [...bat.matchAll(/^set "([A-Z_]+)="$/gm)].map((m) => m[1]!);
+    const sorted = (a: string[]) => [...new Set(a)].sort();
+    expect(sorted(unset)).toEqual(sorted(kitClears()));
+    expect(unset.length).toBe(new Set(unset).size);
+    expect(sorted([...batClear, ...batEmpty])).toEqual(sorted(kitClears()));
+    const bashSet = sorted([...bash.matchAll(/^export ([A-Z_]+)=/gm)].map((m) => m[1]!));
+    const batSet = sorted([...bat.matchAll(/^set "([A-Z_]+)=[^"]/gm)].map((m) => m[1]!));
+    expect(batSet).toEqual(bashSet.filter((n) => n !== "ANTHROPIC_API_KEY"));
+    // every exported name of the kit is in the templates, or named as left to the kit's starter
+    const named = new Set(laterKeys.map((k) => exportName(k)!));
+    for (const k of ACK_KNOWN_KEYS) {
+      const n = exportName(k);
+      if (n !== undefined && !named.has(n)) expect(bashSet, k).toContain(n);
+    }
+    // the lines left to the kit's starter are named in the guide's help file (docs/setup-provider-more.md)
+    const guide = ["SETUP-PROVIDER.md", "docs/setup-provider-more.md"]
+      .map((f) => readFileSync(join(repoRoot, f), "utf8")).join("\n").replace(/\s+/g, " ");
+    for (const k of laterKeys.filter((k) => !k.endsWith("_MODEL_NAME"))) expect(guide, k).toContain(`\`${k}\``);
+    expect(guide).toContain("the `*_MODEL_NAME` labels");
+  });
+
+  test.skipIf(!posix)("the bash starter of SETUP-PROVIDER.md sets the kit's values over a dirty terminal, and refuses to start without the key", () => {
     sb.fakeBun("claude", "console.log(JSON.stringify({ argv: process.argv.slice(2), env: process.env }))");
-    for (const name of ["minimax", "openrouter"]) {
+    const names = setupProviders();
+    expect(names.length).toBeGreaterThan(9);
+    for (const name of names) {
       const prov = loadProvider(name, join(repoRoot, "share"), env());
       const keyVar = prov.get("KEY_VAR");
       const text = render("bash", name);
@@ -272,22 +333,38 @@ describe("ack-wrappers", () => {
       expect(text.split("\n")[1]).toBe(`# agent-construction-kit setup-provider v1 provider=${name}`);
       const f = join(sb.root, `claude_with_${name}`);
       writeFileSync(f, text, { mode: 0o755 });
-      const base = { HOME: sb.home, PATH: `${sb.bin}:/usr/bin:/bin`, ANTHROPIC_API_KEY: "stale" };
+      // the terminal of another starter or a Bedrock setup: every name the kit clears holds a stale value
+      const dirty = Object.fromEntries(kitClears().map((n) => [n, "stale"]));
+      const base = { HOME: sb.home, PATH: `${sb.bin}:/usr/bin:/bin`, ...dirty, ACK_STARTER: "claude_with_other" };
       const ok = Bun.spawnSync(["bash", f, "-p", "two words"], { env: { ...base, [keyVar]: "dummy-key-123" } });
       expect(ok.exitCode).toBe(0);
       const seen = JSON.parse(ok.stdout.toString()) as { argv: string[]; env: Record<string, string> };
       expect(seen.argv).toEqual(["-p", "two words"]);
-      expect(seen.env["ANTHROPIC_AUTH_TOKEN"]).toBe("dummy-key-123");
-      // every other variable the starter sets is the kit's own export, with the same value
+      expect(seen.env["ACK_STARTER"]).toBe(`claude_with_${name}`);
+      // each name the kit clears: the kit's value where the template sets one, else gone
       const kit = new Map(prov.exports().map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-      const set = [...text.matchAll(/^export ([A-Z_]+)=/gm)].map((m) => m[1]!).filter((n) => !["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"].includes(n));
-      expect(set.length).toBeGreaterThan(5);
-      for (const n of set) expect(`${n}=${seen.env[n]}`).toBe(`${n}=${kit.get(n)}`);
-      expect(seen.env["ANTHROPIC_API_KEY"]).toBe(prov.get("API_KEY_EMPTY") === "1" ? "" : undefined);
+      kit.set("ANTHROPIC_AUTH_TOKEN", "dummy-key-123");
+      if (prov.get("API_KEY_EMPTY") === "1") kit.set("ANTHROPIC_API_KEY", "");
+      const set = new Set([...text.matchAll(/^export ([A-Z_]+)=/gm)].map((m) => m[1]!));
+      expect(set.size).toBeGreaterThan(5);
+      for (const n of kitClears()) expect(`${n}=${seen.env[n]}`, name).toBe(`${n}=${set.has(n) ? kit.get(n) : undefined}`);
+      const keyFile = join(sb.home, ".config", "agent-construction-kit", `${name}.env`);
+      rmSync(keyFile, { force: true });
       const none = Bun.spawnSync(["bash", f], { env: base });
       expect(none.exitCode).toBe(1);
       expect(none.stdout.toString()).toBe("");
-      expect(none.stderr.toString()).toBe(`claude_with_${name}: ${keyVar} is not set in this terminal.\nclaude_with_${name}: add it as in step 2 of SETUP-PROVIDER.md, then open a new terminal.\n`);
+      expect(none.stderr.toString()).toBe(
+        `claude_with_${name}: no key: ${keyVar} is not set and ${keyFile} has no line ${keyVar}=...\n` +
+          `claude_with_${name}: put the key into that file as in step 2 of SETUP-PROVIDER.md, then start claude_with_${name} again.\n`,
+      );
+      // round 2, S3: without the variable, the key file the kit's own starter reads; never shown
+      mkdirSync(dirname(keyFile), { recursive: true });
+      writeFileSync(keyFile, `# ${name}\n${keyVar}="dummy-file-key-456"\n`, { mode: 0o600 });
+      const fromFile = Bun.spawnSync(["bash", f], { env: base });
+      expect(fromFile.exitCode).toBe(0);
+      expect(fromFile.stderr.toString()).toBe("");
+      expect((JSON.parse(fromFile.stdout.toString()) as { env: Record<string, string> }).env["ANTHROPIC_AUTH_TOKEN"]).toBe("dummy-file-key-456");
+      rmSync(keyFile);
     }
   });
 

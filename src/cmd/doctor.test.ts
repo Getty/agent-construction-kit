@@ -125,18 +125,18 @@ describe("doctor", () => {
   test.skipIf(!posix)("a required plugin and marketplace missing is exit 1, with the advice", async () => {
     const r = await run(blocks(), "Configured marketplaces:\n\n");
     expect(r.code).toBe(1);
-    expect(r.lines.get("marketplace:getty")?.[1]).toContain("claude plugin marketplace add Getty/marketplace");
+    expect(r.lines.get("marketplace:getty")?.[1]).toContain("claude plugin marketplace add https://github.com/Getty/marketplace.git");
     expect(r.lines.get("plugin:skilletor")?.[1]).toBe("skilletor is not installed; run: claude plugin install skilletor@getty");
     expect(r.lines.get("plugin:superpowers")?.[0]).toBe("missing");
     expect(r.lines.get("runtime:skilletor")?.[1]).toContain("Install the plugin with: claude plugin install skilletor@getty, then run /reload-plugins.");
   });
 
-  test.skipIf(!posix)("the test marketplace getty-next counts, a longer name does not", async () => {
+  test.skipIf(!posix)("the marketplace getty counts, a longer name does not", async () => {
     const sk = (sb: Sandbox) => sb.fakeBun("skilletor", 'console.log("1.2.3")');
-    let r = await run(GOOD, MARKETS.replaceAll("getty", "getty-next"), {}, sk);
+    let r = await run(GOOD, MARKETS, {}, sk);
     expect(r.code).toBe(0);
-    expect(r.lines.get("marketplace:getty")).toEqual(["ok", "marketplace getty-next is configured"]);
-    r = await run(GOOD, MARKETS.replaceAll("getty", "getty-nextgen"), {}, sk);
+    expect(r.lines.get("marketplace:getty")).toEqual(["ok", "marketplace getty is configured"]);
+    r = await run(GOOD, MARKETS.replaceAll("getty", "getty-mirror"), {}, sk);
     expect(r.code).toBe(1);
     expect(r.lines.get("marketplace:getty")?.[0]).toBe("missing");
   });
