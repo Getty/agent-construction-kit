@@ -23,7 +23,7 @@ never skipped; the head is [house-and-goals.md](house-and-goals.md).
 | a single folder, no repository | first the history question of team-analysis.md: no, or a sync folder (an `ack-repo inspect` line `sync`): the light form ("The light form"), no board, no admin, no look at the home folder; yes: as a repository |
 | a repository | one team: for code a worker and a reviewer, and one agent per further job the work has, each said in one sentence; no admin |
 | several repositories the user names | a team each; a lead over them only with the user's yes |
-| the home folder | a team for each area the user confirms; on top, for two or more or on request, the admin of the area that covers the rest, else the assistant, only as an offer |
+| the home folder | a team for each area the user confirms; on top, for two or more or on request and while no admin exists, the admin of the area that covers the rest, else the assistant, only as an offer |
 
 Offer from below upwards, never force from above: a second area named later is a new offer.
 
@@ -170,8 +170,8 @@ Propose an admin only where it fits, and the user may refuse any proposal; the f
 the topic (`form` in the overview), and agents are named by their purpose, not by a scheme:
 
 - a single folder: one agent or a skill (the light form); a repository: its team; no admin at all;
-- two or more confirmed areas in the home folder, or on request: the admin on top
-  ([team-home.md](team-home.md), "The admin on top"), a result like any project, with its own
+- two or more confirmed areas in the home folder, or on request, while no admin exists: the admin on
+  top ([team-home.md](team-home.md), "The admin on top"), a result like any project, with its own
   folder, team and `CLAUDE.md`: the area that covers the rest, else the optional assistant;
 - several projects on one topic beside other areas: a `<topic>-admin` that steers them is
   not built in this version; it becomes a proposal card (without an admin: a line in the

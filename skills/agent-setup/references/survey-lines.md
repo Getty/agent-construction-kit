@@ -20,7 +20,7 @@ has neither a card nor a built kind.
 | Survey line | It says |
 |---|---|
 | `platform` | this system: `linux`, `macos` or `windows` |
-| `hub` | an admin is there (a repository with an `AREAS` file). In the home folder no second one is built: say so and stop; the user types `/exit`, then `cd "<dir>"`, the start command and `/agent-setup`; there it first asks what to refresh. In an admin folder the line is its own |
+| `hub` | an admin is there (a repository with an `AREAS` file), one line each: several admins may stand side by side, equal. In the home folder list each admin's folder and ask: continue in one of them (the user types `/exit`, then `cd "<dir>"`, the start command and `/agent-setup`; there it first asks what to refresh) or build a new admin beside them (hub mode goes on here, "When hub mode runs" in [team-home.md](team-home.md)). In an admin folder its own line is itself, any other an admin beside it |
 | `project` | a repository one or two levels down, the date of its last commit (`none`: no commit, or not asked), `team` when it has an agent file in `.claude/agents/`; newest first |
 | `family` | `<n>` projects whose names start with the word `<prefix>`: a family, offered with the plan |
 | `signal` | a sign of an area, by names only, then the names found: `operations` (`.kube`, `.docker`, `.ssh/config`, `.ansible`) servers, containers, a network or a lab; `fleet` (`perl: `, `python: ` or `node: `) packages released in that language; `content` (`posts`, `drafts`) writing to publish; `pipeline` (`inbox`, `drop`, `incoming`) material that comes in to be processed; `machine` (`windows`) on Windows the computer itself needs care |

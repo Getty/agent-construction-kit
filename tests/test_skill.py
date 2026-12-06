@@ -1653,6 +1653,64 @@ class SkillTest(Sandbox):
         self.assertIsNotNone(entry, "README: The commands has no `ack-survey` entry")
         self.assertTrue(re.search(r"^[ \t]*```", entry.group(1), re.M), "README: the `ack-survey` entry shows no output line")
 
+    def test_admins_stand_side_by_side_c63(self):
+        # c63: several admins are equals, an area has exactly one; the assistant/on-top proposal only
+        # while no admin exists; .local.admin.md of another admin is asked about, never overwritten
+        survey = squash(read(REFS / "survey-lines.md"))
+        row = squash(re.search(r"^\| `hub` \|.*$", read(REFS / "survey-lines.md"), re.M).group(0))
+        # mutation: back to "say so and stop" / "no second one is built"
+        for words in ("several admins may stand side by side, equal",
+                      "list each admin's folder and ask: continue in one of them",
+                      "or build a new admin beside them"):
+            self.assertIn(words, row)
+        self.assertNotIn("no second one is built", survey)
+        self.assertNotIn("say so and stop", row)
+        home_raw = read(REFS / "team-home.md")
+        home = squash(home_raw)
+        self.assertNotIn("no second one is built", home)
+        # the home start asks about existing admins (mutation: drop the sentence from the start rules)
+        when = squash(home_raw.partition("\n## When hub mode runs")[2].partition("\n## ")[0])
+        self.assertIn("`hub` lines in the home folder: ask whether to continue in one of those admins "
+                      "or build one beside them", when)
+        # the on-top proposal only while no admin exists (mutation: drop "while no admin exists")
+        questions = squash(home_raw.partition("\n## The questions, in order")[2].partition("\n## ")[0])
+        self.assertIn("and only while no admin exists; a new admin beside others steers the areas "
+                      "confirmed now", questions)
+        conv = squash(read(REFS / "setup-conversation.md"))
+        self.assertIn("or on request and while no admin exists, the admin of the area that covers "
+                      "the rest", conv)
+        self.assertIn("or on request, while no admin exists: the admin on top", conv)
+        # .local.admin.md names one admin; another's is never overwritten, the user is asked
+        under = squash(home_raw.partition("\n## An area under an admin")[2].partition("\n## ")[0])
+        for words in ("one admin per area",
+                      "One naming another admin is never overwritten",
+                      "say which admin has the area and ask whether it moves here",
+                      "its row leaves that admin's `AREAS`",
+                      "`ack-team check` runs in both"):
+            self.assertIn(words, under)
+        # the areas check's warn for an area another admin lists too is documented in both places
+        arow = re.search(r"\| `areas` \|.*?\|\s*$", read(REFS / "team-rules.md"), re.M)
+        arow = squash(arow.group(0)) if arow else ""
+        self.assertIn("no other admin, named in the area's `.local.admin.md`, lists it in its "
+                      "`AREAS` too", arow)
+        self.assertIn("`warn` on a folder: the text names the other admin, ask the user which one "
+                      "keeps the area", arow)
+        admin_ref = squash(read(REFS / "kind-admin.md"))
+        check = squash(read(REFS / "kind-admin.md").partition("\n## The check")[2].partition("\n## ")[0])
+        self.assertIn("`areas<TAB>warn<TAB><folder>`: its `.local.admin.md` names another admin whose "
+                      "`AREAS` lists it too: ask which one keeps it", check)
+        self.assertIn("admins stand side by side as equals, an area has exactly one", admin_ref)
+        # README: equals, one admin per area, no "no second one"
+        readme = squash(read(README))
+        section = squash(read(README).partition("\n## Start in your home folder")[2].partition("\n## ")[0])
+        self.assertIn("it lists their folders and asks: continue in one of them", section)
+        self.assertIn("or build a new admin beside them", section)
+        self.assertIn("Admins stand side by side as equals, each with its own `AREAS`; an area belongs "
+                      "to exactly one, and moving it to another admin asks you first", section)
+        self.assertNotIn("no second one", readme)
+        roadmap = squash(read(README).partition("## Roadmap")[2].partition("\n## ")[0])
+        self.assertIn("several admins can stand side by side, each with its own areas", roadmap)
+
     def test_readme_status_names_the_home_start(self):
         # one Status bullet says what the home start's real run proved and what it did not
         # (mutation: delete the bullet, or drop any one of the phrases from it)

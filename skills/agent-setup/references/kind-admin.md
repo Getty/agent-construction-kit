@@ -1,9 +1,9 @@
 # The admin
 
 The admin is the team hub mode builds last, and only when the plan names one
-([team-home.md](team-home.md), "The admin on top"): the one folder on top that steers the teams of
-the areas, each in a folder of its own. It is built by the build order of
-[team-analysis.md](team-analysis.md), with what this file says in place of a project's parts.
+([team-home.md](team-home.md), "The admin on top"): a folder steering its areas' teams, each in its
+own folder; admins stand side by side as equals, an area has exactly one. It follows the build order
+of [team-analysis.md](team-analysis.md), with this file's parts in place of a project's.
 
 ## Contents
 
@@ -23,13 +23,12 @@ A clear admin is enough; the assistant is only a proposal:
 - **A clear admin**: one area covers what the user does here (a homelab whose repositories serve
   it). That area's folder is the admin (`~/<lab>-admin`); its own job is its field, with an agent
   per system ([topics/homelab.md](topics/homelab.md)); the field's repositories are its areas.
-- **The assistant**, only where no area is that clear admin or the result is thin, and only
-  as an offer: `~/assistant`. Today it holds a card for this computer's care, on every
-  platform (updates, backup and disk encryption, disk space, toolchains, Claude Code and its
-  plugins, `ack-doctor`); that care is a team the user builds later if they want, as an area
-  (on Windows the Windows team of its topic card, a helper per problem inside it). Both
-  only on the user's yes to that proposal: the clear admin is then one `AREAS` row of the
-  assistant (kind `admin`), and the card for this computer is the assistant's.
+- **The assistant**, only where no area is that clear admin or the result is thin, and only offered:
+  `~/assistant`. Today it has a card for this computer's care, on every platform (updates, backup
+  and disk encryption, disk space, toolchains, Claude Code and its plugins, `ack-doctor`); that care
+  is a team the user builds later if they want, as an area (on Windows the team of its topic card, a
+  helper per problem). Both only on the user's yes to that proposal: the clear admin is then one
+  `AREAS` row of the assistant (kind `admin`), and this computer's card is the assistant's.
 
 Either folder lies as "Where folders go" in team-home.md says, with a repository of its own.
 Its prefix is the folder's name; a clear admin's prefix is its field's name (`<lab>` for
@@ -40,8 +39,8 @@ change to a system only on the user's yes.
   a session in their own folder, with that folder's rules and skills.
 - It never edits, commits or pushes in an area's folder, so that the area's team and its `OWNERS`
   decide there: its one write there is a card (way 1). The one exception is the bulk job (way 4).
-- Its cards carry no customer data: "work on X" and the folder. The admin is the one place
-  where all areas meet; the details stay on the area's board.
+- Its cards carry no customer data: "work on X" and the folder. The admin is where its areas meet;
+  the details stay on the area's board.
 
 ## The rules header, the rules and `CLAUDE.md`
 
@@ -51,8 +50,8 @@ with karr; `board` and `outside_input` are answered as for any team) is:
 `<!-- ack: shape=hub manager=none board=file committer=main outside_input=on headless=off -->`
 
 - `shape=hub`: `/agent-setup` here is hub mode, and `ack-team check` here checks `AREAS`.
-- `manager=none`: nothing steers the admin; `committer=main`: the session the user talks to
-  commits, no release manager.
+- `manager=none`: nothing steers it; `committer=main`: the session the user talks to commits, no
+  release manager.
 - `headless=off`; `headless=on` only when the plan names way 3 below: then build item 4
   installs `claude-headless` and `model-routing`, and the rules carry their line.
 
@@ -126,7 +125,7 @@ name: <prefix>-hub
 description: Use when work in the admin concerns this computer or an area: which folder owns it, how work goes there, what the admin does itself.
 ---
 
-# <prefix>: the admin on top
+# <prefix>: the admin
 
 This folder <its own job: this computer (<the platform>), or its field's systems> and steers
 the folders `AREAS` lists, one row each: folder, kind, board. Read `AREAS` for who is
@@ -161,7 +160,7 @@ disallowedTools: Edit, Write, NotebookEdit
 skills:
   - <prefix>-hub
 ---
-You are the <prefix>-scout for **<prefix>, the admin on top**. For each `AREAS` row read, in its
+You are the <prefix>-scout for **<prefix>, the admin**. For each `AREAS` row read, in its
 folder, the board (`BOARD.md`, with karr `karr board --done`) and `git log -3 --oneline`; for a
 `private` row only the counts per column and `git log -1 --format=%cs`, the board piped into
 `awk '/^## /{s=$0} /^([|] c[0-9]|- [0-9])/{n[s]++} END{for (k in n) print k, n[k]}'`: no titles,
@@ -190,10 +189,11 @@ Work between two areas goes the same way, as a card the admin hands over: no dir
 
 ## The check
 
-`ack-team check` in the admin's folder ("Verification" in [team-rules.md](team-rules.md),
-its `areas` row): the usual lines and one line per `AREAS` row. `areas<TAB>ok<TAB><folder>`:
-the folder exists, is the top of a repository, has an agent file and the board its row
-names. `areas<TAB>missing<TAB><folder>`: its text says which fails and what to do; build or
-finish that area's team, or correct the row. `areas<TAB>missing<TAB>AREAS`: the table itself
-is wrong, as its text says. `areas<TAB>warn<TAB>AREAS`: no row yet. Run it after the areas
-are built, until no line is `missing`.
+`ack-team check` in the admin's folder ("Verification" in [team-rules.md](team-rules.md), its
+`areas` row): the usual lines and one line per `AREAS` row. `areas<TAB>ok<TAB><folder>`: the folder
+exists, is the top of a repository, has an agent file and the board its row names.
+`areas<TAB>missing<TAB><folder>`: its text says which fails and what to do; build or finish that
+area's team, or correct the row. `areas<TAB>missing<TAB>AREAS`: the table itself is wrong, as its
+text says. `areas<TAB>warn<TAB>AREAS`: no row yet. `areas<TAB>warn<TAB><folder>`: its
+`.local.admin.md` names another admin whose `AREAS` lists it too: ask which one keeps it ("An area
+under an admin" in team-home.md). Run it after the areas are built, until no line is `missing`.

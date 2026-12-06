@@ -377,6 +377,108 @@ class TeamTest(TeamBase):
         self.one(r, "areas", "ok", str(a))
         self.assertEqual(listing(), before)
 
+    # ---- one area, one home admin (c63)
+
+    def home_team(self, name):
+        """A complete team that lives directly in HOME (its name has a space)."""
+        d = self.complete_team(name=name)
+        dest = self.home / name
+        shutil.move(str(d), str(dest))
+        return dest
+
+    def home_area(self, name):
+        a = self.team(name=name)
+        dest = self.home / name
+        shutil.move(str(a), str(dest))
+        return dest
+
+    def list_area(self, admin, ref):
+        self.put(admin, "AREAS", "%s\toperations\tfile\n" % ref)
+
+    def names_admin(self, area, ref, nl="\n"):
+        self.put(area, ".claude/rules/.local.admin.md",
+                 "Work for another area: a card on the admin's board in `%s`.\n" % ref, nl=nl)
+
+    def test_an_area_two_admins_list_warns_in_the_other_admin(self):
+        x = self.home_team("adm x")
+        y = self.home_team("adm y")
+        a = self.home_area("area z")
+        for admin in (x, y):
+            self.list_area(admin, str(a))
+        self.names_admin(a, str(x))
+        rx = self.at("check", cwd=x)
+        self.assertEqual(rx.returncode, 0, rx.stdout + rx.stderr)
+        self.assertEqual(self.of(rx, "areas"), [["areas", "ok", str(a), ""]], rx.stdout)
+        ry = self.at("check", cwd=y)
+        self.assertEqual(ry.returncode, 0, ry.stdout + ry.stderr)  # a warn, like any other
+        self.assertEqual(ry.stderr, "")
+        row = self.one(ry, "areas", "warn", str(a))
+        self.assertIn(str(x), row[3], row)
+        self.assertEqual(len(self.of(ry, "areas")), 1, ry.stdout)
+
+    def test_the_warn_works_with_tilde_forms_and_a_row_shown_as_written(self):
+        x = self.home_team("adm x")
+        y = self.home_team("adm y")
+        a = self.home_area("area z")
+        self.list_area(x, "~/area z")
+        self.list_area(y, "~/area z")
+        self.names_admin(a, "~/adm x")
+        rx = self.at("check", cwd=x)
+        self.assertEqual(self.of(rx, "areas"), [["areas", "ok", "~/area z", ""]], rx.stdout)
+        ry = self.at("check", cwd=y)
+        row = self.one(ry, "areas", "warn", "~/area z")
+        self.assertTrue("~/adm x" in row[3] or str(x) in row[3], row)
+
+    def test_the_warn_reads_admin_md_with_crlf(self):
+        x = self.home_team("adm x")
+        y = self.home_team("adm y")
+        a = self.home_area("area z")
+        for admin in (x, y):
+            self.list_area(admin, str(a))
+        self.names_admin(a, str(x), nl="\r\n")
+        ry = self.at("check", cwd=y)
+        row = self.one(ry, "areas", "warn", str(a))
+        self.assertIn(str(x), row[3], row)
+
+    def test_no_warn_without_admin_md_or_when_it_names_this_admin(self):
+        x = self.home_team("adm x")
+        y = self.home_team("adm y")
+        a = self.home_area("area z")
+        for admin in (x, y):
+            self.list_area(admin, str(a))
+        r = self.at("check", cwd=x)
+        self.assertEqual(self.of(r, "areas"), [["areas", "ok", str(a), ""]], r.stdout)
+        for label, ref in (("absolute", str(x)), ("tilde", "~/adm x")):
+            with self.subTest(label=label):
+                self.names_admin(a, ref)
+                r = self.at("check", cwd=x)
+                self.assertEqual(self.of(r, "areas"), [["areas", "ok", str(a), ""]], r.stdout)
+
+    def test_an_admin_md_naming_an_admin_that_does_not_list_the_area_stays_ok(self):
+        x = self.home_team("adm x")
+        y = self.home_team("adm y")
+        a = self.home_area("area z")
+        b = self.home_area("area w")
+        self.list_area(x, str(a))
+        self.list_area(y, str(b))
+        self.names_admin(a, str(y))
+        r = self.at("check", cwd=x)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.of(r, "areas"), [["areas", "ok", str(a), ""]], r.stdout)
+
+    def test_a_missing_area_stays_missing_even_when_another_admin_lists_it(self):
+        x = self.home_team("adm x")
+        y = self.home_team("adm y")
+        a = self.home_area("area z")
+        shutil.rmtree(str(a / ".claude" / "agents"))
+        for admin in (x, y):
+            self.list_area(admin, str(a))
+        self.names_admin(a, str(x))
+        r = self.at("check", cwd=y)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.one(r, "areas", "missing", str(a))
+        self.none(r, "areas", "warn")
+
     # ---- configured read-only patterns
 
     def test_purpose_specific_agents_need_no_standard_roster(self):

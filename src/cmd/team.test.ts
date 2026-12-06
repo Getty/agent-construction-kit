@@ -460,6 +460,30 @@ describe("pinned answers", () => {
       expect(a.out).toContain(`areas\tmissing\tAREAS\t${why} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.\n`);
     }
   });
+  // An area has one home admin (c63): another admin, named in the area's .local.admin.md, that
+  // lists it in its AREAS too turns this admin's row into a warn. The bash original had no such check.
+  test("an area that another admin, named in its .local.admin.md, lists too is a warn", () => {
+    const x = team();
+    const y = team();
+    const area = team();
+    put(x, "AREAS", `${area}\tops\tfile\n`);
+    put(y, "AREAS", `${area}/\tops\tfile\n`);
+    const admin = (ref: string) => put(area, ".claude/rules/.local.admin.md", `Work for another area: a card on the admin's board in \`${ref}\`.\r\n`);
+    admin(`${x}/`);
+    const a = port(["check"], y, env());
+    expect(a.code).toBe(0);
+    expect(a.out).toContain(`areas\twarn\t${area}/\tThe area's .local.admin.md names the admin in ${x}/, whose AREAS lists the area too; an area has one admin. Remove this row here, or move the area: take its row out of that admin's AREAS and point its .local.admin.md at this admin.\n`);
+    expect(port(["check"], x, env()).out).toContain(`areas\tok\t${area}\t\n`);
+    for (const ref of [y, "nowhere", ""]) {
+      admin(ref);
+      expect(port(["check"], y, env()).out).toContain(`areas\tok\t${area}/\t\n`);
+    }
+    admin(x);
+    for (const t of [`${area}\tops\n`, `${join(area, "..")}\tops\tfile\n`]) {
+      put(x, "AREAS", t);
+      expect(port(["check"], y, env()).out).toContain(`areas\tok\t${area}/\t\n`);
+    }
+  });
   // The ACK file: the setup's decisions for this project, read by the kit's commands only.
   describe("the ACK file", () => {
     const ackLine = (d: string): string[] => {

@@ -2,6 +2,16 @@ Revision history for agent-construction-kit
 
 {{$NEXT}}
 
+    - Several admins stand side by side as equals, each with its own AREAS;
+      an area has exactly one admin. /agent-setup in the home folder lists
+      every hub line and asks: continue in one admin, or build a new one
+      beside them. The admin and assistant-on-top proposal comes only while
+      no admin exists. An area's .local.admin.md naming another admin is
+      never overwritten: the user is told which admin has it and asked
+      whether it moves. ack-team check in an admin gives an areas row warn
+      when the area's .local.admin.md names another admin whose AREAS lists
+      it too.
+
     - The admin can run a bulk job: one change in many areas under one yes
       for its scope, as a fourth way of handing work to an area. It is the
       one named exception to "never edit, commit or push in an area's

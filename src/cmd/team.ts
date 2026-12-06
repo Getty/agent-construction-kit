@@ -759,8 +759,19 @@ class Team {
     this.emit("areas", "missing", "AREAS", `${text} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.`);
   }
 
-  /** `_areas_read`: rows as { shown, path, board }; null after the one line for a malformed table. */
-  areasRead(table: string): { shown: string; path: string; board: string }[] | null {
+  /** The folder an AREAS field names: `~/...` below HOME, or absolute, without a trailing slash; null otherwise. */
+  areaPath(f: string): string | null {
+    let path = slashes(f);
+    if (path.startsWith("~/") && path.length > 2) path = `${this.home}/${path.slice(2)}`;
+    else if (!((path.startsWith("/") && path.length > 1) || /^[A-Za-z]:\/./.test(path))) return null;
+    return path.endsWith("/") ? path.slice(0, -1) : path;
+  }
+
+  /**
+   * `_areas_read`: rows as { shown, path, board }; null after the one line for a malformed table.
+   * `bad` prints that line; another admin's table is read with a silent one.
+   */
+  areasRead(table: string, bad = (text: string) => this.areasBad(text)): { shown: string; path: string; board: string }[] | null {
     const rows: { shown: string; path: string; board: string }[] = [];
     let n = 0;
     for (const raw of lines(readText(table) ?? "")) {
@@ -771,39 +782,35 @@ class Team {
       const fields = line.split(TAB);
       // a fourth field marks an area with customer data: `private`, the only word allowed there
       if (fields.length > 4) {
-        this.areasBad(`Line ${n} of AREAS has more than four fields (the fourth is private or absent).`);
+        bad(`Line ${n} of AREAS has more than four fields (the fourth is private or absent).`);
         return null;
       }
       if (fields.length === 4 && trim(fields[3]!) !== "private") {
-        this.areasBad(`Line ${n} of AREAS has a fourth field other than private, the only word allowed there.`);
+        bad(`Line ${n} of AREAS has a fourth field other than private, the only word allowed there.`);
         return null;
       }
       if (fields.length < 3) {
-        this.areasBad(`Line ${n} of AREAS has fewer than three fields.`);
+        bad(`Line ${n} of AREAS has fewer than three fields.`);
         return null;
       }
       const f = fields[0]!;
       const kind = trim(fields[1]!);
       const board = trim(fields[2]!);
-      let path = slashes(f);
-      if (path.startsWith("~/") && path.length > 2) path = `${this.home}/${path.slice(2)}`;
-      else if ((path.startsWith("/") && path.length > 1) || /^[A-Za-z]:\/./.test(path)) {
-        // absolute
-      } else {
-        this.areasBad(`Line ${n} of AREAS names a folder that is neither absolute nor below ~/.`);
+      const path = this.areaPath(f);
+      if (path === null) {
+        bad(`Line ${n} of AREAS names a folder that is neither absolute nor below ~/.`);
         return null;
       }
-      if (path.endsWith("/")) path = path.slice(0, -1);
       if (!/^[a-z][a-z-]*$/.test(kind)) {
-        this.areasBad(`Line ${n} of AREAS has a kind that is not one lowercase word.`);
+        bad(`Line ${n} of AREAS has a kind that is not one lowercase word.`);
         return null;
       }
       if (board !== "file" && board !== "karr") {
-        this.areasBad(`Line ${n} of AREAS names the board '${board}', which is neither file nor karr.`);
+        bad(`Line ${n} of AREAS names the board '${board}', which is neither file nor karr.`);
         return null;
       }
       if (rows.some((r) => r.path === path)) {
-        this.areasBad(`Line ${n} of AREAS names a folder that an earlier row names already.`);
+        bad(`Line ${n} of AREAS names a folder that an earlier row names already.`);
         return null;
       }
       rows.push({ shown: f, path, board });
@@ -846,7 +853,27 @@ class Team {
       this.emit("areas", "missing", s, "The row names the board karr, but the folder has no karr refs (refs/karr/*). Start the area's board there, or correct the board word in AREAS.");
       return;
     }
+    const other = this.otherAdmin(p);
+    if (other !== "") {
+      this.emit("areas", "warn", s, `The area's .local.admin.md names the admin in ${other}, whose AREAS lists the area too; an area has one admin. Remove this row here, or move the area: take its row out of that admin's AREAS and point its .local.admin.md at this admin.`);
+      return;
+    }
     this.emit("areas", "ok", s, "");
+  }
+
+  /**
+   * One area, one home admin: the folder the area's .claude/rules/.local.admin.md names (its
+   * first `backticked` folder), as written there, when that is another admin whose AREAS lists
+   * the area too; "" otherwise. That admin's table is read silently: its faults are its own check's.
+   */
+  otherAdmin(p: string): string {
+    const md = `${p}/.claude/rules/.local.admin.md`;
+    if (!isFile(md)) return "";
+    const ref = /`([^`\r\n]+)`/.exec(readText(md) ?? "")?.[1] ?? "";
+    const y = this.areaPath(ref);
+    if (y === null || sameDir(y, this.gitTop || this.dir, this.env) || !isFile(`${y}/AREAS`)) return "";
+    const rows = this.areasRead(`${y}/AREAS`, () => {});
+    return rows?.some((r) => sameDir(r.path, p, this.env)) ? ref : "";
   }
 
   checkAreas(): void {

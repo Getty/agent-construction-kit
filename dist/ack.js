@@ -4358,7 +4358,15 @@ ack-team: ${todo}
   areasBad(text) {
     this.emit("areas", "missing", "AREAS", `${text} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.`);
   }
-  areasRead(table) {
+  areaPath(f) {
+    let path = slashes(f);
+    if (path.startsWith("~/") && path.length > 2)
+      path = `${this.home}/${path.slice(2)}`;
+    else if (!(path.startsWith("/") && path.length > 1 || /^[A-Za-z]:\/./.test(path)))
+      return null;
+    return path.endsWith("/") ? path.slice(0, -1) : path;
+  }
+  areasRead(table, bad = (text) => this.areasBad(text)) {
     const rows = [];
     let n = 0;
     for (const raw of lines(readText(table) ?? "")) {
@@ -4369,39 +4377,35 @@ ack-team: ${todo}
         continue;
       const fields = line.split(TAB2);
       if (fields.length > 4) {
-        this.areasBad(`Line ${n} of AREAS has more than four fields (the fourth is private or absent).`);
+        bad(`Line ${n} of AREAS has more than four fields (the fourth is private or absent).`);
         return null;
       }
       if (fields.length === 4 && trim(fields[3]) !== "private") {
-        this.areasBad(`Line ${n} of AREAS has a fourth field other than private, the only word allowed there.`);
+        bad(`Line ${n} of AREAS has a fourth field other than private, the only word allowed there.`);
         return null;
       }
       if (fields.length < 3) {
-        this.areasBad(`Line ${n} of AREAS has fewer than three fields.`);
+        bad(`Line ${n} of AREAS has fewer than three fields.`);
         return null;
       }
       const f = fields[0];
       const kind = trim(fields[1]);
       const board = trim(fields[2]);
-      let path = slashes(f);
-      if (path.startsWith("~/") && path.length > 2)
-        path = `${this.home}/${path.slice(2)}`;
-      else if (path.startsWith("/") && path.length > 1 || /^[A-Za-z]:\/./.test(path)) {} else {
-        this.areasBad(`Line ${n} of AREAS names a folder that is neither absolute nor below ~/.`);
+      const path = this.areaPath(f);
+      if (path === null) {
+        bad(`Line ${n} of AREAS names a folder that is neither absolute nor below ~/.`);
         return null;
       }
-      if (path.endsWith("/"))
-        path = path.slice(0, -1);
       if (!/^[a-z][a-z-]*$/.test(kind)) {
-        this.areasBad(`Line ${n} of AREAS has a kind that is not one lowercase word.`);
+        bad(`Line ${n} of AREAS has a kind that is not one lowercase word.`);
         return null;
       }
       if (board !== "file" && board !== "karr") {
-        this.areasBad(`Line ${n} of AREAS names the board '${board}', which is neither file nor karr.`);
+        bad(`Line ${n} of AREAS names the board '${board}', which is neither file nor karr.`);
         return null;
       }
       if (rows.some((r) => r.path === path)) {
-        this.areasBad(`Line ${n} of AREAS names a folder that an earlier row names already.`);
+        bad(`Line ${n} of AREAS names a folder that an earlier row names already.`);
         return null;
       }
       rows.push({ shown: f, path, board });
@@ -4442,7 +4446,23 @@ ack-team: ${todo}
       this.emit("areas", "missing", s, "The row names the board karr, but the folder has no karr refs (refs/karr/*). Start the area's board there, or correct the board word in AREAS.");
       return;
     }
+    const other = this.otherAdmin(p);
+    if (other !== "") {
+      this.emit("areas", "warn", s, `The area's .local.admin.md names the admin in ${other}, whose AREAS lists the area too; an area has one admin. Remove this row here, or move the area: take its row out of that admin's AREAS and point its .local.admin.md at this admin.`);
+      return;
+    }
     this.emit("areas", "ok", s, "");
+  }
+  otherAdmin(p) {
+    const md = `${p}/.claude/rules/.local.admin.md`;
+    if (!isFile3(md))
+      return "";
+    const ref = /`([^`\r\n]+)`/.exec(readText(md) ?? "")?.[1] ?? "";
+    const y = this.areaPath(ref);
+    if (y === null || sameDir(y, this.gitTop || this.dir, this.env) || !isFile3(`${y}/AREAS`))
+      return "";
+    const rows = this.areasRead(`${y}/AREAS`, () => {});
+    return rows?.some((r) => sameDir(r.path, p, this.env)) ? ref : "";
   }
   checkAreas() {
     const table = `${this.gitTop || this.dir}/AREAS`;

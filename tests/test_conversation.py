@@ -703,7 +703,8 @@ class ConversationTest(unittest.TestCase):
 
     def test_an_admin_on_top_and_the_assistant_only_as_an_offer(self):
         # Getty: a clear admin with enough below it is enough; the assistant fills a gap, optional
-        # (mutation: build the assistant by default, drop the clear admin, or name a second hub)
+        # (mutation: build the assistant by default or drop the clear admin; a second admin beside
+        # another is allowed since c63, pinned in test_skill.py)
         home = squash(read(REFS / "team-home.md").partition("\n## The questions, in order")[2]
                       .partition("\n## ")[0])
         for words in ("One area clearly covers the rest (a homelab whose repositories serve it): its "

@@ -1,9 +1,9 @@
 # Hub mode: the home start
 
-`/agent-setup` typed in the home folder builds a checked team per confirmed area and one folder
-on top ("The admin on top", [kind-admin.md](kind-admin.md)), after Steps 0 to 3 of SKILL.md,
-the survey included ("Scan" in [setup-conversation.md](setup-conversation.md)). In an admin
-folder: "Again in the admin" first.
+`/agent-setup` typed in the home folder builds a checked team per confirmed area and, where the
+plan names one, an admin that steers them ("The admin on top", [kind-admin.md](kind-admin.md)),
+after Steps 0 to 3 of SKILL.md, the survey included ("Scan" in
+[setup-conversation.md](setup-conversation.md)). In an admin folder: "Again in the admin" first.
 
 ## Contents
 
@@ -24,7 +24,9 @@ folder's committed rules file (`.claude/rules/*.md`, not `.local.*`) has a rules
 of team-analysis.md does not apply, except to this admin's own agents ("Again in the admin"): in the
 home folder `~/.claude/` is Claude Code's configuration for every session, its agents the user's
 own; in an admin folder the team is the admin. Before the survey's yes nothing of it is read, not
-even `README*` or `CLAUDE.md`, and no `account` lines are looked for.
+even `README*` or `CLAUDE.md`, and no `account` lines are looked for. `hub` lines in the home
+folder: ask whether to continue in one of those admins or build one beside them
+([survey-lines.md](survey-lines.md)).
 
 ## Where folders go
 
@@ -65,20 +67,19 @@ asked again, nor what the survey, the user's words or a preset say ("Presets" in
    suggested gets the yes/no question of "Where folders go". An area is one folder with one team,
    named by topic and job: `<topic>-developer` for code, `<topic>-admin` for operations (a team
    for that topic; over others only as "The admin on top").
-   - The work lives in one folder (a repository, or `~/posts`): after the question of "Where
-     folders go", its team is built there as the folder start builds it. Nothing moves; a
-     `team` it has stays.
+   - The work lives in one folder (a repository, or `~/posts`): after the question of "Where folders
+     go", its team is built there as the folder start builds it; nothing moves, a `team` stays.
    - Many repositories under one parent (`~/dev`). The parent is no area: ask which get a
      team now, recommending the ones the user named, else the most recently committed; each
      is built as a project team, a confirmed `family` by [team-family.md](team-family.md).
-   - No folder yet, but a concrete aim: a new folder ("Where folders go"), named in the plan;
-     no aim: a proposal.
+   - No folder: a concrete aim gets a new folder in the plan ("Where folders go"), else a proposal.
 3. Customers, unless already said: "Do you work for customers on this computer? I recommend
    a folder of its own for each, so that a session sees one customer only." `customers` is a
    boundary, not a kind: each customer's folder is an area like any other, its `AREAS` row
    `private` ([kind-admin.md](kind-admin.md)); no folder, board or card holds two customers' work.
-4. The admin on top ([kind-admin.md](kind-admin.md)), only with two or more confirmed areas
-   or when the user asked for one place for everything:
+4. The admin on top ([kind-admin.md](kind-admin.md)), only with two or more confirmed areas or when
+   the user asked for one place for everything, and only while no admin exists; a new admin beside
+   others steers the areas confirmed now: one that covers the rest, else a folder the user names.
    - One area clearly covers the rest (a homelab whose repositories serve it): its folder is
      the admin on top, the others its areas, said in the plan.
    - No area does: ask "Shall I add one folder, `~/assistant`, that keeps the list of your teams
@@ -95,11 +96,10 @@ team-analysis.md: the history (each area folder without one), the second copy (e
 without a `remote` line), the name in the history. The board is a plan line with its default
 (with an admin karr, once ready: two writers on one `BOARD.md` lose rows).
 
-Each confirmed area to build, and only a confirmed one, is read before the plan as the folder start
-reads it (`ack-repo inspect DIR`, "Reading the repository", its files after the yes of "What you
-read" in setup-conversation.md); its "A family" and "How work is checked" are not asked: what they
-decide (the family, the check, a test runner for that project only) is your recommendation on its
-plan line.
+Each confirmed area to build, no other, is read before the plan as the folder start reads it
+(`ack-repo inspect DIR`, "Reading the repository", its files after the yes of "What you read" in
+setup-conversation.md); its "A family" and "How work is checked" are not asked: what they decide
+(the family, the check, a test runner for that project only) is recommended on its plan line.
 
 ## The plan
 
@@ -129,9 +129,8 @@ Nothing is written into the home folder itself.
    items 1 to 10 (the light form by its section in setup-conversation.md), its hand-over left for
    step 4. A new folder: create it, then `ack-repo init DIR`. `git<TAB>home`: `ack-repo init --own
    DIR`; `git<TAB>inside`: the place breaks "Where folders go"; stop and choose another with the
-   user. Each new repository gets the second copy the user chose
-   ([team-second-copy.md](team-second-copy.md)) before build item 10 pushes: never a push to a
-   remote nobody made.
+   user. A new repository gets the second copy chosen ([team-second-copy.md](team-second-copy.md))
+   before build item 10 pushes: never a push to a remote nobody made.
 2. With an admin ([kind-admin.md](kind-admin.md)): each area's `.claude/rules/.local.admin.md` ("An
    area under an admin"), then the admin's repository and second copy, team, rules, `AREAS` with one
    row per area that now has a team, and its board with the proposal cards; so its check runs once,
@@ -139,9 +138,8 @@ Nothing is written into the home folder itself.
    before the plan (none is made here) gets a plan line: it opens the admin from now on, so that a
    click leads to "Again in the admin": `ack-machine shortcut --name "<its name>" --dir "<folder>"`,
    `--with <p>` for `claude_with_<p>`.
-3. `ack-team check` in the admin, without one in each area ("Verification" in
-   [team-rules.md](team-rules.md)), until no line is `missing`, then build items 9 and 10: one
-   commit per folder in all.
+3. `ack-team check` in the admin only ("Verification" in [team-rules.md](team-rules.md)), until no
+   line is `missing`, then build items 9 and 10: one commit per folder in all.
 4. The hand-over, one message ([using-the-team.md](using-the-team.md)): one line per area (folder,
    team, first cards), the proposals, the "Next steps" that apply. With an admin: its first cards
    and its "With a hub" sentences with the real folder names in place of the fixed start sentence;
@@ -156,7 +154,9 @@ repositories are shared or public, and the admin is private to this computer.
 
 - Every steered area gets `.claude/rules/.local.admin.md`, kept out of git, holding one line:
   "Work for another area: a card on the admin's board in `<admin folder>`." (as `AREAS` writes
-  it: `~/assistant`).
+  it: `~/assistant`): one admin per area. One naming another admin is never overwritten: say
+  which admin has the area and ask whether it moves here; on a yes its row leaves that admin's
+  `AREAS` (a commit there) for this one's, the file is rewritten, `ack-team check` runs in both.
 - `git status --short` there must not show it (skilletor's `.claude/.gitignore` ignores it).
   Shown: add `/.claude/rules/.local.admin.md` to the file `git rev-parse --git-path info/exclude`
   names (create it if missing), which changes no committed file; check again.
@@ -194,6 +194,6 @@ Asked in the admin's folder for a new team or an update, the admin says that the
 2. A new area: list the open proposal cards (`Todo` in `BOARD.md`, with karr `karr board`);
    the user picks one or names a new one. New projects: the survey after its question ("Scan").
 3. Build the chosen one by the three sections from "The questions, in order" on, asking only
-   what applies to it, then its `.claude/rules/.local.admin.md` and its `AREAS` row.
+   what applies to it, then its `.local.admin.md` and `AREAS` row ("An area under an admin").
 4. `ack-team check` in the area and the admin until no line is `missing`; one commit per
    folder, the card to `Done` ([team-board.md](team-board.md)); then the hand-over.

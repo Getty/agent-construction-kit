@@ -11,7 +11,7 @@ Your documents, your servers or your software: each folder gets the helpers that
 **What you get.** In each folder you work in: a few helpers with one job each (one sorts
 the receipts, one checks the sums; one changes the code, one checks it), a list of open
 work, and rules that hold for all of them. You keep talking to one Claude Code window; it
-hands each job to the right helper. With several areas, one folder on top keeps track.
+hands each job to the right helper. With several areas, an admin folder keeps track of them.
 
 **What you need.** A computer with Linux, macOS or Windows; git, installed before the kit;
 Claude Code with a Claude plan that includes it, or an account at another model provider (see
@@ -79,7 +79,7 @@ You work with it through four commands; each asks one question at a time and doe
 
 - `/agent-setup` **builds or checks the team**, from two starts. In your home folder it
   looks at what you work on, talks it through with you and builds a team in each area you
-  confirm; for several areas one folder on top keeps track of them: the admin of the area
+  confirm; for several areas an admin folder keeps track of them: the admin of the area
   that covers the rest, or else, if you want one, an assistant
   ([Start in your home folder](#start-in-your-home-folder)).
   In a project folder it reads your project, asks what it cannot read, shows a short
@@ -200,7 +200,8 @@ you keep projects somewhere, such as `~/dev`), never one repository inside anoth
 3. It says what it saw, asks what you would most like help with, one question at a time,
    and sums up what it understood. Only when you say that is right does it go on: which
    folder each area lives in, whether you work for customers, and, with two or more
-   areas, which folder is on top: the admin of your main area, or an optional assistant.
+   areas and no admin yet, which folder is on top: the admin of your main area, or an
+   optional assistant.
 4. It shows a plan with every folder on its own line and asks "Shall I build it?". Nothing
    is written until your yes.
 5. It builds the areas first, each with its team; then, where the plan holds one, the
@@ -228,19 +229,22 @@ Nothing is written into the home folder itself. With one area nothing sits above
 team is built as in a project folder (a homelab's team: an agent for each system), and an
 assistant on top is only offered where the result is thin. The assistant holds a card for
 this computer's care; that care becomes a team of its own when you want one (on Windows a
-helper for each problem that comes back), built like any other area. If an admin already exists, no second one is
-built: start Claude in its folder (`cd assistant`, or the admin's folder, then `claude`)
-and type `/agent-setup` there. The admin never edits, commits or pushes in an area: work
-for an area goes there as a card, and you start Claude in that folder to have it done. The
-one exception is a bulk job, one and the same change in several areas (a new kit version, a
-retired plugin): one yes from you covers its scope, the admin checks each area's team before
-and after and notes one line per area on its card, and it never pushes, tags or publishes.
-What the look noticed and you did not confirm, or the kit does not build yet, becomes a
-card on the admin's board: from then on, start Claude in the admin's folder, and type
-`/agent-setup` there to add a team or refresh what is there; in any folder with a team the
-kit built, `/agent-setup` typed again asks first what to refresh, and `/agent-machine` does
-the same for the machine. In the home folder itself it asks no such question: the kit's
-starters alone are no earlier setup, since `/agent-machine` offers this start at its end.
+helper for each problem that comes back), built like any other area. If one or more admins
+already exist, it lists their folders and asks: continue in one of them (start Claude in its
+folder, `cd assistant` or the admin's folder, then `claude`, and type `/agent-setup` there)
+or build a new admin beside them. Admins stand side by side as equals, each with its own
+`AREAS`; an area belongs to exactly one, and moving it to another admin asks you first. The
+admin never edits, commits or pushes in an area: work for an area goes there as a card, and
+you start Claude in that folder to have it done. The one exception is a bulk job, one and
+the same change in several areas (a new kit version, a retired plugin): one yes from you
+covers its scope, the admin checks each area's team before and after and notes one line per
+area on its card, and it never pushes, tags or publishes. What the look noticed and you did
+not confirm, or the kit does not build yet, becomes a card on the admin's board: from then
+on, start Claude in the admin's folder, and type `/agent-setup` there to add a team or
+refresh what is there; in any folder with a team the kit built, `/agent-setup` typed again
+asks first what to refresh, and `/agent-machine` does the same for the machine. In the home
+folder itself it asks no such question: the kit's starters alone are no earlier setup, since
+`/agent-machine` offers this start at its end.
 
 ## Your first team
 
@@ -637,8 +641,9 @@ What is proven, and what is not yet:
 3. Sample projects that teach the team your conventions, per-language knowledge, and
    more roles for work without code: a collector that fetches documents with the
    browser.
-4. The management hub: one admin that steers several teams from one folder, started from
-   the home folder: the area that covers the rest, or the optional assistant. Done for the
+4. The management hub: an admin that steers several teams from one folder, started from
+   the home folder: the area that covers the rest, or the optional assistant; several admins
+   can stand side by side, each with its own areas. Done for the
    admin and for software, a family and a folder without code. An area whose topic has a
    card (a homelab with an agent for each system; writing to publish; everyday Windows
    problems) is built from that card, with no real run yet. Still to come: `pipeline` (material
