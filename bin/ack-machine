@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# ack-machine: what /agent-machine sets up on the machine besides the starters.
+#   ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove]
+#   ack-machine shortcut --show
+# shortcut: on Windows, an entry in the user's start menu (%APPDATA%\Microsoft\Windows\Start
+# Menu\Programs\NAME.lnk; no admin rights) that starts Claude Code with
+# /agent-construction-kit:agent-setup: through the starter claude_with_PROVIDER.cmd with
+# --with, else claude.exe; in Windows Terminal when wt is on PATH; in FOLDER (default: the home
+# folder; a leading ~/ or ~ is the home folder). NAME defaults to "Configure agents"; pass it in
+# the user's language. The entry is written with PowerShell (WScript.Shell) and marked in its
+# description ("agent-construction-kit shortcut"): only such an entry is replaced, listed or
+# removed. --show lists the marked entries; --remove removes the entry NAME, and without --name
+# every marked entry. Output is tab separated:
+#   shortcut<TAB>created|updated|removed|absent<TAB>PATH
+#                                     the entry and what happened to it (--remove without
+#                                     --name: one removed line per entry, none when none)
+#   launch<TAB>TARGET<TAB>ARGUMENTS<TAB>FOLDER
+#                                     what the entry runs (not with --remove)
+#   shortcut<TAB>NAME<TAB>PROGRAM<TAB>ARGUMENTS<TAB>FOLDER
+#                                     --show, one line per marked entry, none when none:
+#                                     PROGRAM is claude.exe (claude.cmd) or claude_with_PROVIDER.cmd (the
+#                                     program Windows Terminal runs, when it is the target)
+#   foreign<TAB>PATH                  an entry of that name the kit did not make; left alone
+#   shortcut<TAB>skipped<TAB>OS       Linux or macOS: nothing was done
+# Exit codes: 0 ok (also skipped, and --show with no entry), 1 no PowerShell, no claude.exe or
+# starter, a missing --dir folder or PowerShell failed, 2 usage error, 3 a foreign entry of
+# that name.
+
+# The command itself is src/cmd/machine.ts, bundled into dist/ack.js and run by the
+# getty-bun starter; this file stays the entry point and the header above describes it.
+# Git for Windows may hand over a backslash path (bash 'D:\x\ack-machine').
+_slashes() { case "$OSTYPE" in msys*|cygwin*) REPLY="${1//\\//}" ;; *) REPLY="$1" ;; esac; }
+_slashes "${BASH_SOURCE[0]}"; _src="$REPLY"
+while [ -L "$_src" ]; do
+  _slashes "$(readlink "$_src")"; _t="$REPLY"
+  case "$_t" in
+    /*) _src="$_t" ;;
+    *) case "$_src" in */*) _src="${_src%/*}/$_t" ;; *) _src="./$_t" ;; esac ;;
+  esac
+done
+case "$_src" in */*) _dir="${_src%/*}" ;; *) _dir="." ;; esac
+if ! ack_root="$(cd "$_dir/.." 2>/dev/null && pwd)" || [ ! -f "$ack_root/bootstrap/getty-bun.sh" ]; then
+  echo "ack-machine: cannot find the starter next to bin/." >&2
+  echo "ack-machine: reinstall agent-construction-kit." >&2
+  exit 2
+fi
+exec sh "$ack_root/bootstrap/getty-bun.sh" run dist/ack.js machine "$@"
