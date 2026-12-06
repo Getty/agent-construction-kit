@@ -16,7 +16,7 @@ subscription (`openai.conf`) and local models `/agent-machine` sets up itself.
   `set` on the variable or the key file; the starter of step 3 says itself when it has none.
 - Address and model names come from the kit's definition of the provider, never from memory:
   `share/providers/<name>.conf` in https://github.com/Getty/agent-construction-kit, raw:
-  https://raw.githubusercontent.com/Getty/agent-construction-kit/main/share/providers/<name>.conf
+  https://raw.githubusercontent.com/Getty/agent-construction-kit/v0.11.0/share/providers/<name>.conf
   `<X>` in this file is its `X` line; a value `${X}` stands for the file's `X` line
   (`${MODEL}`, `${HAIKU_MODEL}`, ...). No file there: the provider's Claude Code guide.
 
@@ -64,7 +64,7 @@ file of step 2 and hands it on as `ANTHROPIC_AUTH_TOKEN`; the starter holds no k
 Fill in the template's `<...>`; leave out each line whose definition line is missing, and
 `export ANTHROPIC_API_KEY=''` without `API_KEY_EMPTY=1`. Cannot write files yourself (a chat
 in a browser)? "Without file access" (and what each line becomes) in
-[setup-provider-more.md](https://github.com/Getty/agent-construction-kit/blob/main/docs/setup-provider-more.md).
+[setup-provider-more.md](https://github.com/Getty/agent-construction-kit/blob/v0.11.0/docs/setup-provider-more.md).
 Linux, macOS: the file `~/.local/bin/claude_with_<name>`, then `chmod +x` on it:
 
 ```bash

@@ -238,7 +238,7 @@ class SkillIndexTest(unittest.TestCase):
             self.assertIn(words, trust)
         search = squash(read(REFS / "skill-search.md"))
         self.assertIn("a source added from the index offers only what the index lists", search)
-        # review B-L2: skilletor rc.4 takes the folders on `add` (`--path`, repeatable); no hand edit
+        # review B-L2: skilletor 0.11.0 takes the folders on `add` (`--path`, repeatable); no hand edit
         # of skilletor.json, which a weak model skips (mutation: bring back "by hand")
         head = squash("\n".join(l.lstrip("# ") for l in read(INDEX).splitlines() if l.startswith("#")))
         for text in (search, head):

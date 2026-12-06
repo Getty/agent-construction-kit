@@ -13,14 +13,16 @@ the receipts, one checks the sums; one changes the code, one checks it), a list 
 work, and rules that hold for all of them. You keep talking to one Claude Code window; it
 hands each job to the right helper. With several areas, one folder on top keeps track.
 
-**What you need.** A computer with Linux, macOS or Windows; Claude Code with a Claude plan
-that includes it, or an account at another model provider (see
-**[SETUP-PROVIDER.md](SETUP-PROVIDER.md)** below); git, which the setup helps you install.
+**What you need.** A computer with Linux, macOS or Windows; git, installed before the kit;
+Claude Code with a Claude plan that includes it, or an account at another model provider (see
+**[SETUP-PROVIDER.md](SETUP-PROVIDER.md)** below).
 
-**Three steps.**
+**Three steps.** First git and Claude Code ([Before you start](#before-you-start)). No
+Claude plan, only a provider account: take [Without a Claude plan](#without-a-claude-plan) first.
 
 1. Install the kit in Claude Code: three lines ([Install](#install)).
-2. Open a terminal, start `claude` in your home folder and type `/agent-setup`.
+2. Open a terminal, start `claude` (or your `claude_with_<name>`) in your home folder and
+   type `/agent-setup`.
 3. Answer its questions, one at a time; read its short plan and say yes. After `/exit` and a
    new start of Claude Code your helpers are there.
 
@@ -99,18 +101,53 @@ short name works as long as no other plugin uses it.
 
 ## Before you start
 
+- git, installed before the install lines below: Claude Code needs it to add the
+  marketplace, so nothing of the kit runs before it and the kit cannot install it for you.
+  Linux: Debian and Ubuntu `sudo apt install git`, Fedora `sudo dnf install git`. macOS:
+  `git --version` in a terminal offers the Command Line Tools when git is missing. Windows:
+  [Git for Windows](https://git-scm.com/downloads/win), installed first: the kit's commands
+  run in its bash.
 - [Claude Code](https://code.claude.com/docs/en/setup), installed and signed in. In a
   terminal on Linux and macOS: `curl -fsSL https://claude.ai/install.sh | bash`; on
   Windows in PowerShell: `irm https://claude.ai/install.ps1 | iex`. Then start `claude`
-  and sign in (with a provider instead: **[SETUP-PROVIDER.md](SETUP-PROVIDER.md)**).
-- git. On Windows, [Git for Windows](https://git-scm.com/downloads/win), installed first:
-  the kit's commands run in its bash. On Linux and macOS the setup helps you install git
-  if it is missing.
+  and sign in (no Claude plan: [Without a Claude plan](#without-a-claude-plan), with
+  **[SETUP-PROVIDER.md](SETUP-PROVIDER.md)**).
 - The internet at the first start: the kit's first command fetches its runtime (Bun) into
-  `~/.getty`, once; nothing else needs to be installed for it.
+  `~/.getty`, once. On Linux that download needs `curl` or `wget`, and one of Info-ZIP
+  `unzip`, `bsdtar` or `python3` to unpack it. A minimal system can lack all three: the
+  first command then stops with a `getty-bun:` line naming them; install one (Debian and
+  Ubuntu: `sudo apt install unzip`) and run it again. macOS and Windows bring what it needs.
+
+On a fresh Debian or Ubuntu, `sudo apt install git curl unzip` covers git, the Claude Code
+installer and the first start.
 
 What the plugin the kit brings along still needs, and what is proven so far:
 [Status](#status).
+
+## Without a Claude plan
+
+For someone with an account at another model provider and no Claude subscription. The
+providers that ship are in [Providers](#providers); each of them except `openai` needs an
+account there and an API key.
+
+1. Install git and Claude Code as in [Before you start](#before-you-start); skip the
+   sign-in.
+2. Give the AI you already use (a chat is enough) the link
+   `https://raw.githubusercontent.com/Getty/agent-construction-kit/v0.11.0/SETUP-PROVIDER.md`
+   with "Set me up by this file", or follow the file yourself.
+3. You end up with a starter `claude_with_<name>` in `~/.local/bin` (Windows:
+   `%USERPROFILE%\.local\bin`) and a key file `~/.config/agent-construction-kit/<name>.env`
+   (Windows: `%USERPROFILE%\.config\agent-construction-kit\<name>.env`). You paste the key
+   into that file yourself, in an editor; it never goes into a chat.
+4. Start `claude_with_<name>` in a new terminal and type the three lines of
+   [Install](#install) there.
+5. `/agent-machine` later replaces that starter with its own, of the same name. Always
+   start Claude Code with `claude_with_<name>`, never with plain `claude`, which runs
+   without the provider.
+
+A ChatGPT subscription (`openai`) or a local model is set up by `/agent-machine` after the
+kit is installed. With a Claude plan, install the kit and run it; without one, set up a
+provider by SETUP-PROVIDER.md first.
 
 ## Install
 
@@ -127,10 +164,10 @@ If Claude Code asks where to install it, choose the user scope; in a terminal th
 works from your home folder across all your folders; installed for one project it would
 be missing everywhere else.
 
-One install brings the plugins an agent team builds on: this kit, skilletor, which
-installs skills and rules into a project and keeps them current, and superpowers, which
-the kit needs to plan, brainstorm and check a team. Claude Code installs both along with
-the kit. If `/agent-setup` does not appear after that, superpowers is missing: type
+One install brings the plugins an agent team builds on: with the kit, Claude Code installs
+skilletor, which installs skills and rules into a project and keeps them current, and
+superpowers, which the kit needs to plan, brainstorm and check a team. If `/agent-setup`
+does not appear after that, superpowers is missing: type
 `/plugin install superpowers`, then `/reload-plugins` (why, and Codex and Hermes:
 [Dependencies, Codex and Hermes](#dependencies-codex-and-hermes)). `/reload-plugins` makes
 the new plugin available at once; restarting Claude Code does the same. Then type
@@ -484,8 +521,7 @@ What it can set up:
 
 Nothing is installed or changed without your yes. A few things are yours to do: you
 paste each API key into a text editor that opens for it, you sign in to ChatGPT in your
-browser if you want OpenAI models, and on Linux you may have to install git in a
-terminal window, as that asks for your password.
+browser if you want OpenAI models.
 
 ## Providers
 
@@ -698,14 +734,13 @@ in the plugin's `bin/` folder:
 
 ## Dependencies, Codex and Hermes
 
-The kit declares skilletor and superpowers as dependencies. Claude Code installs
-superpowers, a plugin of another marketplace (the built-in `anthropic-plugin-directory`),
-only when the marketplace that lists the kit allows it (`allowCrossMarketplaceDependenciesOn`)
-or you have installed it yourself. The kit is listed in the `getty` marketplace
-(`https://github.com/Getty/marketplace.git`); whether superpowers comes along depends on
-that allowance there. Without superpowers the kit
-does not load on Claude Code, so none of its commands can offer it: install it yourself
-(`claude plugin install superpowers`, then `/reload-plugins`).
+The kit declares skilletor and superpowers as dependencies, and Claude Code installs both
+with the kit. superpowers is a plugin of another marketplace (the built-in
+`anthropic-plugin-directory`); Claude Code installs such a plugin only when the marketplace
+that lists the kit allows it (`allowCrossMarketplaceDependenciesOn`), and the `getty`
+marketplace (`https://github.com/Getty/marketplace.git`) does. Without superpowers the kit
+does not load on Claude Code, so none of its commands can offer it: if it is missing all
+the same, install it yourself (`claude plugin install superpowers`, then `/reload-plugins`).
 
 On Codex and Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the
 brainstorming runs much worse; install superpowers there yourself
@@ -721,6 +756,20 @@ That file hands its arguments to cmd.exe, which acts on `&`, `|`, `^` and `%` in
 from PowerShell or cmd put such an argument in quotes (`"a & b"`), or start the starter
 from Git Bash, which passes arguments unchanged. Quotes do not protect `%NAME%`; for a
 text with `%` use Git Bash.
+
+## Updates
+
+Fixes come as 0.11.x through the `getty` marketplace. Claude Code keeps auto-update off
+for marketplaces that are not Anthropic's; to turn it on, type `/plugin`, open the
+Marketplaces tab, select `getty` and enable auto-update. Or update by hand, in a terminal:
+
+```
+claude plugin marketplace update getty
+claude plugin update agent-construction-kit@getty
+claude plugin update skilletor@getty
+```
+
+Then start Claude Code again, or type `/reload-plugins` in a running session.
 
 ## Remove everything
 

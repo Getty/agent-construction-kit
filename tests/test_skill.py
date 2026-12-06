@@ -538,8 +538,10 @@ class SkillTest(Sandbox):
         # one machine or person
         # Getty/skills and Getty/karr are skilletor sources, named `getty` and `karr`;
         # the house rules and their bundle carry the names that source gives them
-        # `~/.getty` is where the shared runtime getty-bun lives
-        allowed = ("github.com/Getty/", "marketplace:getty",
+        # `~/.getty` is where the shared runtime getty-bun lives; the raw link of
+        # SETUP-PROVIDER.md and the update command of the marketplace are public too
+        allowed = ("github.com/Getty/", "githubusercontent.com/Getty/", "marketplace update getty",
+                   "marketplace:getty",
                    "Getty/skills", "Getty/karr", "@getty", '"getty"', "`getty`", "getty=",
                    "getty-bun", "`~/.getty`")
         files = [p for top in ("skills", "share") for p in (ROOT / top).rglob("*") if p.is_file()]
@@ -1540,7 +1542,9 @@ class SkillTest(Sandbox):
         # variable of the table is in both starter templates (mutation: drop it from the table or a block).
         # crosscheck fix 2: the table lives in the help file the guide links, read on demand (L8)
         more = ROOT / "docs" / "setup-provider-more.md"
-        self.assertIn("https://github.com/Getty/agent-construction-kit/blob/main/docs/setup-provider-more.md", raw)
+        # release 0.11.0: both links of the guide point at the release tag, not at main
+        self.assertRegex(raw, r"https://github\.com/Getty/agent-construction-kit/blob/v\d+\.\d+\.\d+/docs/setup-provider-more\.md")
+        self.assertRegex(raw, r"https://raw\.githubusercontent\.com/Getty/agent-construction-kit/v\d+\.\d+\.\d+/share/providers/<name>\.conf")
         table = read(more)
         self.assertIn("| `UNKNOWN_MODEL_WINDOW` | `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` |", table)
         for words in ("## Which variable each line becomes", "## Without file access", "## The first start"):

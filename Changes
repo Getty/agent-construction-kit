@@ -2,6 +2,59 @@ Revision history for agent-construction-kit
 
 {{$NEXT}}
 
+0.11.0    2026-12-06 06:57:18Z
+    - First release, in the getty marketplace beside the other Getty plugins
+      at the same version. With git installed first: /plugin marketplace add
+      https://github.com/Getty/marketplace.git, then /plugin install
+      agent-construction-kit@getty in the user scope; Claude Code installs
+      skilletor and superpowers with it. The README walks through the start
+      without a Claude plan (SETUP-PROVIDER.md) and through updates. The
+      release candidates below are the test rounds that led here.
+    - Four commands, typed by you and never started by Claude on its own:
+      /agent-machine sets up the machine, /agent-setup builds a team for a
+      folder or, from the home folder, a team per area with an admin on top,
+      /agent-tune reviews past work of a team and only proposes changes,
+      /agent-feedback writes a redacted export of the kit's sessions that
+      stays on this machine.
+    - /agent-setup talks before it builds: a scan by names and dates, file
+      contents only after a yes per area, "This is what I understood" and
+      your yes, one question at a time through the question dialog, every
+      choice not taken with its reason, superpowers brainstorming and a short
+      plan, a list of proposed agents to tick. Nothing is written before the
+      yes to the plan.
+    - What a team gets: agents that name their skills, a project skill,
+      rules, a board (BOARD.md, or karr after a yes), the CLAUDE.md section
+      and a check of the result (ack-team check). Folders without code get a
+      reading check instead of tests, or the light form with one helper.
+      Topic cards (researcher, homelab, software, documents, Windows care and
+      more) shape the plan; the setup decisions and their reasons go into the
+      ACK file (.ack.md), never keys or client data.
+    - The home start: ack-survey lists what lies below the home folder by
+      names only, AREAS rows may be private, and the admin looks after this
+      computer. On Windows teams live under the profile, never in a OneDrive
+      folder, and each team can get a Start-menu entry (ack-machine
+      shortcut).
+    - Skills from outside: sources are shown (who, revision, licence) and
+      pinned before anything is installed; share/skill-index.yaml lists 13
+      collections read at a pinned commit, offered only for a named gap and
+      bound with skilletor add --path.
+    - Model providers: a starter claude_with_<name> per provider
+      (ack-wrappers, claude-with), definitions for twelve providers, OpenAI
+      through claude-code-proxy (ack-proxy), local model servers.
+      SETUP-PROVIDER.md sets one up for a person without a Claude account;
+      ack-wrappers later replaces it, keeping a .bak. Keys are never asked
+      for, read or shown.
+    - ack-doctor checks the machine and changes nothing; ack-repo reads a
+      folder, creates its repository and a copy on a second drive.
+    - The commands are TypeScript on Getty's shared Bun runtime: starters
+      from agent-bun-runtime 0.3.0, Bun 1.4.5. The first command downloads
+      Bun into ~/.getty with curl or wget and unpacks it with the first usable
+      of Info-ZIP unzip, bsdtar or python3; with none of them it stops with a
+      getty-bun: line naming them. The kit needs no Node.js or Python of its
+      own.
+    - Linux, macOS and Windows (with Git for Windows): the automated tests
+      pass on all three; live runs so far only on Linux.
+
 1.0.0-rc.3     2026-12-05 17:47:01Z
     - Beta release candidate for the getty-next marketplace; 1.0.0 follows
       after the beta.
