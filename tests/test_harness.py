@@ -27,8 +27,13 @@ class HarnessTest(Sandbox):
         for name in outer:
             self.assertNotIn(name, env)
             self.assertNotIn(name + "=", r.stdout)
-        # setUp itself built the sandbox environment from the clean outer one
-        self.assertEqual(setup_env, sandbox_env(self.home, self.fakebin))
+        # setUp itself built the sandbox environment from the clean outer one; only GETTY_HOME
+        # differs: the sandbox has its own (c105), the real one would leak its upgrade log in
+        fresh = sandbox_env(self.home, self.fakebin)
+        if os.name != "nt":
+            self.assertEqual(setup_env["GETTY_HOME"], str(self.getty))
+            fresh["GETTY_HOME"] = setup_env["GETTY_HOME"]
+        self.assertEqual(setup_env, fresh)
 
     def test_fakebin_is_outside_home(self):
         self.assertNotIn(self.home, self.fakebin.parents)

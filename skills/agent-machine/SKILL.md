@@ -9,7 +9,7 @@ disable-model-invocation: true
 End state: the machine is ready for agent teams and, if the user wants other model
 services, one working `claude_with_<name>` starter per service (a ChatGPT subscription,
 DeepSeek, a local model); they need to know nothing about the kit. Open a reference when
-its step names it, not before. Steps 0 and 1, then offer `/agent-setup`. Typed in any
+its step names it, not before. Steps 0 to 2, then offer `/agent-setup`. Typed in any
 folder, a project's subfolder too, it checks the machine the same way: the folder changes
 nothing here.
 
@@ -87,14 +87,32 @@ fetch, no search in the kit's files or the machine's configuration.
 The kit was here before (a `wrapper:<name>` line with `ok`: a starter it made): an update.
 Before machine.md, first one question: what to refresh now: the plugins, a starter (named:
 test it, its permissions, its key), a new model service, the Start-menu entry (Windows:
-`ack-machine shortcut --show` names it), or everything checked once; then only the steps that
-way needs, and the same end as below.
+`ack-machine shortcut --show` names it), the daily update (its state from
+`ack-machine upgrade --status`: a schedule or none, the last run ok, with warnings or failed,
+its date, a login warning), or everything checked once; then only the steps that way needs,
+and the same end as below.
 
 [references/machine.md](references/machine.md) from its step 1 (it opens
 [references/openai-proxy.md](references/openai-proxy.md) and [references/other-services.md](references/other-services.md)
-where they apply), then one line per starter (above); on Windows, step 5 of machine.md (a
-Start-menu entry); then the offer of a team: "Shall I also build a team of agents for one of
-your projects? I recommend it." Claude cannot start a command, so the user types it:
-`/agent-setup` (in full `/agent-construction-kit:agent-setup`). For this folder: if a plugin
-was installed, they type `/reload-plugins` first. Another folder: they type `/exit`, then
+where they apply); on Windows, step 5 of machine.md (a Start-menu entry); then Step 2.
+
+## Step 2: the daily update
+
+Run `ack-machine upgrade --status` (it changes nothing); its lines and next steps (a schedule
+already there, no scheduler, the Linux linger hint): step 6 of machine.md. No schedule yet: ask
+"Should this computer update Claude Code, the plugins and the skills by itself every day? I
+recommend yes." in the user's language, and before the question one sentence: the method
+(Windows Task Scheduler, a systemd user timer, a launchd agent), the time (04:00 suggested),
+what runs (Claude Code, the plugins, the skills through skilletor), where the log is (the `log`
+line, by default `upgrade.log` below `~/.getty`) and how to remove it (they ask in any
+session; you run `ack-machine upgrade --remove`). Set it up only after their yes:
+`ack-machine upgrade --schedule` (another time: `--schedule=<HH:MM>`). Never a Claude Code
+mechanism for it (no scheduled tasks or routines of Claude, no `/loop`, no hooks, no Claude
+session as the clock): those need a valid login and a session, while the update must run with
+an expired login too and report exactly that.
+
+Then one line per starter (above), and the offer of a team: "Shall I also build a team of
+agents for one of your projects? I recommend it." Claude cannot start a command, so the user
+types it: `/agent-setup` (in full `/agent-construction-kit:agent-setup`). For this folder: if a
+plugin was installed, they type `/reload-plugins` first. Another folder: they type `/exit`, then
 `cd "<folder>"` and the start command there, then `/agent-setup`.

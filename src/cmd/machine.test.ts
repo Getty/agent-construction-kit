@@ -125,7 +125,7 @@ describe("ack machine shortcut", () => {
       expect(r.err).toContain(`ack-machine: usage: ${USAGE}`);
     }
     expect(USAGE).toBe(
-      "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show",
+      "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show | upgrade [--no-plugins] [--schedule[=HH:MM]] | upgrade --remove | upgrade --status",
     );
     for (const name of ["a/b", "a\\b", "x:y", "q?", "end.", "end ", "CON"]) {
       const r = await machine("win32", ["shortcut", "--name", name]);

@@ -3,6 +3,9 @@
 #   ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove]
 #   ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER]
 #   ack-machine shortcut --show
+#   ack-machine upgrade [--no-plugins] [--schedule[=HH:MM]]
+#   ack-machine upgrade --remove
+#   ack-machine upgrade --status
 # shortcut: on Windows, an entry in the user's start menu (%APPDATA%\Microsoft\Windows\Start
 # Menu\Programs\NAME.lnk; no admin rights) that starts Claude Code with
 # /agent-construction-kit:agent-setup: through the starter claude_with_PROVIDER.cmd with
@@ -32,6 +35,50 @@
 # Exit codes: 0 ok (also skipped, and --show with no entry), 1 no PowerShell, no claude.exe or
 # starter, a missing --dir folder or PowerShell failed, 2 usage error, 3 a foreign entry of
 # that name.
+#
+# upgrade: the daily update of Claude Code, its plugins and the skills (claude update, the
+# plugin updates, skilletor sync), built on @getty/agent-bun-runtime/upgrade; --no-plugins
+# leaves the plugins alone. Without an option it runs once now: the core's own lines (a
+# timestamp, one line per step, `upgrade: ok`, `upgrade: ok with warnings` or `upgrade: FAILED`)
+# go to stdout and to GETTY_HOME/logs/upgrade.log, then the stable copy is refreshed. The stable
+# copy is GETTY_HOME/ack-upgrade (GETTY_HOME as the getty-bun starters take it: the variable,
+# else ~/.getty, on Windows %USERPROFILE%\.getty): bootstrap/getty-bun.sh, .ps1, .cmd and
+# dist/upgrade.js, the files a schedule runs, so it points neither into the plugin cache nor at
+# a versioned Bun. A run of that copy takes the folder above it as GETTY_HOME (its starter still
+# keeps Bun under ~/.getty/runtimes). --schedule writes the copy from this plugin and installs
+# a daily run of it at HH:MM (default 04:00) local time: a systemd user timer on Linux
+# (without linger the core names `loginctl enable-linger USER` on stderr and never runs it), a
+# launchd agent on macOS, a schtasks task on Windows, each named getty-bun-upgrade. A run
+# refreshes the copy from the installed plugin (`claude plugin list --json`) only when that
+# one has all four files, else it keeps the copy. --remove takes the schedule and the copy away
+# and keeps the log. --status changes nothing. --remove and --status take no other option. The
+# core's own lines pass through; the lines added here are tab separated:
+#   copy<TAB>written<TAB>DIR          --schedule: the stable copy, written from this plugin
+#   schedule<TAB>installed<TAB>METHOD<TAB>HH:MM
+#                                     --schedule: METHOD is systemd, launchd or schtasks
+#   runs<TAB>COMMAND                  --schedule: what the schedule runs (an argument with a
+#                                     blank in double quotes)
+#   log<TAB>PATH                      --schedule, --status: the log of the runs
+#   schedule<TAB>no-method<TAB>REASON --schedule where no scheduler works (Linux without a
+#                                     systemd user manager, macOS without launchctl, Windows
+#                                     without schtasks): nothing is scheduled, the copy is
+#   manual<TAB>COMMAND                still written and COMMAND runs it by hand
+#   schedule<TAB>removed|absent<TAB>METHOD
+#   copy<TAB>removed|absent<TAB>DIR   --remove
+#   schedule<TAB>yes|no|no-method<TAB>METHOD<TAB>HH:MM
+#                                     --status; - where unknown
+#   last-run<TAB>ok|warn|failed|none<TAB>DATE<TAB>DETAIL
+#                                     --status: the last run in the log; DATE its timestamp,
+#                                     DETAIL its warn and failed steps (the claude auth warning
+#                                     in its words), joined by " | "; - for none
+#   copy<TAB>refreshed|kept|absent<TAB>DETAIL
+#                                     a run without option, last: refreshed (DIR from the
+#                                     installed plugin), kept (DIR: why) or absent (DIR; no
+#                                     copy, as nothing was scheduled)
+# Exit codes of upgrade: a run, the core's (0 every step passed, 1 one failed; a refresh that
+# keeps the copy never counts); --schedule 0 installed, 1 the copy or the core failed, 2 usage
+# error, 3 no method; --remove 0, 1 the core could not remove the schedule (the copy then
+# stays); --status 0.
 
 # The command itself is src/cmd/machine.ts, bundled into dist/ack.js and run by the
 # getty-bun starter; this file stays the entry point and the header above describes it.

@@ -84,6 +84,14 @@ type them. For the curious, they sit in the plugin's `bin/` folder:
   ack-machine shortcut --open --dir "C:\Users\sam\tax-2026" --name "Open tax-2026"
   ```
 
+  `ack-machine upgrade` runs the daily update of Claude Code, its plugins and the skills
+  once; `--schedule[=HH:MM]` sets it up with the system's scheduler (default 04:00),
+  `--status` shows the schedule and how the last run went, `--remove` takes it away again:
+
+  ```
+  ack-machine upgrade --status
+  ```
+
 - `ack-feedback` lists the kit's sessions and writes the export described in
   [Give feedback](feedback.md#give-feedback); it changes no other file:
 

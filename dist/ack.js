@@ -1,11 +1,11 @@
 // @bun
 // src/ack.ts
-import { mkdtempSync as mkdtempSync2, rmSync as rmSync4 } from "fs";
+import { mkdtempSync as mkdtempSync2, rmSync as rmSync6 } from "fs";
 import { tmpdir as tmpdir2 } from "os";
-import { dirname as dirname5, join as join8 } from "path";
+import { dirname as dirname7, join as join10 } from "path";
 
 // src/cmd/team.ts
-import { accessSync as accessSync3, constants as constants4, existsSync as existsSync3, lstatSync as lstatSync3, readdirSync as readdirSync5, readFileSync as readFileSync7, statSync as statSync9, writeSync as writeSync3 } from "fs";
+import { accessSync as accessSync3, constants as constants4, existsSync as existsSync6, lstatSync as lstatSync3, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync as statSync10, writeSync as writeSync4 } from "fs";
 import { spawnSync as spawnSync6 } from "child_process";
 
 // src/lib/errors.ts
@@ -880,15 +880,15 @@ function exists2(p) {
 }
 // src/cmd/feedback.ts
 import { spawnSync as spawnSync5 } from "child_process";
-import { closeSync as closeSync4, fchmodSync, existsSync as existsSync2, openSync as openSync4, readdirSync as readdirSync4, readFileSync as readFileSync6, realpathSync as realpathSync4, statSync as statSync8, writeSync as writeSync2 } from "fs";
+import { closeSync as closeSync4, fchmodSync, existsSync as existsSync5, openSync as openSync4, readdirSync as readdirSync4, readFileSync as readFileSync8, realpathSync as realpathSync4, statSync as statSync9, writeSync as writeSync3 } from "fs";
 import { isIPv6 } from "net";
 import * as os from "os";
-import { basename, join as join4 } from "path";
+import { basename, join as join7 } from "path";
 
 // src/cmd/doctor.ts
 import { spawnSync as spawnSync4 } from "child_process";
-import { accessSync as accessSync2, constants as constants2, readFileSync as readFileSync4, realpathSync as realpathSync2, statSync as statSync6 } from "fs";
-import { join as join2 } from "path";
+import { accessSync as accessSync2, constants as constants2, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync7 } from "fs";
+import { join as join5 } from "path";
 
 // src/cmd/sysio.ts
 import { writeSync } from "fs";
@@ -910,6 +910,868 @@ var stdio = {
   out: (text) => put(1, text),
   err: (text) => put(2, text)
 };
+
+// src/cmd/upgrade.ts
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync5, renameSync, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
+import { dirname as dirname3, join as join4, resolve as resolve2 } from "path";
+
+// node_modules/@getty/agent-bun-runtime/dist/upgrade.js
+import { homedir as homedir2 } from "os";
+import { posix, win32 } from "path";
+var lastLine = (s) => s.trim().split(/\r?\n/).pop() ?? "";
+function parsePluginList(json) {
+  let v;
+  try {
+    v = JSON.parse(json);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(v))
+    return [];
+  return v.filter((e) => typeof e?.id === "string");
+}
+var isBuiltin = (id) => id.endsWith("@builtin");
+function pluginsToUpdate(list) {
+  const ids = list.filter((e) => e.enabled !== false && (e.scope ?? "user") === "user" && !isBuiltin(e.id)).map((e) => e.id);
+  return [...new Set(ids)];
+}
+var DAY = 24 * 60 * 60 * 1000;
+function authStatus(out, now) {
+  const from = out.indexOf("{");
+  const to = out.lastIndexOf("}");
+  const span = from >= 0 && to > from;
+  let v;
+  try {
+    v = span ? JSON.parse(out.slice(from, to + 1)) : undefined;
+  } catch {
+    v = undefined;
+  }
+  const rest = span ? out.slice(0, from) + out.slice(to + 1) : out;
+  const unread = { status: "warn", detail: `could not read claude auth status: ${lastLine(rest) || (span ? "unexpected JSON" : "no output")}` };
+  if (typeof v !== "object" || v === null)
+    return unread;
+  const a = v;
+  const login = "run: claude auth login";
+  if (a.loggedIn === false)
+    return { status: "warn", detail: `not logged in; ${login}` };
+  if (a.loggedIn !== true)
+    return unread;
+  if (a.loginExpiresAt == null) {
+    return typeof a.authMethod === "string" ? { status: "ok", detail: `logged in (${a.authMethod}), no expiry` } : unread;
+  }
+  const at = typeof a.loginExpiresAt === "string" ? Date.parse(a.loginExpiresAt) : Number.NaN;
+  if (Number.isNaN(at))
+    return unread;
+  const day = new Date(at).toISOString().slice(0, 10);
+  if (at <= now.getTime())
+    return { status: "warn", detail: `login expired ${day}; ${login}` };
+  if (at - now.getTime() < 5 * DAY)
+    return { status: "warn", detail: `login expires ${day}; ${login}` };
+  return { status: "ok", detail: `logged in until ${day}` };
+}
+async function versionOf(run, cmd) {
+  const r = await run(cmd, ["--version"]);
+  return r.code === 0 ? lastLine(r.out) : "unknown";
+}
+async function runUpgrade(opts) {
+  const { run } = opts;
+  const has = opts.has ?? (async (c) => (await run(c, ["--version"])).code !== 127);
+  const steps = [];
+  const versionsBefore = {};
+  const versionsAfter = {};
+  const add = (name, status, detail) => {
+    steps.push({ name, status, detail });
+  };
+  const haveClaude = await has("claude");
+  const haveSkilletor = await has("skilletor");
+  if (!haveClaude) {
+    add("claude update", "failed", "claude is not on PATH");
+    add("plugins", "skipped", "claude is not on PATH");
+  } else {
+    const auth = authStatus((await run("claude", ["auth", "status", "--json"])).out, opts.now ?? new Date);
+    add("claude auth", auth.status, auth.detail);
+    versionsBefore.claude = await versionOf(run, "claude");
+    const u = await run("claude", ["update"]);
+    add("claude update", u.code === 0 ? "ok" : "failed", lastLine(u.out));
+    if (opts.noPlugins) {
+      add("plugins", "skipped", "disabled by --no-plugins");
+    } else {
+      const m = await run("claude", ["plugin", "marketplace", "update"]);
+      add("marketplace update", m.code === 0 ? "ok" : "failed", lastLine(m.out));
+      const listed = await run("claude", ["plugin", "list", "--json"]);
+      const entries = listed.code === 0 ? parsePluginList(listed.out) : [];
+      if (listed.code !== 0)
+        add("plugin list", "failed", lastLine(listed.out));
+      for (const e of entries)
+        if (!isBuiltin(e.id))
+          versionsBefore[e.id] = e.version ?? "unknown";
+      for (const id of pluginsToUpdate(entries)) {
+        const r = await run("claude", ["plugin", "update", id, "--scope", "user"]);
+        add(`plugin update ${id}`, r.code === 0 ? "ok" : "failed", lastLine(r.out));
+      }
+      const after = await run("claude", ["plugin", "list", "--json"]);
+      for (const e of parsePluginList(after.out))
+        if (!isBuiltin(e.id))
+          versionsAfter[e.id] = e.version ?? "unknown";
+    }
+    versionsAfter.claude = await versionOf(run, "claude");
+  }
+  const scope = ["sync", "--scope", "user"];
+  let sync = haveSkilletor ? ["skilletor", scope] : null;
+  if (!sync && haveClaude) {
+    const listed = await run("claude", ["plugin", "list", "--json"]);
+    const sk = parsePluginList(listed.out).find((e) => e.id.startsWith("skilletor@") && e.installPath);
+    if (sk?.installPath) {
+      const root = sk.installPath.replace(/\\/g, "/");
+      sync = (opts.platform ?? process.platform) === "win32" ? ["powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", `${root}/bootstrap/getty-bun.ps1`, "run", "dist/skilletor.js", ...scope]] : ["sh", [`${root}/bootstrap/getty-bun.sh`, "run", "dist/skilletor.js", ...scope]];
+    }
+  }
+  if (!sync) {
+    add("skilletor sync", "failed", "skilletor is not on PATH and no skilletor plugin is installed; install the skilletor plugin and run /reload-plugins");
+  } else {
+    if (haveSkilletor)
+      versionsBefore.skilletor = await versionOf(run, "skilletor");
+    const s = await run(sync[0], sync[1]);
+    const untrusted = s.out.split(`
+`).map((l) => l.trim()).filter((l) => l.startsWith("trust:"));
+    if (s.code !== 0)
+      add("skilletor sync", "failed", lastLine(s.out));
+    else if (untrusted.length > 0)
+      add("skilletor sync", "warn", untrusted.join(" | "));
+    else
+      add("skilletor sync", "ok", lastLine(s.out));
+    if (haveSkilletor)
+      versionsAfter.skilletor = await versionOf(run, "skilletor");
+  }
+  return { steps, versionsBefore, versionsAfter, ok: steps.every((s) => s.status !== "failed") };
+}
+function formatReport(r) {
+  const out = r.steps.map((s) => `${s.status.padEnd(7)} ${s.name}${s.detail ? ` - ${s.detail}` : ""}`);
+  for (const k of Object.keys(r.versionsAfter)) {
+    const a = r.versionsBefore[k] ?? "-";
+    const b = r.versionsAfter[k];
+    if (a !== b)
+      out.push(`changed ${k}: ${a} -> ${b}`);
+  }
+  const warned = r.steps.some((s) => s.status === "warn");
+  out.push(!r.ok ? "upgrade: FAILED" : warned ? "upgrade: ok with warnings" : "upgrade: ok");
+  return out.join(`
+`);
+}
+var NAME = "getty-bun-upgrade";
+var TR_MAX = 261;
+function quoteWin(a) {
+  return /[\s"]/.test(a) ? `"${a.replace(/"/g, "\\\"")}"` : a;
+}
+var unitEscape = (a) => a.replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/%/g, "%%");
+var quoteUnit = (a) => /^[\w@+=:,./-]+$/.test(a) ? a : `"${unitEscape(a)}"`;
+var xml = (a) => a.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var isTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+function schedulePlan(o) {
+  const time = o.time ?? "04:00";
+  if (!isTime(time))
+    throw new Error(`time must be HH:MM, got ${time}`);
+  const name = o.name ?? NAME;
+  if (o.platform === "win32") {
+    const tr = o.command.map(quoteWin).join(" ");
+    if (tr.length > TR_MAX) {
+      throw new Error(`the scheduled command is ${tr.length} characters, schtasks /TR allows ${TR_MAX}: the install path is too long for schtasks`);
+    }
+    return {
+      files: [],
+      reset: [],
+      commands: [["schtasks", "/Create", "/F", "/SC", "DAILY", "/ST", time, "/TN", name, "/TR", tr]],
+      remove: [["schtasks", "/Delete", "/F", "/TN", name]],
+      removeAfter: []
+    };
+  }
+  if (o.platform === "darwin") {
+    const label = `com.getty.${name}`;
+    const [h, m] = time.split(":").map(Number);
+    const args = o.command.map((a) => `    <string>${xml(a)}</string>`).join(`
+`);
+    const env = o.path === undefined ? "" : `
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(o.path)}</string></dict>`;
+    const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${xml(label)}</string>
+  <key>ProgramArguments</key>
+  <array>
+${args}
+  </array>${env}
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>${h}</integer><key>Minute</key><integer>${m}</integer></dict>
+</dict>
+</plist>
+`;
+    const path = `Library/LaunchAgents/${label}.plist`;
+    const abs = `${o.home ?? homedir2()}/${path}`;
+    return {
+      files: [{ path, content: plist }],
+      reset: [["launchctl", "unload", abs]],
+      commands: [["launchctl", "load", "-w", abs]],
+      remove: [["launchctl", "unload", "-w", abs]],
+      removeAfter: []
+    };
+  }
+  const exec = o.command.map((a, i) => i === 0 ? quoteUnit(a) : quoteUnit(a).replace(/\$/g, "$$$$")).join(" ");
+  const env = o.path === undefined ? "" : `Environment="PATH=${unitEscape(o.path)}"
+`;
+  const service = `[Unit]
+Description=getty-bun daily upgrade
+
+[Service]
+Type=oneshot
+${env}ExecStart=${exec}
+`;
+  const timer = `[Unit]
+Description=getty-bun daily upgrade
+
+[Timer]
+OnCalendar=*-*-* ${time}:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`;
+  return {
+    files: [
+      { path: `.config/systemd/user/${name}.service`, content: service },
+      { path: `.config/systemd/user/${name}.timer`, content: timer }
+    ],
+    reset: [],
+    commands: [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", `${name}.timer`]],
+    remove: [["systemctl", "--user", "disable", "--now", `${name}.timer`]],
+    removeAfter: [["systemctl", "--user", "daemon-reload"]]
+  };
+}
+function pathForSchedule(path, env, platform) {
+  const sep = platform === "win32" ? ";" : ":";
+  const norm = (p) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const config = env.CLAUDE_CONFIG_DIR ? `${norm(env.CLAUDE_CONFIG_DIR)}/plugins/cache` : undefined;
+  const cached = (entry) => {
+    const e = norm(entry);
+    if (e.includes("/.claude/plugins/cache/") || e.endsWith("/.claude/plugins/cache"))
+      return true;
+    return config !== undefined && (e === config || e.startsWith(`${config}/`));
+  };
+  return path.split(sep).filter((e) => !cached(e)).join(sep);
+}
+function scheduledCommand(o) {
+  const win = o.platform === "win32";
+  const p = win ? win32 : posix;
+  const script = p.resolve(o.script);
+  for (let dir = p.dirname(script);; dir = p.dirname(dir)) {
+    const file = p.join(dir, "bootstrap", win ? "getty-bun.ps1" : "getty-bun.sh");
+    if (o.exists(file)) {
+      const entry = p.relative(dir, script).split(p.sep).join("/");
+      return {
+        command: win ? ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file, "run", entry] : ["/bin/sh", file, "run", entry],
+        via: "starter"
+      };
+    }
+    if (p.dirname(dir) === dir)
+      break;
+  }
+  return { command: [o.execPath, script], via: "bun" };
+}
+
+// node_modules/@getty/agent-bun-runtime/dist/upgrade-cli.js
+import { appendFileSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync4, rmSync, statSync as statSync6, writeFileSync } from "fs";
+import { homedir as homedir3, userInfo } from "os";
+import { dirname as dirname2, join as join2 } from "path";
+var bunRunner = async (cmd, args) => {
+  const found = Bun.which(cmd);
+  if (!found)
+    return { code: 127, out: `${cmd}: not found on PATH` };
+  const argv = /\.(cmd|bat)$/i.test(found) ? ["cmd.exe", "/d", "/s", "/c", found, ...args] : [found, ...args];
+  const p = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  return { code, out: out + err };
+};
+function appendCapped(path, text, max = 256 * 1024) {
+  appendFileSync(path, text);
+  if (statSync6(path).size <= max)
+    return;
+  const buf = readFileSync4(path);
+  let start = buf.length - max;
+  if (buf[start - 1] !== 10) {
+    const nl = buf.indexOf(10, start);
+    start = nl < 0 ? buf.length : nl + 1;
+  }
+  writeFileSync(path, buf.subarray(start));
+}
+var lastLine2 = (s) => s.trim().split(/\r?\n/).pop() ?? "";
+async function cli(argv, run = bunRunner, opts = {}) {
+  const known = (a) => a === "--no-plugins" || a === "--remove" || a === "--schedule" || a.startsWith("--schedule=");
+  const bad = argv.find((a) => !known(a));
+  if (bad) {
+    process.stderr.write(`upgrade: unknown argument ${bad}
+usage: [--no-plugins] [--schedule[=HH:MM]] [--remove]
+`);
+    return 2;
+  }
+  const platform = opts.platform ?? process.platform;
+  const home = opts.home ?? homedir3();
+  const env = opts.env ?? process.env;
+  const now = opts.now ?? new Date;
+  const sched = argv.find((a) => a === "--schedule" || a.startsWith("--schedule="));
+  const remove = argv.includes("--remove");
+  if (sched || remove) {
+    const time = sched?.includes("=") ? sched.slice(sched.indexOf("=") + 1) : undefined;
+    if (time !== undefined && !isTime(time)) {
+      process.stderr.write(`upgrade: --schedule wants HH:MM, got ${time || "nothing"}
+`);
+      return 2;
+    }
+    const chosen = remove ? undefined : scheduledCommand({ platform, execPath: opts.execPath ?? process.execPath, script: opts.script ?? process.argv[1] ?? "", exists: opts.exists ?? existsSync2 });
+    const command = chosen ? chosen.command.concat(argv.includes("--no-plugins") ? ["--no-plugins"] : []) : [];
+    let plan;
+    try {
+      plan = schedulePlan({ platform, command, home, ...env.PATH !== undefined ? { path: pathForSchedule(env.PATH, env, platform) } : {}, ...time ? { time } : {} });
+    } catch (e) {
+      process.stderr.write(`upgrade: ${e instanceof Error ? e.message : String(e)}
+`);
+      return 1;
+    }
+    if (chosen?.via === "bun") {
+      process.stderr.write(`upgrade: no getty-bun starter above ${command[1]}; the schedule pins this Bun (${command[0]}), a Bun bump or gc leaves it behind
+`);
+    }
+    const runAll = async (cmds) => {
+      for (const c of cmds) {
+        const r = await run(c[0], c.slice(1));
+        if (r.code !== 0) {
+          process.stderr.write(`upgrade: ${c.join(" ")} failed: ${r.out.trim()}
+`);
+          return false;
+        }
+      }
+      return true;
+    };
+    if (remove) {
+      const files = plan.files.map((f) => join2(home, f.path));
+      if (files.length > 0 && !files.some((f) => existsSync2(f))) {
+        process.stdout.write(`upgrade: no schedule to remove
+`);
+        return 0;
+      }
+      if (!await runAll(plan.remove))
+        return 1;
+      for (const f of files)
+        rmSync(f, { force: true });
+      if (!await runAll(plan.removeAfter ?? []))
+        return 1;
+      process.stdout.write(`upgrade: schedule removed
+`);
+      return 0;
+    }
+    for (const f of plan.files) {
+      const path = join2(home, f.path);
+      mkdirSync2(dirname2(path), { recursive: true });
+      writeFileSync(path, f.content);
+    }
+    for (const c of plan.reset ?? [])
+      await run(c[0], c.slice(1));
+    if (!await runAll(plan.commands))
+      return 1;
+    if (platform === "linux")
+      await lingerHint(run, env);
+    process.stdout.write(`upgrade: schedule installed
+`);
+    return 0;
+  }
+  const report = await runUpgrade({ run, noPlugins: argv.includes("--no-plugins"), platform, now });
+  const text = `${now.toISOString()}
+${formatReport(report)}
+`;
+  process.stdout.write(text);
+  try {
+    const log = join2(env.GETTY_HOME ?? join2(home, ".getty"), "logs", "upgrade.log");
+    mkdirSync2(dirname2(log), { recursive: true });
+    appendCapped(log, text);
+  } catch {}
+  return report.ok ? 0 : 1;
+}
+async function lingerHint(run, env) {
+  let user = env.USER;
+  try {
+    user ||= userInfo().username;
+  } catch {}
+  const r = user ? await run("loginctl", ["show-user", user, "-p", "Linger"]) : { code: 1, out: "no user name" };
+  if (r.code === 0 && /^Linger=yes$/m.test(r.out))
+    return;
+  if (r.code === 0 && /^Linger=no$/m.test(r.out)) {
+    process.stderr.write(`upgrade: the timer runs only while ${user} has a session; to run it without one: loginctl enable-linger ${user}
+`);
+    return;
+  }
+  process.stderr.write(`upgrade: could not check linger for ${user ?? "this user"}: ${lastLine2(r.out) || `exit ${r.code}`}
+`);
+}
+if (false)
+  ;
+
+// src/cmd/console-io.ts
+import { existsSync as existsSync3, writeSync as writeSync2 } from "fs";
+import { join as join3 } from "path";
+function shareOf(root) {
+  return existsSync3(join3(root, "share", "providers")) ? join3(root, "share") : root;
+}
+function writeAll(fd, text) {
+  const buf = Buffer.from(text, "utf8");
+  let off = 0;
+  while (off < buf.length) {
+    try {
+      off += writeSync2(fd, buf, off, buf.length - off);
+    } catch (e) {
+      const code = e.code;
+      if (code === "EAGAIN") {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+        continue;
+      }
+      if (code === "EPIPE")
+        return;
+      throw e;
+    }
+  }
+}
+var consoleIo = {
+  out: (t) => writeAll(1, t),
+  err: (t) => writeAll(2, t)
+};
+
+class Quit extends Error {
+  code;
+  constructor(code) {
+    super(`exit ${code}`);
+    this.name = "Quit";
+    this.code = code;
+  }
+}
+async function guarded(io, body) {
+  try {
+    return await body();
+  } catch (e) {
+    if (e instanceof Quit)
+      return e.code;
+    if (e instanceof AckError) {
+      for (const l of e.lines)
+        io.err(`${l}
+`);
+      return e.code;
+    }
+    throw e;
+  }
+}
+
+// src/cmd/upgrade.ts
+var SCHEDULE_NAME = "getty-bun-upgrade";
+var COPY_FILES = ["bootstrap/getty-bun.sh", "bootstrap/getty-bun.ps1", "bootstrap/getty-bun.cmd", "dist/upgrade.js"];
+var UPGRADE_FORMS = "upgrade [--no-plugins] [--schedule[=HH:MM]] | upgrade --remove | upgrade --status";
+var UPGRADE_USAGE = `ack-machine ${UPGRADE_FORMS}`;
+var DEFAULT_TIME = "04:00";
+var DAY_MS = 24 * 60 * 60 * 1000;
+function methodOf(platform) {
+  return platform === "linux" ? "systemd" : platform === "darwin" ? "launchd" : platform === "win32" ? "schtasks" : null;
+}
+function upgradeHome(env, platform) {
+  return platform === "win32" ? env["USERPROFILE"] || homeOf(env) : homeOf(env);
+}
+function gettyHomeOf(env, home) {
+  const g = env["GETTY_HOME"];
+  return g !== undefined && g !== "" ? g : join4(home, ".getty");
+}
+var copyDirOf = (gettyHome) => join4(gettyHome, "ack-upgrade");
+var logPathOf = (gettyHome) => join4(gettyHome, "logs", "upgrade.log");
+var corePlatform = (platform) => platform === "win32" || platform === "darwin" ? platform : "linux";
+function commandLine(argv) {
+  return argv.map((a) => /[\s"]/.test(a) ? `"${a.replace(/"/g, "\\\"")}"` : a).join(" ");
+}
+var oneLine = (s) => s.replace(/[\t\r\n]+/g, " ").trim();
+var lastLine3 = (s) => s.trim().split(/\r?\n/).pop() ?? "";
+var STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+var END = /^upgrade: (ok|ok with warnings|FAILED)$/;
+var STEP = /^(ok|warn|failed|skipped)\s+(.*)$/;
+function lastRun(log) {
+  const lines = log.replaceAll("\r", "").split(`
+`);
+  let end = -1;
+  for (let i = lines.length - 1;i >= 0 && end < 0; i--)
+    if (END.test(lines[i]))
+      end = i;
+  if (end < 0)
+    return { status: "none", date: "-", detail: "-" };
+  let start = -1;
+  for (let i = end - 1;i >= 0; i--) {
+    if (STAMP.test(lines[i])) {
+      start = i;
+      break;
+    }
+    if (END.test(lines[i]))
+      break;
+  }
+  let from = start + 1;
+  if (start < 0) {
+    from = 0;
+    for (let i = end - 1;i >= 0; i--) {
+      if (END.test(lines[i])) {
+        from = i + 1;
+        break;
+      }
+    }
+  }
+  const result = END.exec(lines[end])[1];
+  const bad = [];
+  for (const line of lines.slice(from, end)) {
+    const m = STEP.exec(line);
+    if (m === null || m[1] !== "warn" && m[1] !== "failed")
+      continue;
+    const rest = m[2];
+    const cut = rest.indexOf(" - ");
+    const name = cut < 0 ? rest : rest.slice(0, cut);
+    bad.push(name === "claude auth" && cut >= 0 ? `${m[1]} ${rest}` : `${m[1]} ${name}`);
+  }
+  return {
+    status: result === "ok" ? "ok" : result === "FAILED" ? "failed" : "warn",
+    date: start >= 0 ? lines[start] : "-",
+    detail: bad.length ? oneLine(bad.join(" | ")) : "-"
+  };
+}
+function readLastRun(logPath) {
+  try {
+    return lastRun(readFileSync5(logPath, "utf8"));
+  } catch {
+    return { status: "none", date: "-", detail: "-" };
+  }
+}
+var two = (n) => n.padStart(2, "0");
+function fileTime(method, text) {
+  if (method === "systemd")
+    return /^OnCalendar=\S+\s+(\d\d:\d\d)/m.exec(text)?.[1] ?? "-";
+  const h = /<key>Hour<\/key>\s*<integer>(\d+)<\/integer>/.exec(text)?.[1];
+  const m = /<key>Minute<\/key>\s*<integer>(\d+)<\/integer>/.exec(text)?.[1];
+  return h !== undefined && m !== undefined ? `${two(h)}:${two(m)}` : "-";
+}
+async function noMethod(platform, run) {
+  const method = methodOf(platform);
+  if (method === null)
+    return `no scheduler is known for ${platform}`;
+  if (method === "systemd") {
+    const r = await run("systemctl", ["--user", "show-environment"]);
+    if (r.code === 127)
+      return "systemctl is not on PATH";
+    if (r.code !== 0)
+      return `systemctl --user finds no user service manager (${oneLine(lastLine3(r.out)) || `exit ${r.code}`})`;
+    return null;
+  }
+  const tool = method === "launchd" ? "launchctl" : "schtasks";
+  const r = await run(tool, [method === "launchd" ? "version" : "/?"]);
+  return r.code === 127 ? `${tool} is not on PATH` : null;
+}
+async function scheduleState(o) {
+  const method = methodOf(o.platform);
+  if (method === null)
+    return { state: o.probe ? "no-method" : "no", method: "-", time: "-", reason: `no scheduler is known for ${o.platform}` };
+  if (method === "schtasks") {
+    const q = await o.run("schtasks", ["/Query", "/TN", SCHEDULE_NAME, "/XML"]);
+    if (q.code === 0) {
+      const t = /<StartBoundary>[^<]*T(\d\d):(\d\d)/.exec(q.out.replaceAll("\x00", ""));
+      return { state: "yes", method, time: t ? `${t[1]}:${t[2]}` : "-", reason: "" };
+    }
+    if (q.code === 127 && o.probe)
+      return { state: "no-method", method, time: "-", reason: "schtasks is not on PATH" };
+    return { state: "no", method, time: "-", reason: "" };
+  }
+  const files = schedulePlan({ platform: corePlatform(o.platform), command: [], home: o.home }).files.map((f) => join4(o.home, f.path));
+  if (files.some((f) => existsSync4(f))) {
+    let time = "-";
+    for (const f of files) {
+      try {
+        const t = fileTime(method, readFileSync5(f, "utf8"));
+        if (t !== "-")
+          time = t;
+      } catch {}
+    }
+    return { state: "yes", method, time, reason: "" };
+  }
+  const why = o.probe ? await noMethod(o.platform, o.run) : null;
+  return why === null ? { state: "no", method, time: "-", reason: "" } : { state: "no-method", method, time: "-", reason: why };
+}
+function doctorLine(s, last, now) {
+  const parts = [];
+  let warn = false;
+  if (s.state === "yes")
+    parts.push(`daily at ${s.time} (${s.method})`);
+  else {
+    warn = true;
+    parts.push("no daily update is scheduled; set it up with: ack-machine upgrade --schedule");
+  }
+  if (last.status === "none")
+    parts.push("no run yet");
+  else if (last.status === "ok")
+    parts.push(`last run ${last.date} ok`);
+  else {
+    warn = true;
+    parts.push(`last run ${last.date} ${last.status === "warn" ? "ended with warnings" : "FAILED"}: ${last.detail}`);
+  }
+  const at = Date.parse(last.date);
+  if (s.state === "yes" && last.status !== "none" && !Number.isNaN(at) && now.getTime() - at > 2 * DAY_MS) {
+    warn = true;
+    parts.push("that is more than 48 hours ago; check it with: ack-machine upgrade --status");
+  }
+  return { status: warn ? "warn" : "ok", detail: parts.join("; ") };
+}
+async function through(io, body) {
+  const out = process.stdout.write;
+  const err = process.stderr.write;
+  const text = (c) => typeof c === "string" ? c : Buffer.from(c).toString("utf8");
+  process.stdout.write = (c) => {
+    io.out(text(c));
+    return true;
+  };
+  process.stderr.write = (c) => {
+    io.err(text(c));
+    return true;
+  };
+  try {
+    return await body();
+  } finally {
+    process.stdout.write = out;
+    process.stderr.write = err;
+  }
+}
+function writeCopy(dest, files) {
+  const done = [];
+  try {
+    for (const [rel, bytes] of files) {
+      const target = join4(dest, rel);
+      mkdirSync3(dirname3(target), { recursive: true });
+      const tmp = `${target}.tmp-${process.pid}`;
+      done.push([tmp, target]);
+      writeFileSync2(tmp, bytes);
+    }
+    for (const [tmp, target] of done)
+      renameSync(tmp, target);
+  } catch (e) {
+    for (const [tmp] of done)
+      rmSync2(tmp, { force: true });
+    throw e;
+  }
+}
+function copyFilesOf(root) {
+  const files = [];
+  for (const rel of COPY_FILES) {
+    try {
+      files.push([rel, readFileSync5(join4(root, rel))]);
+    } catch {
+      return { missing: rel };
+    }
+  }
+  return { files };
+}
+
+class Upgrade {
+  ctx;
+  platform;
+  home;
+  run;
+  now;
+  deps;
+  getty;
+  constructor(ctx, deps) {
+    this.ctx = ctx;
+    this.deps = deps;
+    this.platform = deps.platform ?? process.platform;
+    this.home = deps.home ?? upgradeHome(ctx.env, this.platform);
+    this.run = deps.run ?? bunRunner;
+    this.now = deps.now;
+    this.getty = gettyHomeOf(ctx.env, this.home);
+  }
+  out(s) {
+    this.ctx.io.out(`${s}
+`);
+  }
+  fail(code, what, todo) {
+    this.ctx.io.err(`ack-machine: ${what}
+ack-machine: ${todo}
+`);
+    throw new Quit(code);
+  }
+  usage(msg) {
+    this.fail(2, msg, `usage: ${UPGRADE_USAGE} (see the header of bin/ack-machine).`);
+  }
+  get copyDir() {
+    return copyDirOf(this.getty);
+  }
+  get logPath() {
+    return logPathOf(this.getty);
+  }
+  cliOpts() {
+    const o = { platform: this.platform, home: this.home, env: this.ctx.env };
+    if (this.now !== undefined)
+      o.now = this.now;
+    if (this.deps.execPath !== undefined)
+      o.execPath = this.deps.execPath;
+    return o;
+  }
+  exists(p) {
+    if (this.deps.exists)
+      return this.deps.exists(p);
+    return this.platform === "win32" ? existsSync4(p.replaceAll("\\", "/")) : existsSync4(p);
+  }
+  parse(args) {
+    const o = { noPlugins: false, schedule: null, remove: false, status: false };
+    for (const a of args) {
+      if (a === "--no-plugins")
+        o.noPlugins = true;
+      else if (a === "--remove")
+        o.remove = true;
+      else if (a === "--status")
+        o.status = true;
+      else if (a === "--schedule")
+        o.schedule = DEFAULT_TIME;
+      else if (a.startsWith("--schedule=")) {
+        const t = a.slice("--schedule=".length);
+        if (!isTime(t))
+          this.usage(`--schedule wants a time HH:MM from 00:00 to 23:59, got '${t}'.`);
+        o.schedule = t;
+      } else
+        this.usage(a.startsWith("-") ? `unknown option '${a.split("=")[0]}'.` : `unexpected argument '${a}'.`);
+    }
+    if (o.status && args.length > 1)
+      this.usage("--status takes no other option.");
+    if (o.remove && args.length > 1)
+      this.usage("--remove takes no other option.");
+    return o;
+  }
+  async main(args) {
+    const o = this.parse(args);
+    if (o.status)
+      return this.status();
+    if (o.remove)
+      return this.remove();
+    if (o.schedule !== null)
+      return this.schedule(o.schedule, o.noPlugins);
+    return this.upgrade(o.noPlugins);
+  }
+  command(noPlugins) {
+    const c = scheduledCommand({
+      platform: corePlatform(this.platform),
+      execPath: this.deps.execPath ?? process.execPath,
+      script: join4(this.copyDir, "dist", "upgrade.js"),
+      exists: (p) => this.exists(p)
+    });
+    if (c.via !== "starter") {
+      this.fail(1, `the stable copy in ${this.copyDir} has no getty-bun starter.`, "run ack-machine upgrade --schedule again; if it fails again, reinstall agent-construction-kit.");
+    }
+    return noPlugins ? [...c.command, "--no-plugins"] : c.command;
+  }
+  async schedule(time, noPlugins) {
+    const dest = this.copyDir;
+    if (resolve2(this.ctx.root) !== resolve2(dest)) {
+      const src = copyFilesOf(this.ctx.root);
+      if ("missing" in src)
+        this.fail(1, `the kit in ${this.ctx.root} has no ${src.missing}.`, "reinstall agent-construction-kit, then run this again.");
+      try {
+        writeCopy(dest, src.files);
+      } catch (e) {
+        this.fail(1, `cannot write the stable copy in ${dest} (${e.message}).`, "check that GETTY_HOME is writable, then run this again.");
+      }
+    }
+    this.out(`copy	written	${dest}`);
+    const command = this.command(noPlugins);
+    const why = await noMethod(this.platform, this.run);
+    if (why !== null) {
+      this.out(`schedule	no-method	${oneLine(why)}`);
+      this.out(`manual	${commandLine(command)}`);
+      this.ctx.io.err(`ack-machine: this computer has no scheduler the update can use (${oneLine(why)}).
+ack-machine: run the command of the manual line by hand to update.
+`);
+      return 3;
+    }
+    const argv = [`--schedule=${time}`, ...noPlugins ? ["--no-plugins"] : []];
+    const code = await through(this.ctx.io, () => cli(argv, this.run, { ...this.cliOpts(), script: join4(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }));
+    if (code !== 0) {
+      this.ctx.io.err(`ack-machine: the schedule could not be installed.
+ack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.
+`);
+      return code;
+    }
+    this.out(`schedule	installed	${methodOf(this.platform)}	${time}`);
+    this.out(`runs	${commandLine(command)}`);
+    this.out(`log	${this.logPath}`);
+    return 0;
+  }
+  async remove() {
+    const method = methodOf(this.platform);
+    let present = false;
+    if (method === "schtasks") {
+      present = (await this.run("schtasks", ["/Query", "/TN", SCHEDULE_NAME])).code === 0;
+    } else if (method !== null) {
+      present = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home }).files.some((f) => existsSync4(join4(this.home, f.path)));
+    }
+    if (present) {
+      const code = await through(this.ctx.io, () => cli(["--remove"], this.run, this.cliOpts()));
+      if (code !== 0) {
+        this.ctx.io.err(`ack-machine: the schedule could not be removed, so the stable copy stays.
+ack-machine: fix what the line above names, then run ack-machine upgrade --remove again.
+`);
+        return 1;
+      }
+    }
+    this.out(`schedule	${present ? "removed" : "absent"}	${method ?? "-"}`);
+    const dest = this.copyDir;
+    const had = existsSync4(dest);
+    if (had) {
+      try {
+        rmSync2(dest, { recursive: true, force: true });
+      } catch (e) {
+        this.fail(1, `cannot remove the stable copy in ${dest} (${e.message}).`, "remove that folder by hand.");
+      }
+    }
+    this.out(`copy	${had ? "removed" : "absent"}	${dest}`);
+    return 0;
+  }
+  async status() {
+    const s = await scheduleState({ platform: this.platform, home: this.home, run: this.run, probe: true });
+    this.out(`schedule	${s.state}	${s.method}	${s.time}`);
+    const last = readLastRun(this.logPath);
+    this.out(`last-run	${last.status}	${last.date}	${last.detail}`);
+    this.out(`log	${this.logPath}`);
+    return 0;
+  }
+  async upgrade(noPlugins) {
+    const code = await through(this.ctx.io, () => cli(noPlugins ? ["--no-plugins"] : [], this.run, this.cliOpts()));
+    this.out(await this.refresh());
+    return code;
+  }
+  async refresh() {
+    const dest = this.copyDir;
+    if (!existsSync4(dest))
+      return `copy	absent	${dest}`;
+    const kept = (why) => `copy	kept	${dest}: ${oneLine(why)}`;
+    try {
+      const listed = await this.run("claude", ["plugin", "list", "--json"]);
+      if (listed.code !== 0)
+        return kept(`claude plugin list failed (${lastLine3(listed.out) || `exit ${listed.code}`})`);
+      const kit = parsePluginList(listed.out).find((e) => e.id.startsWith("agent-construction-kit@") && e.enabled !== false && (e.scope ?? "user") === "user" && e.installPath);
+      if (kit?.installPath === undefined)
+        return kept("no enabled agent-construction-kit in the user scope of claude plugin list");
+      const src = copyFilesOf(kit.installPath);
+      if ("missing" in src)
+        return kept(`the installed ${kit.id}${kit.version ? ` ${kit.version}` : ""} has no ${src.missing}`);
+      writeCopy(dest, src.files);
+      return `copy	refreshed	${dest} from ${kit.installPath}`;
+    } catch (e) {
+      return kept(e instanceof Error ? e.message : String(e));
+    }
+  }
+}
+async function runUpgradeCommand(argv, ctx, deps = {}) {
+  return new Upgrade(ctx, deps).main(argv);
+}
 
 // src/cmd/doctor.ts
 var NOASK = "could not ask claude";
@@ -1053,7 +1915,7 @@ var firstLine = (s) => s.split(`
 `)[0];
 function isReadable(p) {
   try {
-    if (!statSync6(p).isFile())
+    if (!statSync7(p).isFile())
       return false;
     accessSync2(p, constants2.R_OK);
     return true;
@@ -1067,10 +1929,10 @@ function runText(cmd, args, env) {
   return { ok: r.status === 0 && !r.error, out: (r.stdout ?? "").replace(/\n+$/, "") };
 }
 async function doctor(env, io, opts) {
-  const share = join2(opts.root, "share");
+  const share = join5(opts.root, "share");
   const bounded = opts.bounded ?? runBounded;
   try {
-    if (!statSync6(share).isDirectory())
+    if (!statSync7(share).isDirectory())
       throw new Error;
   } catch {
     io.err(`ack-doctor: cannot find the share directory next to bin/.
@@ -1078,7 +1940,7 @@ ack-doctor: reinstall agent-construction-kit.
 `);
     return 2;
   }
-  const wrappers = join2(opts.root, "bin", "ack-wrappers");
+  const wrappers = join5(opts.root, "bin", "ack-wrappers");
   const paths = ackPaths(env);
   let rc = 0;
   const emit = (name, status, detail, required = false) => {
@@ -1362,7 +2224,7 @@ ack-doctor: reinstall agent-construction-kit.
   if (isReadable(`${data}/VERSION`)) {
     let have = "";
     if (isReadable(`${data}/.ack-sum`))
-      have = firstLine(readFileSync4(`${data}/.ack-sum`, "utf8"));
+      have = firstLine(readFileSync6(`${data}/.ack-sum`, "utf8"));
     const same = (() => {
       try {
         return realpathSync2(data) === realpathSync2(share);
@@ -1395,6 +2257,15 @@ ack-doctor: reinstall agent-construction-kit.
   } else {
     emit("wrapper:list", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");
   }
+  const platform = opts.platform ?? process.platform;
+  const home = upgradeHome(env, platform);
+  const ask = async (cmd, args) => {
+    const b = await bounded(15, cmd, args, env);
+    return { code: b.code, out: b.out };
+  };
+  const sched = await scheduleState({ platform, home, run: ask, probe: false });
+  const up = doctorLine(sched, readLastRun(logPathOf(gettyHomeOf(env, home))), opts.now ?? new Date);
+  emit("upgrade", up.status, up.detail);
   return rc;
 }
 function runDoctor(root) {
@@ -1402,12 +2273,12 @@ function runDoctor(root) {
 }
 
 // src/cmd/signals.ts
-import { closeSync as closeSync3, constants as constants3, fstatSync, lstatSync as lstatSync2, openSync as openSync3, readdirSync as readdirSync3, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync7 } from "fs";
+import { closeSync as closeSync3, constants as constants3, fstatSync, lstatSync as lstatSync2, openSync as openSync3, readdirSync as readdirSync3, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
 import { availableParallelism, totalmem } from "os";
-import { delimiter as delimiter2, join as join3 } from "path";
+import { delimiter as delimiter2, join as join6 } from "path";
 
 // src/cmd/signals-catalog.ts
-import { readFileSync as readFileSync5 } from "fs";
+import { readFileSync as readFileSync7 } from "fs";
 var KINDS = ["tool", "language", "host", "service", "editor", "shell", "cloud", "vcs", "ai-agent"];
 var SENSITIVITIES = ["plain", "sensitive", "secret"];
 var SOURCES = ["ssh-hosts", "git-remotes", "project-names", "history", "registry-keys", "env-names", "ollama"];
@@ -1591,7 +2462,7 @@ function parseCatalog(text) {
 function loadCatalog(file) {
   let text;
   try {
-    text = readFileSync5(file, "utf8");
+    text = readFileSync7(file, "utf8");
   } catch {
     throw new CatalogError(`cannot read ${file}`);
   }
@@ -2308,7 +3179,7 @@ function commandCheck(pathEnv, platform, localDrives = []) {
       for (const d of dirs) {
         for (const e of exts) {
           try {
-            const st = statSync7(join3(d, name + e));
+            const st = statSync8(join6(d, name + e));
             if (st.isFile() && (win || (st.mode & 73) !== 0)) {
               ok = true;
               break outer;
@@ -3029,7 +3900,7 @@ function programOf(cmd) {
 function readJsonl(file) {
   let text;
   try {
-    text = readFileSync6(file, "utf8");
+    text = readFileSync8(file, "utf8");
   } catch {
     return [];
   }
@@ -3103,7 +3974,7 @@ function findSessions(projects) {
     return out;
   }
   for (const d of dirs) {
-    const pd = join4(projects, d);
+    const pd = join7(projects, d);
     let files = [];
     try {
       files = readdirSync4(pd).filter((f) => f.endsWith(".jsonl"));
@@ -3111,10 +3982,10 @@ function findSessions(projects) {
       continue;
     }
     for (const f of files) {
-      const file = join4(pd, f);
+      const file = join7(pd, f);
       let raw;
       try {
-        raw = readFileSync6(file);
+        raw = readFileSync8(file);
       } catch {
         continue;
       }
@@ -3150,7 +4021,7 @@ function findSessions(projects) {
   return out.sort((a, b) => a.last < b.last ? 1 : a.last > b.last ? -1 : a.id.localeCompare(b.id));
 }
 function subagentsOf(s) {
-  const dir = join4(s.projectDir, s.id, "subagents");
+  const dir = join7(s.projectDir, s.id, "subagents");
   let files = [];
   try {
     files = readdirSync4(dir).filter((f) => f.endsWith(".jsonl")).sort();
@@ -3161,11 +4032,11 @@ function subagentsOf(s) {
     const id = f.replace(/^agent-/, "").replace(/\.jsonl$/, "");
     let type = "subagent";
     try {
-      const meta = JSON.parse(readFileSync6(join4(dir, f.replace(/\.jsonl$/, ".meta.json")), "utf8"));
+      const meta = JSON.parse(readFileSync8(join7(dir, f.replace(/\.jsonl$/, ".meta.json")), "utf8"));
       if (typeof meta["agentType"] === "string")
         type = meta["agentType"];
     } catch {}
-    const records = readJsonl(join4(dir, f)).sort((a, b) => tsOf(a) < tsOf(b) ? -1 : tsOf(a) > tsOf(b) ? 1 : 0);
+    const records = readJsonl(join7(dir, f)).sort((a, b) => tsOf(a) < tsOf(b) ? -1 : tsOf(a) > tsOf(b) ? 1 : 0);
     return { id, type, records };
   });
 }
@@ -3292,10 +4163,10 @@ function doctorHosts(text) {
 function sshConfigHosts(home) {
   let text = "";
   try {
-    const p = join4(home, ".ssh", "config");
-    if (!statSync8(p).isFile())
+    const p = join7(home, ".ssh", "config");
+    if (!statSync9(p).isFile())
       return [];
-    text = readFileSync6(p, "utf8");
+    text = readFileSync8(p, "utf8");
   } catch {
     return [];
   }
@@ -3426,7 +4297,7 @@ function kitVersion(root, env) {
   const b = basename(root);
   if (/^\d+\.\d+/.test(b))
     return b;
-  if (existsSync2(join4(root, ".git"))) {
+  if (existsSync5(join7(root, ".git"))) {
     const r = spawnSync5("git", ["-C", root, "describe", "--tags", "--always", "--dirty"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     if (r.status === 0 && r.stdout.trim() !== "")
       return `${r.stdout.trim()} (git)`;
@@ -3437,7 +4308,7 @@ function systemName() {
   let pretty = "";
   if (process.platform === "linux") {
     try {
-      const m = /^PRETTY_NAME=(.*)$/m.exec(readFileSync6("/etc/os-release", "utf8").replaceAll("\r", ""));
+      const m = /^PRETTY_NAME=(.*)$/m.exec(readFileSync8("/etc/os-release", "utf8").replaceAll("\r", ""));
       if (m)
         pretty = ` (${m[1].replace(/^["']|["']$/g, "")})`;
     } catch {}
@@ -3449,8 +4320,8 @@ class Usage extends Error {
 }
 async function feedback(args, env, io, opts) {
   const home = homeOf(env);
-  const config = env["CLAUDE_CONFIG_DIR"] || join4(home, ".claude");
-  const projects = join4(config, "projects");
+  const config = env["CLAUDE_CONFIG_DIR"] || join7(home, ".claude");
+  const projects = join7(config, "projects");
   const user = env["USER"] || env["LOGNAME"] || env["USERNAME"] || basename(home);
   const usage = () => {
     io.err(`${USAGE}
@@ -3609,7 +4480,7 @@ ${tally.size ? [...tally].map(([k, n]) => `- ${k}: ${n}`).join(`
   let path = "";
   let fd = -1;
   for (let n = 1;n < 100 && fd < 0; n++) {
-    path = join4(home, `ack-feedback-${day}-${short}${n > 1 ? `-${n}` : ""}.md`);
+    path = join7(home, `ack-feedback-${day}-${short}${n > 1 ? `-${n}` : ""}.md`);
     try {
       fd = openSync4(path, "wx", 384);
     } catch (e) {
@@ -3631,7 +4502,7 @@ ack-feedback: remove the ones not needed, then run this again.
     try {
       fchmodSync(fd, 384);
     } catch {}
-    writeSync2(fd, text);
+    writeSync3(fd, text);
   } finally {
     closeSync4(fd);
   }
@@ -3694,21 +4565,21 @@ function lines(text) {
 }
 function readText(path) {
   try {
-    return readFileSync7(path, "utf8");
+    return readFileSync9(path, "utf8");
   } catch {
     return null;
   }
 }
 function isFile3(p) {
   try {
-    return statSync9(p).isFile();
+    return statSync10(p).isFile();
   } catch {
     return false;
   }
 }
 function isDir2(p) {
   try {
-    return statSync9(p).isDirectory();
+    return statSync10(p).isDirectory();
   } catch {
     return false;
   }
@@ -4097,7 +4968,7 @@ ack-team: ${todo}
       }
       let text = "";
       try {
-        text = readFileSync7(f, "latin1");
+        text = readFileSync9(f, "latin1");
       } catch {
         text = "";
       }
@@ -4126,7 +4997,7 @@ ack-team: ${todo}
       return [];
     let text;
     try {
-      text = readFileSync7(`${this.shareDir}/homelab/index.yaml`, "utf8");
+      text = readFileSync9(`${this.shareDir}/homelab/index.yaml`, "utf8");
     } catch {
       return [];
     }
@@ -4184,7 +5055,7 @@ ack-team: ${todo}
         continue;
       let text = "";
       try {
-        text = readFileSync7(f, "latin1");
+        text = readFileSync9(f, "latin1");
       } catch {
         text = "";
       }
@@ -4471,7 +5342,7 @@ ack-team: ${todo}
   }
   checkOwners() {
     const p = `${this.dir}/OWNERS`;
-    if (!existsSync3(p) && !isLink(p)) {
+    if (!existsSync6(p) && !isLink(p)) {
       this.emit("owners", "warn", "OWNERS", "no OWNERS map: no path has a recorded write owner");
     } else if (this.readMap()) {
       this.emit("owners", "ok", "OWNERS", "");
@@ -4583,7 +5454,7 @@ ack-team: ${todo}
     }
     let hit = false;
     try {
-      hit = readdirSync5(`${p}/.claude/agents`).some((n) => n.endsWith(".md") && n !== ".md" && !n.startsWith(".") && existsSync3(`${p}/.claude/agents/${n}`));
+      hit = readdirSync5(`${p}/.claude/agents`).some((n) => n.endsWith(".md") && n !== ".md" && !n.startsWith(".") && existsSync6(`${p}/.claude/agents/${n}`));
     } catch {
       hit = false;
     }
@@ -4620,7 +5491,7 @@ ack-team: ${todo}
   }
   checkAreas() {
     const table = `${this.gitTop || this.dir}/AREAS`;
-    if (!existsSync3(table) && !isLink(table)) {
+    if (!existsSync6(table) && !isLink(table)) {
       if (!this.areasHub())
         return;
       this.emit("areas", "missing", "AREAS", "The rules say shape=hub, but there is no AREAS file at the top of this folder. Write AREAS with one row per area (folder, kind and board, separated by tabs), or correct the shape in the rules.");
@@ -4773,7 +5644,7 @@ function stdio2() {
     let off = 0;
     while (off < buf.length) {
       try {
-        off += writeSync3(fd, buf, off);
+        off += writeSync4(fd, buf, off);
       } catch (e) {
         if (e.code !== "EAGAIN")
           throw e;
@@ -4784,7 +5655,7 @@ function stdio2() {
 }
 
 // src/lib-check.ts
-import { readFileSync as readFileSync8 } from "fs";
+import { readFileSync as readFileSync10 } from "fs";
 function libCheck(share, env) {
   const out = [];
   for (const name of providerNames(share, env)) {
@@ -4797,7 +5668,7 @@ function libCheck(share, env) {
     }
   }
   try {
-    out.push({ name: "version", status: "ok", detail: readFileSync8(`${share}/VERSION`, "utf8").trim() });
+    out.push({ name: "version", status: "ok", detail: readFileSync10(`${share}/VERSION`, "utf8").trim() });
   } catch {
     out.push({ name: "version", status: "fail", detail: "share/VERSION is missing" });
   }
@@ -4808,67 +5679,12 @@ function libCheck(share, env) {
 
 // src/cmd/machine.ts
 import { spawnSync as spawnSync7 } from "child_process";
-import { statSync as statSync10 } from "fs";
-
-// src/cmd/console-io.ts
-import { existsSync as existsSync4, writeSync as writeSync4 } from "fs";
-import { join as join5 } from "path";
-function shareOf(root) {
-  return existsSync4(join5(root, "share", "providers")) ? join5(root, "share") : root;
-}
-function writeAll(fd, text) {
-  const buf = Buffer.from(text, "utf8");
-  let off = 0;
-  while (off < buf.length) {
-    try {
-      off += writeSync4(fd, buf, off, buf.length - off);
-    } catch (e) {
-      const code = e.code;
-      if (code === "EAGAIN") {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
-        continue;
-      }
-      if (code === "EPIPE")
-        return;
-      throw e;
-    }
-  }
-}
-var consoleIo = {
-  out: (t) => writeAll(1, t),
-  err: (t) => writeAll(2, t)
-};
-
-class Quit extends Error {
-  code;
-  constructor(code) {
-    super(`exit ${code}`);
-    this.name = "Quit";
-    this.code = code;
-  }
-}
-async function guarded(io, body) {
-  try {
-    return await body();
-  } catch (e) {
-    if (e instanceof Quit)
-      return e.code;
-    if (e instanceof AckError) {
-      for (const l of e.lines)
-        io.err(`${l}
-`);
-      return e.code;
-    }
-    throw e;
-  }
-}
-
-// src/cmd/machine.ts
+import { statSync as statSync11 } from "fs";
 var SETUP_PROMPT = "/agent-construction-kit:agent-setup";
 var SHORTCUT_MARK = "agent-construction-kit shortcut";
 var DESCRIPTION = { setup: `Claude Code with ${SETUP_PROMPT} [${SHORTCUT_MARK} v1]`, open: `Claude Code [${SHORTCUT_MARK} v1]` };
 var DEFAULT_NAME = "Configure agents";
-var USAGE2 = "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show";
+var USAGE2 = `ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show | ${UPGRADE_FORMS}`;
 function entryKind(args) {
   return args.trimEnd().endsWith(SETUP_PROMPT) ? "setup" : "open";
 }
@@ -4932,7 +5748,7 @@ try {
 var winPath = (p) => p.replaceAll("/", "\\");
 var isDir3 = (p) => {
   try {
-    return statSync10(p).isDirectory();
+    return statSync11(p).isDirectory();
   } catch {
     return false;
   }
@@ -5172,19 +5988,21 @@ ack-machine: ${todo}
     });
   }
 }
-async function runMachine(argv, ctx, platform = process.platform) {
+async function runMachine(argv, ctx, platform = process.platform, upgrade = {}) {
+  if (argv[0] === "upgrade")
+    return guarded(ctx.io, () => runUpgradeCommand(argv.slice(1), ctx, { platform, ...upgrade }));
   return guarded(ctx.io, () => new Machine(ctx, platform).run(argv));
 }
 
 // src/cmd/survey.ts
 import { spawnSync as spawnSync9 } from "child_process";
-import { existsSync as existsSync5, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync9, statSync as statSync11 } from "fs";
-import { dirname as dirname2, join as join6 } from "path";
+import { existsSync as existsSync7, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync11, statSync as statSync12 } from "fs";
+import { dirname as dirname4, join as join8 } from "path";
 
 // src/cmd/signals-ollama.ts
 import { spawnSync as spawnSync8 } from "child_process";
 var OLLAMA_PORT = 11434;
-var NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
+var NAME2 = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
 var CHILD = `
 const net = require("node:net");
 const port = Number(process.env.ACK_PROBE_PORT);
@@ -5219,7 +6037,7 @@ function probeOllama(port = OLLAMA_PORT) {
   if (r.status !== 0 || typeof r.stdout !== "string")
     return null;
   const names = r.stdout.split(`
-`).map((l) => l.trim()).filter((l) => NAME.test(l));
+`).map((l) => l.trim()).filter((l) => NAME2.test(l));
   return [...new Set(names)].slice(0, 100);
 }
 
@@ -5240,7 +6058,7 @@ class Fail extends Error {
 var byteCmp2 = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function isDir4(p) {
   try {
-    return statSync11(p).isDirectory();
+    return statSync12(p).isDirectory();
   } catch {
     return false;
   }
@@ -5268,7 +6086,7 @@ function entries2(dir) {
   }
 }
 function help(file) {
-  const lines = readFileSync9(file, "utf8").split(`
+  const lines = readFileSync11(file, "utf8").split(`
 `);
   const out = [];
   for (const line of lines.slice(1)) {
@@ -5386,7 +6204,7 @@ function run(argvIn, env, io, opts, now, started) {
   const signals = () => {
     let catalog;
     try {
-      catalog = loadCatalog(join6(opts.shareDir ?? join6(dirname2(opts.helpFile), "..", "share"), "signals.yaml"));
+      catalog = loadCatalog(join8(opts.shareDir ?? join8(dirname4(opts.helpFile), "..", "share"), "signals.yaml"));
     } catch (e) {
       if (!(e instanceof CatalogError))
         throw e;
@@ -5435,16 +6253,16 @@ function run(argvIn, env, io, opts, now, started) {
   const tree = (rel, name, path) => {
     if (!existsOrLink(`${path}/.git`))
       return false;
-    if (existsSync5(`${path}/AREAS`) && !isDir4(`${path}/AREAS`)) {
+    if (existsSync7(`${path}/AREAS`) && !isDir4(`${path}/AREAS`)) {
       hubs.push(rel);
       return true;
     }
     proj.push(rel);
     if (/^[Pp]5-/.test(name))
       p5.push(rel);
-    if (existsSync5(`${path}/pyproject.toml`))
+    if (existsSync7(`${path}/pyproject.toml`))
       py.push(`${rel}/pyproject.toml`);
-    if (existsSync5(`${path}/package.json`))
+    if (existsSync7(`${path}/package.json`))
       js.push(`${rel}/package.json`);
     return true;
   };
@@ -5480,7 +6298,7 @@ function run(argvIn, env, io, opts, now, started) {
     }
     let team = "none";
     for (const f of entries2(`${B}/${r}/.claude/agents`)) {
-      if (f.endsWith(".md") && existsSync5(`${B}/${r}/.claude/agents/${f}`)) {
+      if (f.endsWith(".md") && existsSync7(`${B}/${r}/.claude/agents/${f}`)) {
         team = "team";
         break;
       }
@@ -5506,7 +6324,7 @@ function run(argvIn, env, io, opts, now, started) {
       out.push(`family${TAB3}${fam[i]}${TAB3}${j - i}`);
     i = j;
   }
-  const evid = (names) => names.filter((n) => existsSync5(`${B}/${n}`));
+  const evid = (names) => names.filter((n) => existsSync7(`${B}/${n}`));
   const ops = evid([".kube", ".docker", ".ssh/config", ".ansible"]);
   if (ops.length)
     out.push(`signal${TAB3}operations${TAB3}${ops.join(", ")}`);
@@ -5515,9 +6333,9 @@ function run(argvIn, env, io, opts, now, started) {
     perl.push(p5.join(", "));
   if (perl.length)
     out.push(`signal${TAB3}fleet${TAB3}perl: ${perl.join(", ")}`);
-  if (existsSync5(`${B}/.pypirc`) && py.length >= 3)
+  if (existsSync7(`${B}/.pypirc`) && py.length >= 3)
     out.push(`signal${TAB3}fleet${TAB3}python: .pypirc${py.map((x) => `, ${x}`).join("")}`);
-  if (existsSync5(`${B}/.npmrc`) && js.length >= 3)
+  if (existsSync7(`${B}/.npmrc`) && js.length >= 3)
     out.push(`signal${TAB3}fleet${TAB3}node: .npmrc${js.map((x) => `, ${x}`).join("")}`);
   if (content.length)
     out.push(`signal${TAB3}content${TAB3}${content.join(", ")}`);
@@ -5537,17 +6355,17 @@ function run(argvIn, env, io, opts, now, started) {
   return 0;
 }
 function runSurvey(args, root) {
-  const arg0 = process.env["ACK_ARG0"] || join6(root, "bin", "ack-survey");
-  return survey(args, process.env, stdio, { helpFile: join6(root, "bin", "ack-survey"), arg0, shareDir: join6(root, "share") });
+  const arg0 = process.env["ACK_ARG0"] || join8(root, "bin", "ack-survey");
+  return survey(args, process.env, stdio, { helpFile: join8(root, "bin", "ack-survey"), arg0, shareDir: join8(root, "share") });
 }
 
 // src/cmd/repo.ts
 import { spawnSync as spawnSync11 } from "child_process";
-import { accessSync as accessSync4, constants as constants5, existsSync as existsSync6, lstatSync as lstatSync6, readdirSync as readdirSync8, readFileSync as readFileSync11, rmSync, statSync as statSync12, writeFileSync, writeSync as writeSync5 } from "fs";
+import { accessSync as accessSync4, constants as constants5, existsSync as existsSync8, lstatSync as lstatSync6, readdirSync as readdirSync8, readFileSync as readFileSync13, rmSync as rmSync3, statSync as statSync13, writeFileSync as writeFileSync3, writeSync as writeSync5 } from "fs";
 
 // src/lib/sync.ts
 import { spawnSync as spawnSync10 } from "child_process";
-import { lstatSync as lstatSync5, readdirSync as readdirSync7, readFileSync as readFileSync10 } from "fs";
+import { lstatSync as lstatSync5, readdirSync as readdirSync7, readFileSync as readFileSync12 } from "fs";
 var ONEDRIVE_KEY = "HKCU\\Software\\Microsoft\\OneDrive\\Accounts";
 function regOneDrive(env) {
   const reg = onPath("reg", env) || onPath("reg.exe", env);
@@ -5579,7 +6397,7 @@ var names = (dir) => {
 function dropboxPaths(file) {
   let data;
   try {
-    data = JSON.parse(readFileSync10(file, "utf8").replace(/^\uFEFF/, ""));
+    data = JSON.parse(readFileSync12(file, "utf8").replace(/^\uFEFF/, ""));
   } catch {
     return [];
   }
@@ -5753,14 +6571,14 @@ class Exit2 extends Error {
 }
 function isDir5(p) {
   try {
-    return statSync12(p).isDirectory();
+    return statSync13(p).isDirectory();
   } catch {
     return false;
   }
 }
 function isFileAt(p) {
   try {
-    return statSync12(p).isFile();
+    return statSync13(p).isFile();
   } catch {
     return false;
   }
@@ -5970,7 +6788,7 @@ function cmdInspect(r, args) {
   const service = syncService(asked, { env: r.env, platform: process.platform, home: r.home, ...process.platform === "win32" ? { reg: () => regOneDrive(r.env) } : {} });
   if (service !== null)
     r.line("sync", service);
-  const has = (f) => existsSync6(`${base}/${f}`);
+  const has = (f) => existsSync8(`${base}/${f}`);
   for (const f of ["Makefile.PL", "Build.PL", "dist.ini", "cpanfile"])
     if (has(f))
       r.line("signal", "perl", f);
@@ -6029,7 +6847,7 @@ function cmdInspect(r, args) {
         continue;
       if (!re.test(e))
         continue;
-      if (!isDir5(s) || !existsSync6(`${s}/.git`))
+      if (!isDir5(s) || !existsSync8(`${s}/.git`))
         continue;
       if (kebab(e).split("-")[0] !== mine)
         continue;
@@ -6044,7 +6862,7 @@ function yamlUser(file, host) {
     return null;
   let text;
   try {
-    text = readFileSync11(file, "utf8");
+    text = readFileSync13(file, "utf8");
   } catch {
     return null;
   }
@@ -6091,7 +6909,7 @@ function sshKnows(r, host) {
     if (!isFileAt(p))
       return null;
     try {
-      return readFileSync11(p, "utf8");
+      return readFileSync13(p, "utf8");
     } catch {
       return null;
     }
@@ -6220,7 +7038,7 @@ function cmdInit(r, args) {
   }
   if (!lexists(`${dir}/.gitignore`)) {
     try {
-      writeFileSync(`${dir}/.gitignore`, `.claude/settings.local.json
+      writeFileSync3(`${dir}/.gitignore`, `.claude/settings.local.json
 .env
 *.key
 `);
@@ -6325,7 +7143,7 @@ function cmdDiskRemote(r, args) {
     if (branch.ok && branch.out !== "")
       r.git([`--git-dir=${bare}`, "symbolic-ref", "HEAD", branch.out]);
     if (!r.git(["-C", top, "remote", "add", name, bare]).ok) {
-      rmSync(bare, { recursive: true, force: true });
+      rmSync3(bare, { recursive: true, force: true });
       r.fail(1, `cannot add the remote '${name}'.`, "check the repository's config.");
     }
     state = "created";
@@ -6425,7 +7243,7 @@ function writeAll2(fd, text) {
 }
 
 // src/cmd/claude-with.ts
-import { statSync as statSync13 } from "fs";
+import { statSync as statSync14 } from "fs";
 
 // src/lib/replace-process.ts
 import { dlopen, FFIType } from "bun:ffi";
@@ -6741,7 +7559,7 @@ async function main(argv, ctx) {
 }
 function warnReadable(ctx, keyfile) {
   try {
-    const mode = statSync13(keyfile).mode;
+    const mode = statSync14(keyfile).mode;
     if ((mode & 32) !== 0 || (mode & 4) !== 0) {
       ctx.io.err(`claude-with: warning: key file '${keyfile}' is readable by other users.
 `);
@@ -6753,8 +7571,8 @@ function warnReadable(ctx, keyfile) {
 
 // src/cmd/proxy.ts
 import { spawnSync as spawnSync12 } from "child_process";
-import { lstatSync as lstatSync7, mkdirSync as mkdirSync2, readFileSync as readFileSync12, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname3 } from "path";
+import { lstatSync as lstatSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync14, rmSync as rmSync4, writeFileSync as writeFileSync4 } from "fs";
+import { dirname as dirname5 } from "path";
 var MARK = "# agent-construction-kit unit v1";
 async function runProxy(argv, ctx) {
   return guarded(ctx.io, () => main2(argv, ctx));
@@ -6822,7 +7640,7 @@ function modelList(raw, want) {
 function unitPort(file) {
   let text;
   try {
-    text = readFileSync12(file, "utf8");
+    text = readFileSync14(file, "utf8");
   } catch {
     return "";
   }
@@ -6852,7 +7670,7 @@ function unitWord(s) {
 function unitIsOurs(file) {
   let text;
   try {
-    text = readFileSync12(file, "utf8");
+    text = readFileSync14(file, "utf8");
   } catch {
     return false;
   }
@@ -7015,7 +7833,7 @@ function cmdService(ctx, action) {
 `);
       return 7;
     }
-    rmSync2(unit, { force: true });
+    rmSync4(unit, { force: true });
     systemctl(ctx, ["daemon-reload"]);
     io.out(`ack-proxy: removed ${unit}
 `);
@@ -7039,11 +7857,11 @@ function cmdService(ctx, action) {
     return 5;
   }
   try {
-    mkdirSync2(dirname3(unit), { recursive: true });
+    mkdirSync4(dirname5(unit), { recursive: true });
   } catch {
     return 2;
   }
-  writeFileSync2(unit, `[Unit]
+  writeFileSync4(unit, `[Unit]
 ${MARK}
 Description=claude-code-proxy for Claude Code
 
@@ -7062,7 +7880,7 @@ WantedBy=default.target
   if (step !== "") {
     if (!existed) {
       systemctl(ctx, ["disable", ACK_PROXY_UNIT]);
-      rmSync2(unit, { force: true });
+      rmSync4(unit, { force: true });
       systemctl(ctx, ["daemon-reload"]);
     }
     io.err(`ack-proxy: systemctl --user ${step} failed, so the service is not set up.
@@ -7103,26 +7921,26 @@ import {
   closeSync as closeSync5,
   constants as constants6,
   cpSync,
-  existsSync as existsSync7,
+  existsSync as existsSync9,
   fstatSync as fstatSync2,
   lstatSync as lstatSync8,
-  mkdirSync as mkdirSync3,
+  mkdirSync as mkdirSync5,
   mkdtempSync,
   openSync as openSync5,
   readdirSync as readdirSync9,
-  readFileSync as readFileSync13,
+  readFileSync as readFileSync15,
   readSync as readSync3,
   readlinkSync as readlinkSync2,
   realpathSync as realpathSync5,
-  renameSync,
-  rmSync as rmSync3,
+  renameSync as renameSync2,
+  rmSync as rmSync5,
   rmdirSync,
-  statSync as statSync14,
-  writeFileSync as writeFileSync3
+  statSync as statSync15,
+  writeFileSync as writeFileSync5
 } from "fs";
 import { request as httpRequest } from "http";
 import { tmpdir } from "os";
-import { delimiter as delimiter3, dirname as dirname4, join as join7 } from "path";
+import { delimiter as delimiter3, dirname as dirname6, join as join9 } from "path";
 import { isatty as isatty2 } from "tty";
 var MARK2 = "agent-construction-kit wrapper v1";
 var SETUP_MARK = "agent-construction-kit setup-provider v1";
@@ -7132,14 +7950,14 @@ var WIN = process.platform === "win32";
 var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
 var isDir6 = (p) => {
   try {
-    return statSync14(p).isDirectory();
+    return statSync15(p).isDirectory();
   } catch {
     return false;
   }
 };
 var isFile4 = (p) => {
   try {
-    return statSync14(p).isFile();
+    return statSync15(p).isFile();
   } catch {
     return false;
   }
@@ -7220,11 +8038,11 @@ class Wrappers {
   }
   cleanup() {
     if (this.tmp !== "") {
-      rmSync3(this.tmp, { recursive: true, force: true });
+      rmSync5(this.tmp, { recursive: true, force: true });
       this.tmp = "";
     }
     if (this.lock !== "") {
-      rmSync3(`${this.lock}/pid`, { force: true });
+      rmSync5(`${this.lock}/pid`, { force: true });
       try {
         rmdirSync(this.lock);
       } catch {}
@@ -7268,7 +8086,7 @@ class Wrappers {
   }
   usageErr(msg) {
     this.err(`ack-wrappers: ${msg}`);
-    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join7(this.root, "bin", "ack-wrappers")}).`);
+    this.err(`ack-wrappers: usage: ack-wrappers list|install|uninstall|path-fix|dir|key-template|key-edit|set|test|probe-local|new-provider (see the header of ${join9(this.root, "bin", "ack-wrappers")}).`);
     throw new Quit(2);
   }
   ostype() {
@@ -7462,7 +8280,7 @@ class Wrappers {
     for (const d of this.pathEntries()) {
       if (d === "" || !isDir6(d))
         continue;
-      if (present2(join7(d, file))) {
+      if (present2(join9(d, file))) {
         const a = this.absdir(d);
         return a === "" ? null : a;
       }
@@ -7577,7 +8395,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       return `${p} (not a regular file)`;
     let st;
     try {
-      st = statSync14(p);
+      st = statSync15(p);
     } catch {
       return p;
     }
@@ -7608,7 +8426,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       b = `${p}.bak-${day}-${n}`;
     }
     try {
-      renameSync(p, b);
+      renameSync2(p, b);
     } catch {
       return null;
     }
@@ -7660,7 +8478,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
         throw new Quit(2);
       }
     }
-    if (existsSync7(data)) {
+    if (existsSync9(data)) {
       let ok = isDir6(data);
       if (ok) {
         try {
@@ -7691,7 +8509,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
   }
   readPid(l) {
     try {
-      return (readFileSync13(`${l}/pid`, "utf8").split(`
+      return (readFileSync15(`${l}/pid`, "utf8").split(`
 `)[0] ?? "").replace(/\r$/, "");
     } catch {
       return "";
@@ -7700,22 +8518,22 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
   lockTake(l, pid) {
     const aside = `${l}/pid.${process.pid}`;
     try {
-      renameSync(`${l}/pid`, aside);
+      renameSync2(`${l}/pid`, aside);
     } catch {
       return false;
     }
     let got = "";
     try {
-      got = (readFileSync13(aside, "utf8").split(`
+      got = (readFileSync15(aside, "utf8").split(`
 `)[0] ?? "").replace(/\r$/, "");
     } catch {}
     if (got !== pid) {
       try {
-        renameSync(aside, `${l}/pid`);
+        renameSync2(aside, `${l}/pid`);
       } catch {}
       return false;
     }
-    rmSync3(aside, { force: true });
+    rmSync5(aside, { force: true });
     try {
       rmdirSync(l);
     } catch {}
@@ -7728,14 +8546,14 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       wait = 60;
     let n = 0;
     try {
-      mkdirSync3(dirname4(l), { recursive: true });
+      mkdirSync5(dirname6(l), { recursive: true });
     } catch {}
     for (;; ) {
       try {
-        mkdirSync3(l);
+        mkdirSync5(l);
         this.lock = l;
         try {
-          writeFileSync3(`${l}/pid`, `${process.pid}
+          writeFileSync5(`${l}/pid`, `${process.pid}
 `);
         } catch {
           if (!isDir6(l)) {
@@ -7766,13 +8584,13 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
   }
   extraCopies() {
     return [
-      [join7(this.root, "bootstrap"), "bootstrap"],
-      [join7(this.root, "dist", "ack.js"), "dist/ack.js"]
+      [join9(this.root, "bootstrap"), "bootstrap"],
+      [join9(this.root, "dist", "ack.js"), "dist/ack.js"]
     ];
   }
   syncShare(data) {
     try {
-      mkdirSync3(data, { recursive: true });
+      mkdirSync5(data, { recursive: true });
     } catch {
       this.err(`ack-wrappers: cannot create ${data}.`);
       this.err("ack-wrappers: check its permissions or set ACK_DATA_DIR.");
@@ -7780,15 +8598,15 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     }
     if (this.physical(this.share) === this.physical(data))
       return;
-    writeFileSync3(`${data}/.ack-data`, `agent-construction-kit data directory; the kit overwrites its files here
+    writeFileSync5(`${data}/.ack-data`, `agent-construction-kit data directory; the kit overwrites its files here
 `);
     if (isDir6(`${data}/providers`)) {
       for (const n of readdirSync9(`${data}/providers`)) {
         if (!(n.endsWith(".conf") || n.endsWith(".mcp.json")))
           continue;
         const f = `${data}/providers/${n}`;
-        if (isFile4(f) && !existsSync7(`${this.share}/providers/${n}`))
-          rmSync3(f, { force: true });
+        if (isFile4(f) && !existsSync9(`${this.share}/providers/${n}`))
+          rmSync5(f, { force: true });
       }
     }
     try {
@@ -7796,9 +8614,9 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       for (const [src, rel] of this.extraCopies()) {
         if (!present2(src))
           continue;
-        mkdirSync3(dirname4(`${data}/${rel}`), { recursive: true });
+        mkdirSync5(dirname6(`${data}/${rel}`), { recursive: true });
         if (!WIN)
-          chmodSync2(dirname4(`${data}/${rel}`), 493);
+          chmodSync2(dirname6(`${data}/${rel}`), 493);
         cpSync(src, `${data}/${rel}`, { recursive: true, force: true });
       }
     } catch {
@@ -7831,10 +8649,10 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
           chmodSync2(`${data}/${rel}`, head(`${data}/${rel}`, 2).startsWith("#!") ? 493 : 420);
       }
     }
-    rmSync3(`${data}/.ack-sum`, { force: true });
+    rmSync5(`${data}/.ack-sum`, { force: true });
     const sum = kitSum(this.root);
     if (sum !== null)
-      writeFileSync3(`${data}/.ack-sum`, `${sum}
+      writeFileSync5(`${data}/.ack-sum`, `${sum}
 `);
   }
   async run(argv) {
@@ -7876,7 +8694,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
   help() {
     let text;
     try {
-      text = readFileSync13(join7(this.root, "bin", "ack-wrappers"), "utf8");
+      text = readFileSync15(join9(this.root, "bin", "ack-wrappers"), "utf8");
     } catch {
       return 0;
     }
@@ -7939,7 +8757,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       }
       bashW = b;
     }
-    this.tmp = mkdtempSync(join7(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join9(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const newWrapper = this.wrapperText(name, this.perm, data);
     const newCmd = this.isWindows ? this.cmdText(name, this.perm, bashW) : "";
     if (!this.opts.replace) {
@@ -7958,7 +8776,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       }
     }
     try {
-      mkdirSync3(dir, { recursive: true });
+      mkdirSync5(dir, { recursive: true });
     } catch {
       this.err(`ack-wrappers: cannot create ${dir}.`);
       this.err("ack-wrappers: pass --dir with a writable directory.");
@@ -8002,7 +8820,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       } else if (s.state === "installed")
         st = "updated";
       try {
-        writeFileSync3(p, text);
+        writeFileSync5(p, text);
       } catch {
         this.err(`ack-wrappers: cannot write ${p}.`);
         this.err(`ack-wrappers: check the permissions of ${dir}.`);
@@ -8058,7 +8876,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
         this.out(b);
         this.out(`${kind}	removed	${name}	${p}`);
       } else if (s === "installed") {
-        rmSync3(p, { force: true });
+        rmSync5(p, { force: true });
         this.out(`${kind}	removed	${name}	${p}`);
       } else if (s === "absent" && kind === "wrapper")
         this.out(`wrapper	absent	${name}	${p}`);
@@ -8106,7 +8924,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     const p = this.pathProfile(dir);
     if (p.files === "" || !isFile4(p.files))
       return false;
-    return lines2(readFileSync13(p.files, "utf8")).includes(p.line);
+    return lines2(readFileSync15(p.files, "utf8")).includes(p.line);
   }
   cmdPathFix(args) {
     this.parse(args, "--dir");
@@ -8132,7 +8950,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       return 0;
     }
     if (isFile4(f)) {
-      const have = lines2(readFileSync13(f, "utf8")).find((l) => /^export PATH=.*# agent-construction-kit$/.test(l));
+      const have = lines2(readFileSync15(f, "utf8")).find((l) => /^export PATH=.*# agent-construction-kit$/.test(l));
       if (have !== undefined) {
         if (have === line)
           this.out(`path	unchanged	${f}`);
@@ -8144,14 +8962,14 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     try {
       let prefix = "";
       if (isFile4(f)) {
-        const b = readFileSync13(f);
+        const b = readFileSync15(f);
         if (b.length > 0 && b[b.length - 1] !== 10)
           prefix = `
 `;
       }
       const fd = openSync5(f, "a");
       try {
-        writeFileSync3(fd, `${prefix}${line}
+        writeFileSync5(fd, `${prefix}${line}
 `);
       } finally {
         closeSync5(fd);
@@ -8174,22 +8992,22 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       this.err(`ack-wrappers: run 'ack-wrappers test ${name}' to check that it works.`);
       throw new Quit(2);
     }
-    if (isLink3(f) && !existsSync7(f)) {
+    if (isLink3(f) && !existsSync9(f)) {
       this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
       this.err("ack-wrappers: remove the link or create what it points to.");
       throw new Quit(2);
     }
-    if (!existsSync7(f)) {
+    if (!existsSync9(f)) {
       const kd = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ".";
       try {
-        mkdirSync3(kd, { recursive: true });
+        mkdirSync5(kd, { recursive: true });
       } catch {
         this.err(`ack-wrappers: cannot create the folder of ${f}.`);
         this.err("ack-wrappers: check its permissions.");
         throw new Quit(1);
       }
       try {
-        writeFileSync3(f, `${v}=
+        writeFileSync5(f, `${v}=
 `, { mode: 384 });
       } catch {
         this.err(`ack-wrappers: cannot write ${f}.`);
@@ -8266,11 +9084,11 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
   }
   static confWrite(dest, text) {
     if (isLink3(dest))
-      writeFileSync3(dest, text);
+      writeFileSync5(dest, text);
     else {
       const tmp = `${dest}.new.${process.pid}`;
-      writeFileSync3(tmp, text, { mode: 384 });
-      renameSync(tmp, dest);
+      writeFileSync5(tmp, text, { mode: 384 });
+      renameSync2(tmp, dest);
     }
   }
   cmdSet(args) {
@@ -8317,15 +9135,15 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       vs.push(v);
     }
     const f = `${this.cfg}/providers/${name}.conf`;
-    if (isLink3(f) && !existsSync7(f)) {
+    if (isLink3(f) && !existsSync9(f)) {
       this.err(`ack-wrappers: ${f} is a symlink to nothing.`);
       this.err("ack-wrappers: remove the link or create what it points to.");
       return 2;
     }
     try {
-      mkdirSync3(dirname4(f), { recursive: true });
+      mkdirSync5(dirname6(f), { recursive: true });
     } catch {
-      this.err(`ack-wrappers: cannot create ${dirname4(f)}.`);
+      this.err(`ack-wrappers: cannot create ${dirname6(f)}.`);
       this.err("ack-wrappers: check its permissions.");
       return 1;
     }
@@ -8333,7 +9151,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     let text = "";
     if (isFile4(f)) {
       try {
-        prev = readFileSync13(f, "utf8");
+        prev = readFileSync15(f, "utf8");
       } catch {
         return 1;
       }
@@ -8362,7 +9180,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       if (prev !== null)
         Wrappers.confWrite(f, prev);
       else
-        rmSync3(f, { force: true });
+        rmSync5(f, { force: true });
       this.err(`ack-wrappers: those values break the definition of '${name}', so nothing was changed.`);
       this.err("ack-wrappers: fix the value the message above names (a ${KEY} reference, a file name) and run set again.");
       return 2;
@@ -8425,7 +9243,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       this.out(`test	missing	no wrapper installed at ${file} \u2014 run: ack-wrappers install ${name}`);
       return 1;
     }
-    this.tmp = mkdtempSync(join7(this.env["TMPDIR"] || tmpdir(), "tmp."));
+    this.tmp = mkdtempSync(join9(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const outFile = `${this.tmp}/out`;
     const fd = openSync5(outFile, "w");
     const bash = onPath("bash", this.env);
@@ -8468,7 +9286,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     if (rc !== 124)
       rc = wst;
     const ans = this.hostOf();
-    const body = readFileSync13(outFile, "utf8");
+    const body = readFileSync15(outFile, "utf8");
     const ls = lines2(body);
     let line = "";
     for (const l of ls) {
@@ -8617,7 +9435,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     for (const f of [`${this.share}/providers/${name}.conf`, `${this.cfg}/providers/${name}.conf`]) {
       if (!isFile4(f))
         continue;
-      for (const raw of lines2(readFileSync13(f, "utf8"))) {
+      for (const raw of lines2(readFileSync15(f, "utf8"))) {
         const line = trim(raw);
         if (line === "" || line.startsWith("#"))
           continue;
@@ -8699,7 +9517,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       if (!/^[A-Z][A-Z0-9_]*$/.test(o.keyVar))
         this.usageErr("--key-var must be upper case letters, digits and _, starting with a letter.");
     }
-    if (existsSync7(`${this.share}/providers/${name}.conf`)) {
+    if (existsSync9(`${this.share}/providers/${name}.conf`)) {
       this.err(`ack-wrappers: '${name}' is the name of a shipped provider and would hide it.`);
       this.err(`ack-wrappers: pick another name; 'ack-wrappers set ${name} KEY=VALUE' changes the shipped one.`);
       return 2;
@@ -8724,7 +9542,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       this.out(`foreign	${f}`);
       let ours = false;
       try {
-        ours = isFile4(f) && readFileSync13(f, "utf8").includes('# Written by "ack-wrappers new-provider"');
+        ours = isFile4(f) && readFileSync15(f, "utf8").includes('# Written by "ack-wrappers new-provider"');
       } catch {}
       if (ours) {
         this.err(`ack-wrappers: a definition named ${name} exists already; pass --replace to overwrite it`);
@@ -8734,9 +9552,9 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       return 3;
     }
     try {
-      mkdirSync3(dirname4(f), { recursive: true });
+      mkdirSync5(dirname6(f), { recursive: true });
     } catch {
-      this.err(`ack-wrappers: cannot create ${dirname4(f)}.`);
+      this.err(`ack-wrappers: cannot create ${dirname6(f)}.`);
       this.err("ack-wrappers: check its permissions.");
       return 1;
     }
@@ -8797,13 +9615,13 @@ AUTH_TOKEN=local
       bak = b.slice(b.lastIndexOf("\t") + 1);
     }
     try {
-      writeFileSync3(f, t, { mode: 384 });
+      writeFileSync5(f, t, { mode: 384 });
     } catch {
-      rmSync3(f, { force: true });
+      rmSync5(f, { force: true });
       if (bak !== "")
-        renameSync(bak, f);
+        renameSync2(bak, f);
       this.err(`ack-wrappers: cannot write ${f}.`);
-      this.err(`ack-wrappers: check the permissions of ${dirname4(f)}.`);
+      this.err(`ack-wrappers: check the permissions of ${dirname6(f)}.`);
       return 1;
     }
     this.out(`conf	created	${name}	${f}`);
@@ -8814,7 +9632,7 @@ var maskKey = Wrappers.maskKey;
 var modelIds = Wrappers.modelIds;
 
 // src/ack.ts
-var root = dirname5(import.meta.dir);
+var root = dirname7(import.meta.dir);
 async function main3(argv) {
   const [command] = argv;
   if (command === "doctor")
@@ -8825,20 +9643,20 @@ async function main3(argv) {
     return runFeedback(argv.slice(1), root);
   const ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
-    const tmp = mkdtempSync2(join8(tmpdir2(), "ack-lib-check-"));
+    const tmp = mkdtempSync2(join10(tmpdir2(), "ack-lib-check-"));
     try {
-      const lines = libCheck(join8(root, "share"), { ...process.env, ACK_CONFIG_DIR: join8(tmp, "none") });
+      const lines = libCheck(join10(root, "share"), { ...process.env, ACK_CONFIG_DIR: join10(tmp, "none") });
       for (const l of lines)
         console.log(`${l.name}	${l.status}	${l.detail}`);
       return lines.some((l) => l.status !== "ok") ? 1 : 0;
     } finally {
-      rmSync4(tmp, { recursive: true, force: true });
+      rmSync6(tmp, { recursive: true, force: true });
     }
   }
   if (command === "repo")
     return repoMain(argv.slice(1));
   if (command === "team")
-    return runTeam(argv.slice(1), process.env, undefined, join8(root, "share"));
+    return runTeam(argv.slice(1), process.env, undefined, join10(root, "share"));
   if (command === "proxy")
     return runProxy(argv.slice(1), ctx);
   if (command === "claude-with")

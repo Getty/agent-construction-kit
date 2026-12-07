@@ -1,6 +1,14 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `ack-machine upgrade` updates the kit's tools and the installed plugins
+    every day: `--schedule[=HH:MM]` sets a systemd user timer, a launchd
+    agent or a Task Scheduler task, `--remove` takes it away, `--status`
+    shows it, `--no-plugins` skips the plugins. Where no method exists it
+    prints the command to run by hand (exit 3). The starter and entry sit
+    in a stable copy under `<GETTY_HOME>/ack-upgrade/`, refreshed from the
+    installed plugin on every run. `/agent-machine` offers it as Step 2,
+    and `ack-doctor` has an `upgrade` line (ok or warn, never missing).
 
 0.12.0    2026-12-07 13:05:32Z
   - The homelab and social media topic cards are cut by the catalogs and

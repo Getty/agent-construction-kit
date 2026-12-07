@@ -115,7 +115,11 @@ The commands sit in the plugin's `bin/` folder; Claude can run them for you.
 5. On Windows, if `/agent-machine` put an entry into your Start menu:
    `ack-machine shortcut --remove` removes every entry the kit made, whatever its name
    (`ack-machine shortcut --show` lists them). An entry the kit did not make stays.
-6. In Claude Code: `/plugin uninstall agent-construction-kit@getty`.
+6. If `/agent-machine` set up the daily update: `ack-machine upgrade --remove` takes the
+   schedule and its copy of the kit away (`ack-machine upgrade --status` tells whether
+   there is one). It runs from that copy, not from the plugin, so it would go on after
+   the next step. Its log under `~/.getty` stays; delete it if you like.
+7. In Claude Code: `/plugin uninstall agent-construction-kit@getty`.
    skilletor is a plugin of its own; if no team of yours uses it any more:
    `/plugin uninstall skilletor@getty`.
 

@@ -291,9 +291,11 @@ class SkillTest(Sandbox):
 
     def test_the_machine_skill_is_the_procedure_for_the_machine(self):
         text = read(MACHINE_SKILL)
-        self.assertEqual(re.findall(r"^## (Step \d+):", text, re.M), ["Step 0", "Step 1"])
+        # c105: Step 2 (the daily update) came between the machine and the offer of a team; the
+        # claim stays that these steps, in this order, are the whole procedure
+        self.assertEqual(re.findall(r"^## (Step \d+):", text, re.M), ["Step 0", "Step 1", "Step 2"])
         flat = " ".join(text.split())
-        for words in ("Steps 0 and 1", "`ack-doctor`", "`session-model`",
+        for words in ("Steps 0 to 2, then offer `/agent-setup`", "`ack-doctor`", "`session-model`",
                       "`/reload-plugins`", "`/exit`", "`/agent-setup`",
                       "`/agent-construction-kit:agent-setup`",
                       "Shall I also build a team of agents for one of your projects?",
@@ -305,6 +307,88 @@ class SkillTest(Sandbox):
         self.assertIn("load every one yourself (Skill tool)", flat)
         self.assertIn("`provider` line", flat)
         self.assertIn("../agent-setup/references/team-answer-sheet.md", text)
+
+    def test_the_daily_update_is_offered_with_its_recommendation_and_never_by_claude(self):
+        # c105: Step 2 of the machine skill and step 6 of machine.md. Each phrase is one claim;
+        # a phrase gone from the text must turn this red (mutation per phrase: c105 report).
+        step2 = squash(read(MACHINE_SKILL).partition("\n## Step 2: the daily update")[2]
+                       .partition("\n## ")[0])
+        six = squash(read(MACHINE).partition("\n## 6. The daily update")[2])
+        self.assertTrue(step2, "agent-machine SKILL.md has no Step 2: the daily update")
+        self.assertTrue(six, "machine.md has no step 6: The daily update")
+
+        def has(text, where, *words):
+            for w in words:
+                self.assertIn(w, text, "%s lacks %r" % (where, w))
+
+        # it starts from what is there, and changes nothing doing so
+        has(step2, "Step 2", "Run `ack-machine upgrade --status` (it changes nothing)",
+            "No schedule yet: ask")
+        # the offer carries its recommendation, in the user's language
+        has(step2, "Step 2",
+            "\"Should this computer update Claude Code, the plugins and the skills by itself every "
+            "day? I recommend yes.\" in the user's language")
+        # one sentence before the question: method, time, what runs, the log, how to remove it
+        has(step2, "Step 2",
+            "and before the question one sentence: the method (Windows Task Scheduler, a systemd "
+            "user timer, a launchd agent)",
+            "the time (04:00 suggested)",
+            "what runs (Claude Code, the plugins, the skills through skilletor)",
+            "where the log is (the `log` line",
+            "and how to remove it (they ask in any session; you run `ack-machine upgrade --remove`)")
+        # only after their yes
+        has(step2, "Step 2", "Set it up only after their yes: `ack-machine upgrade --schedule` "
+            "(another time: `--schedule=<HH:MM>`)")
+        # never a Claude Code mechanism, and why: a login and a session
+        never = ("Never a Claude Code mechanism for it (no scheduled tasks or routines of Claude, no "
+                 "`/loop`, no hooks, no Claude session as the clock): those need a valid login and a "
+                 "session, while the update must run with an expired login too and report exactly that")
+        has(step2, "Step 2", never)
+        has(six, "machine.md step 6", never.replace(" for it", ""))
+        # the offer of a team is still there, after it
+        self.assertLess(step2.index("`ack-machine upgrade --schedule`"), step2.index("Shall I also build a team"))
+        # step 6: the system's scheduler, no daemon, never the plugin's folder
+        has(six, "machine.md step 6", "Step 2 of SKILL.md.",
+            "The system's own scheduler starts it: Windows Task Scheduler, a systemd user timer (Linux), a launchd agent (macOS).",
+            "No daemon: the scheduler starts a command that runs and ends.",
+            "never the plugin's folder, which every plugin update replaces",
+            "First `ack-machine upgrade --status`; it changes nothing:")
+        # linger: the command is named, never run
+        has(six, "machine.md step 6",
+            "stderr `loginctl enable-linger <user>` (Linux) | linger is off: the timer runs only while the "
+            "user is logged in. Name the command: they run it themselves in a terminal if the update should "
+            "run while they are logged out. Never run it yourself")
+        # no scheduler: no schedule, and the command for a run by hand
+        has(six, "machine.md step 6",
+            "exit 3: `schedule<TAB>no-method<TAB><reason>`, then `manual<TAB><command>` | nothing scheduled: "
+            "say there is no schedule on this computer, the reason in plain words, and name the command of "
+            "the `manual` line for a run by hand",
+            "`schedule<TAB>no-method<TAB><method><TAB><HH:MM>` | no scheduler the kit can use")
+        # the last run: warnings and failure are told, a lapsed login in its words
+        has(six, "machine.md step 6",
+            "`claude auth`: the login has lapsed or expires within days; the user signs in again (`/login` in Claude Code)",
+            "a step failed: name it with the date and the log's path")
+        # removing: on their word, the log stays
+        has(six, "machine.md step 6", "Removing it, on the user's word: `ack-machine upgrade --remove`",
+            "the log stays")
+        # Step 1's update case offers the daily update, its state from --status
+        step1 = squash(read(MACHINE_SKILL).partition("\n## Step 1")[2].partition("\n## Step 2")[0])
+        has(step1, "Step 1", "the daily update (its state from `ack-machine upgrade --status`: a schedule or none, "
+            "the last run ok, with warnings or failed, its date, a login warning)")
+        # the doctor rows: ok, and warn that is never missing and never the exit code
+        prov = squash(read(PROVIDERS))
+        has(prov, "providers.md",
+            "| `upgrade` | `ok` | the daily update is scheduled and its last run went through, or it has not run yet; nothing to do |",
+            "| `upgrade` | `warn` | never `missing`, never in the exit code. No schedule: Step 2 of SKILL.md offers it (step 6 of [machine.md](machine.md)).",
+            "name `loginctl enable-linger <user>` for them to run (never run it yourself)",
+            "older than 48 hours")
+        self.assertNotIn("| `upgrade` | `missing` |", prov)
+        # the README says the user can have it and take it away again
+        readme = squash(read(ROOT / "README.md"))
+        has(readme, "README.md",
+            "`/agent-machine`, before or after, sets up starters for other model services and offers a daily update.",
+            "`/agent-machine` offers more: a daily update of Claude Code, the plugins and the skills, "
+            "started by your computer's own scheduler, which you can remove again.")
 
     def test_the_setup_skill_is_the_procedure_for_the_team(self):
         text = read(SKILL)
@@ -369,7 +453,8 @@ class SkillTest(Sandbox):
 
     def test_step_references_name_their_file(self):
         steps = set(re.findall(r"^## (\d+)\. ", read(MACHINE), re.M))
-        self.assertEqual(steps, {"1", "2", "3", "4", "5"})   # 5: the Start-menu entry (Windows)
+        # 5: the Start-menu entry (Windows); 6: the daily update (c105)
+        self.assertEqual(steps, {"1", "2", "3", "4", "5", "6"})
         for doc in docs() + user_docs():
             text = " ".join(read(doc).split())
             for n in re.findall(r"(?i)\bstep (\d+) of \[?machine\.md", text):

@@ -55,6 +55,12 @@ What it can set up:
   own Start menu: a click starts Claude Code with `/agent-setup` in your home folder, or in
   your admin's folder once you have one. No administrator rights are needed. The hand-over
   of `/agent-setup` adds one entry per team that just opens it.
+- If you want it, a daily update of Claude Code, its plugins and the skills, at 04:00 or a
+  time you pick. It is set up with your system's own scheduler (a systemd user timer on
+  Linux, a launchd agent on macOS, the Task Scheduler on Windows), not with Claude Code, so
+  it also runs when your login has expired and says so in its log
+  (`upgrade.log`, below `~/.getty`). Without a scheduler (Linux without systemd, for example)
+  you get the command for a run by hand. Ask in any session to remove it again.
 
 Nothing is installed or changed without your yes. A few things are yours to do: you
 paste each API key into a text editor that opens for it, you sign in to ChatGPT in your

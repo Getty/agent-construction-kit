@@ -931,12 +931,22 @@ class ConversationTest(unittest.TestCase):
         # Getty: "einen Agenten-konfigurieren-Button in sein Startmenü"; asked, after the starters
         # and before the offer of /agent-setup; removed by README "Remove everything"
         # (mutation: drop the offer, put it after the offer, or drop the removal)
-        step1 = squash(read(MACHINE_SKILL).partition("\n## Step 1")[2])
+        # c105: the offer of a team moved from the end of Step 1 to the end of Step 2 (the daily
+        # update); what holds: the entry (step 5 of machine.md) comes with the machine, before
+        # that offer, and the offer is the last thing the skill asks
+        whole = squash(read(MACHINE_SKILL))
+        step1 = squash(read(MACHINE_SKILL).partition("\n## Step 1")[2].partition("\n## Step 2")[0])
+        step2 = squash(read(MACHINE_SKILL).partition("\n## Step 2")[2])
+        self.assertIn("on Windows, step 5 of machine.md (a Start-menu entry); then Step 2.", step1)
+        self.assertNotIn("Shall I also build a team", step1)
         # review A-N3: the offer's quote follows "then the offer", never reads as step 5's content
-        self.assertIn("on Windows, step 5 of machine.md (a Start-menu entry); then the offer of a team: "
-                      "\"Shall I also build a team", step1)
-        self.assertNotIn("comes before that offer:", step1)
-        self.assertLess(step1.index("step 5 of machine.md"), step1.index("Shall I also build a team"))
+        self.assertIn("and the offer of a team: \"Shall I also build a team", step2)
+        self.assertNotIn("comes before that offer:", whole)
+        self.assertLess(whole.index("step 5 of machine.md"), whole.index("## Step 2: the daily update"))
+        # last: the daily update's offer and its set-up come first, nothing is asked after the team offer
+        self.assertLess(step2.index("`ack-machine upgrade --schedule`"), step2.index("Shall I also build a team"))
+        self.assertNotIn("Shall I", step2.partition("Shall I also build a team")[2])
+        self.assertNotIn("Should this computer", step2.partition("Shall I also build a team")[2])
         # review A-M3: an update finds the entry and its name through --show, never by a guess
         self.assertIn("the Start-menu entry (Windows: `ack-machine shortcut --show` names it)", step1)
         step5 = squash(read(MACHINE).partition("\n## 5. A Start-menu entry (Windows)")[2])

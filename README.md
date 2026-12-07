@@ -49,7 +49,7 @@ restarting Claude Code does the same.
    the setup the kit offers an entry in your Start menu for each team, so one click opens it.
 
 Run the setup on a strong model: Opus or Fable (`/model` switches). `/agent-machine`,
-before or after, sets up starters for other model services.
+before or after, sets up starters for other model services and offers a daily update.
 
 ## More
 
@@ -80,7 +80,9 @@ the kit's own commands.
 
 Fixes come as 0.11.x through the `getty` marketplace. Claude Code keeps auto-update off
 for marketplaces that are not Anthropic's; to turn it on, type `/plugin`, open the
-Marketplaces tab, select `getty` and enable auto-update. Or update by hand, in a terminal:
+Marketplaces tab, select `getty` and enable auto-update. `/agent-machine` offers more: a
+daily update of Claude Code, the plugins and the skills, started by your computer's own
+scheduler, which you can remove again. Or update by hand, in a terminal:
 
 ```
 claude plugin marketplace update getty

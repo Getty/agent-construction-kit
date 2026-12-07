@@ -9,6 +9,11 @@
 # plugin list (`codex plugin list --json`, `hermes plugins list --json`, 15 s each).
 # superpowers: plugin:superpowers (Claude Code) is required, missing is exit 1;
 # plugin:superpowers:codex and :hermes only warn, never change the exit code.
+# upgrade: the daily update (ack-machine upgrade), read as `ack-machine upgrade --status` reads
+# it: ok when it is scheduled and the last run passed (or there was none yet); warn when nothing
+# is scheduled, the last run ended with warnings or FAILED (its date and the warn and failed
+# steps, the claude auth warning in its words), or a scheduled run is more than 48 hours old.
+# Never missing, never the exit code; on Windows it asks `schtasks /Query` (15 s).
 
 # The command itself is src/cmd/doctor.ts, bundled into dist/ack.js and run by the
 # getty-bun starter; this file stays the entry point and the header above describes it.

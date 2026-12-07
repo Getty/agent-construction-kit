@@ -1,7 +1,9 @@
+import datetime
 import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 from helpers import FAKE_SKILLETOR, ROOT, Sandbox
@@ -674,6 +676,121 @@ class RuntimeTest(Sandbox):
                 (self.fakebin / name).chmod(0o755)
                 (self.home / "claude-fails").unlink(missing_ok=True)
                 self.write("plugins.txt", good_plugins())
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "the schedule is read from systemd's unit files: Linux only")
+class UpgradeLineTest(Sandbox):
+    """The `upgrade` line (c105): ok, or warn; never missing, never in the exit code."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake("claude", FAKE_CLAUDE)
+        # everything else is in order, so the exit code speaks of the line only
+        self.write("plugins.txt", good_plugins())
+        self.write("marketplaces.txt", "Configured marketplaces:\n\n  \u276f getty\n"
+                   "    Source: GitHub (x/getty)\n\n")
+        self.units = self.home / ".config" / "systemd" / "user"
+        # recording fakes: on Linux the doctor reads the unit files and never asks a manager
+        # (a slow call). A call lands in "<name>.calls".
+        for tool in ("systemctl", "launchctl"):
+            self.fake(tool, '#!/usr/bin/env bash\nprintf \'%%s\\n\' "$*" >> "$HOME/%s.calls"\nexit 1\n' % tool)
+
+    def doc(self):
+        return self.run_cmd("bash", AD)
+
+    def row(self, r):
+        hits = [l.split("\t") for l in r.stdout.splitlines() if l.startswith("upgrade\t")]
+        self.assertEqual(len(hits), 1, r.stdout + r.stderr)
+        self.assertEqual(len(hits[0]), 3, hits[0])
+        return hits[0]
+
+    def schedule(self):
+        self.units.mkdir(parents=True, exist_ok=True)
+        (self.units / "getty-bun-upgrade.service").write_text("[Service]\nExecStart=/bin/sh x run dist/upgrade.js\n")
+        (self.units / "getty-bun-upgrade.timer").write_text("[Timer]\nOnCalendar=*-*-* 04:00:00\n")
+
+    def last_run(self, *steps, result="ok", hours_ago=1):
+        when = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours_ago)
+        stamp = when.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        self.log.parent.mkdir(parents=True, exist_ok=True)
+        self.log.write_text("%s\n%s\nupgrade: %s\n" % (stamp, "\n".join(steps), result))
+        return stamp[:10]
+
+    def test_no_schedule_is_a_warning_that_does_not_turn_the_exit_code(self):
+        baseline = self.doc()
+        row = self.row(baseline)
+        self.assertEqual(row[1], "warn", baseline.stdout)
+        self.assertIn("ack-machine upgrade --schedule", row[2])
+        self.assertEqual(baseline.returncode, 0, baseline.stdout)
+
+    def test_the_doctor_never_calls_systemctl_or_launchctl_on_linux(self):
+        # without a schedule (where a probe would ask the manager), then with one
+        self.assertEqual(self.row(self.doc())[1], "warn")
+        self.schedule()
+        self.last_run("ok      claude auth - x")
+        self.assertEqual(self.row(self.doc())[1], "ok")
+        for tool in ("systemctl", "launchctl"):
+            called = self.home / (tool + ".calls")
+            self.assertFalse(called.exists(), "the doctor called %s: %s" % (tool, called.read_text() if called.exists() else ""))
+
+    def test_a_schedule_without_a_run_yet_is_ok(self):
+        self.schedule()
+        row = self.row(self.doc())
+        self.assertEqual(row[1], "ok", row)
+
+    def test_a_schedule_and_a_recent_good_run_is_ok_with_its_date(self):
+        self.schedule()
+        day = self.last_run("ok      claude auth - logged in until 2099-01-01", hours_ago=2)
+        row = self.row(self.doc())
+        self.assertEqual(row[1], "ok", row)
+        self.assertIn(day, row[2])
+
+    def test_a_run_with_warnings_is_a_warning_with_the_login_text(self):
+        self.schedule()
+        day = self.last_run("warn    claude auth - login expires 2026-12-10; run: claude auth login",
+                            "ok      claude update - up to date", result="ok with warnings")
+        r = self.doc()
+        row = self.row(r)
+        self.assertEqual(row[1], "warn", row)
+        self.assertIn(day, row[2])
+        self.assertIn("claude auth", row[2])
+        self.assertIn("login expires 2026-12-10", row[2])
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_a_failed_run_is_a_warning_with_the_failed_step(self):
+        self.schedule()
+        day = self.last_run("ok      claude auth - logged in until 2099-01-01",
+                            "failed  claude update - network unreachable", result="FAILED")
+        r = self.doc()
+        row = self.row(r)
+        self.assertEqual(row[1], "warn", row)
+        self.assertIn(day, row[2])
+        self.assertIn("claude update", row[2])
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_a_good_run_older_than_48_hours_is_a_warning(self):
+        self.schedule()
+        self.last_run("ok      claude auth - logged in until 2099-01-01", hours_ago=72)
+        self.assertEqual(self.row(self.doc())[1], "warn")
+
+    def test_a_good_run_a_day_old_is_still_ok(self):
+        self.schedule()
+        self.last_run("ok      claude auth - logged in until 2099-01-01", hours_ago=24)
+        self.assertEqual(self.row(self.doc())[1], "ok")
+
+    def test_it_is_never_missing_and_never_the_exit_code(self):
+        good = self.doc().returncode
+        cases = {
+            "nothing": lambda: None,
+            "failed run": lambda: (self.schedule(), self.last_run("failed  claude update - x", result="FAILED")),
+            "old run": lambda: self.last_run("ok      claude auth - x", hours_ago=500),
+        }
+        for name, setup in cases.items():
+            with self.subTest(name):
+                setup()
+                r = self.doc()
+                self.assertIn(self.row(r)[1], ("ok", "warn"), r.stdout)
+                self.assertEqual(r.returncode, good, r.stdout)
 
 
 if __name__ == "__main__":

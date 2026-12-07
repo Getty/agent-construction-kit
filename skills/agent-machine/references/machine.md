@@ -12,6 +12,7 @@ Its step 2 below says which of steps 3 and 4 apply.
 - 3. OpenAI with a ChatGPT subscription
 - 4. Local models
 - 5. A Start-menu entry (Windows)
+- 6. The daily update
 
 ## 1. Prerequisites
 
@@ -187,3 +188,48 @@ where that is installed.
 `ack-machine shortcut --remove --name "<name>"` removes one (`shortcut<TAB>removed`, or
 `absent` when there was none); without `--name` every entry the kit made, of both kinds, one
 `removed` line each.
+
+## 6. The daily update
+
+Step 2 of SKILL.md. Each run updates Claude Code, the marketplaces and the user-scope plugins,
+and the skills (skilletor), checks the login and writes the log. The system's own scheduler
+starts it: Windows Task Scheduler, a systemd user timer (Linux), a launchd agent (macOS). Never
+a Claude Code mechanism (no scheduled tasks or routines of Claude, no `/loop`, no hooks, no
+Claude session as the clock): those need a valid login and a session, while the update must run
+with an expired login too and report exactly that (its `claude auth` step only warns). No
+daemon: the scheduler starts a command that runs and ends. The schedule starts a copy of the
+starter and the update in a fixed folder of the shared runtime (`~/.getty` by default), never
+the plugin's folder, which every plugin update replaces; each run refreshes that copy from the
+installed kit.
+
+First `ack-machine upgrade --status`; it changes nothing:
+
+| Output | Next step |
+|---|---|
+| `schedule<TAB>yes<TAB><method><TAB><HH:MM>` | set up already: no offer; one sentence with the time and the last run |
+| `schedule<TAB>no<TAB><method><TAB><HH:MM>` | the offer of Step 2 of SKILL.md, naming this method |
+| `schedule<TAB>no-method<TAB><method><TAB><HH:MM>` | no scheduler the kit can use (Linux without a systemd user manager, as in WSL without systemd or a container; macOS without `launchctl`; Windows without `schtasks`): no daily offer; say so and ask instead whether to set up the update for a run by hand (recommend yes); on a yes, `--schedule` as below, exit 3 |
+| `last-run<TAB>ok<TAB><date><TAB><detail>` | nothing to do |
+| `last-run<TAB>none<TAB><date><TAB><detail>` | it has not run yet; nothing to do |
+| `last-run<TAB>warn<TAB><date><TAB><detail>` | it ran, with warnings: name the date and the steps in the detail. `claude auth`: the login has lapsed or expires within days; the user signs in again (`/login` in Claude Code). Any other: relay its words |
+| `last-run<TAB>failed<TAB><date><TAB><detail>` | a step failed: name it with the date and the log's path. `claude` or `skilletor` not found: the program moved since the setup; run `--schedule` again from this session (with `=<HH:MM>` for the time it had). Any other: relay the step's line from the log |
+| `log<TAB><path>` | the log; name this path in the sentence before the question |
+
+After the yes, `ack-machine upgrade --schedule` (04:00), or `--schedule=<HH:MM>` for the time
+the user named, in 24 hours:
+
+| Output | Next step |
+|---|---|
+| `copy<TAB>written<TAB><dir>` | the copy the schedule starts; nothing to do |
+| `schedule<TAB>installed<TAB><method><TAB><HH:MM>` | set up: say so, with the method and the time |
+| `runs<TAB><command>` | what the scheduler starts; name it only when asked |
+| `log<TAB><path>` | where each run writes its result |
+| stderr `loginctl enable-linger <user>` (Linux) | linger is off: the timer runs only while the user is logged in. Name the command: they run it themselves in a terminal if the update should run while they are logged out. Never run it yourself |
+| exit 3: `schedule<TAB>no-method<TAB><reason>`, then `manual<TAB><command>` | nothing scheduled: say there is no schedule on this computer, the reason in plain words, and name the command of the `manual` line for a run by hand; it updates the same way and writes the same log |
+| exit 2 | a time it cannot read: ask again for one like 04:00 |
+| exit 1 | the setup failed: relay its message and take the next step it names |
+
+Removing it, on the user's word: `ack-machine upgrade --remove`. It prints
+`schedule<TAB>removed<TAB><method>` (or `absent`, when there was none) and
+`copy<TAB>removed<TAB><dir>` (or `absent`); the log stays. Exit 1: the scheduler refused;
+relay its message.

@@ -49,6 +49,8 @@ front. Statuses: `ok`, `missing`, `warn`, `info`.
 | `tool:karr` | `info` | not used for machine setup |
 | `kit-data` | `info` | nothing installed yet; the first `install` creates it |
 | `kit-data` | `warn` | the starters run an older copy of the kit's files than the plugin has (it updated since); take one `wrapper:<name>` line with status `ok` and run `install <name> --permissions <mode>` with the permissions it shows, which refreshes the copy for every starter (no such line: nothing runs the copy; leave it) |
+| `upgrade` | `ok` | the daily update is scheduled and its last run went through, or it has not run yet; nothing to do |
+| `upgrade` | `warn` | never `missing`, never in the exit code. No schedule: Step 2 of SKILL.md offers it (step 6 of [machine.md](machine.md)). The last run ended with warnings or failed (its date and steps follow; a `claude auth` warning: the login has lapsed or expires soon): as the `last-run` lines in step 6. The last run is older than 48 hours: the computer was off or asleep at that time, or on Linux the user was logged out without linger; ask for a time it is on and run `ack-machine upgrade --schedule=<HH:MM>` again, or name `loginctl enable-linger <user>` for them to run (never run it yourself) |
 | `wrapper:<name>` | `ok` | a starter made by the kit, with its permissions |
 | `wrapper:<name>` | `info` | a file of that name the kit did not make (`foreign`) |
 | `wrapper:<name>` | `warn` | the starter `SETUP-PROVIDER.md` had written (`setup`); step 2 of [machine.md](machine.md): `install` replaces it, with a backup |

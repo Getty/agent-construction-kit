@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { ackPaths, findClaude, findProxy, onPath, runBounded, kitSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
 import { launchable } from "../lib/winexec.ts";
 import { stdio } from "./sysio.ts";
+import { doctorLine, gettyHomeOf, logPathOf, readLastRun, scheduleState, upgradeHome } from "./upgrade.ts";
 
 const NOASK = "could not ask claude";
 const AGAIN = "; run the check again";
@@ -22,6 +23,10 @@ export interface DoctorOpts {
   root: string;
   /** The program that asks the questions that take time; tests replace it. */
   bounded?: (secs: number, cmd: string, args: string[], env: Env) => Promise<Bounded>;
+  /** The platform whose schedule the upgrade line reads; tests replace it. */
+  platform?: NodeJS.Platform;
+  /** The clock the upgrade line measures the last run's age with. */
+  now?: Date;
 }
 
 /** url_host: the host without scheme, credentials, port and path. */
@@ -531,6 +536,20 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
   } else {
     emit("wrapper:list", "warn", "could not ask ack-wrappers; check that bin/ack-wrappers is intact");
   }
+
+  // ---------------------------------------------------------------- upgrade
+  // The daily update (ack-machine upgrade): its schedule and the last run in its log, read as
+  // --status reads them. Advice only: never missing, never the exit code. Windows' schedule is
+  // asked of schtasks through the bounded runner.
+  const platform = opts.platform ?? process.platform;
+  const home = upgradeHome(env, platform);
+  const ask = async (cmd: string, args: string[]) => {
+    const b = await bounded(15, cmd, args, env);
+    return { code: b.code, out: b.out };
+  };
+  const sched = await scheduleState({ platform, home, run: ask, probe: false });
+  const up = doctorLine(sched, readLastRun(logPathOf(gettyHomeOf(env, home))), opts.now ?? new Date());
+  emit("upgrade", up.status, up.detail);
   return rc;
 }
 

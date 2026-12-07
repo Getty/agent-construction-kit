@@ -44,6 +44,26 @@ class Sandbox(unittest.TestCase):
         shutil.copy(str(FAKE_SKILLETOR), str(self.fakebin / "skilletor"))
         (self.fakebin / "skilletor").chmod(0o755)
         self.env = sandbox_env(self.home, self.fakebin)
+        self.getty = self.root / "getty"
+        self.stable = self.getty / "ack-upgrade"
+        self.log = self.getty / "logs" / "upgrade.log"
+        if os.name != "nt":
+            self._own_getty_home()
+
+    def _own_getty_home(self):
+        """GETTY_HOME inside the sandbox: the stable copy, the upgrade log and the schedule's
+        files must never be the real ones, since ack-doctor reads the real log (a machine
+        dependent `upgrade` line) and ack-machine writes there. The starter keeps Bun under
+        GETTY_HOME/runtimes, so that folder links to the real one instead of a download per
+        test; the real folder is made first where it does not exist yet (a fresh CI runner),
+        else the link dangles and the starter's `mkdir -p` fails. The starter's lock and slot
+        files then land there, as in any run. Not on Windows: a link needs rights there, and
+        no test of the update runs there."""
+        real = self.env["GETTY_HOME"]
+        os.makedirs(os.path.join(real, "runtimes"), exist_ok=True)
+        self.getty.mkdir()
+        os.symlink(os.path.join(real, "runtimes"), str(self.getty / "runtimes"))
+        self.env["GETTY_HOME"] = str(self.getty)
 
     def run_cmd(self, *argv, env=None, input=None, cwd=None):
         full = dict(self.env)
@@ -156,3 +176,4 @@ class Sandbox(unittest.TestCase):
             f.write(text)
         p.chmod(mode)
         return p
+

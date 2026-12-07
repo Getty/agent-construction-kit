@@ -2,16 +2,19 @@
 //   ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove]
 //   ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER]
 //   ack-machine shortcut --show
+//   ack-machine upgrade [--no-plugins] [--schedule[=HH:MM]] | --remove | --status
 // shortcut: the user's start-menu entry on Windows that starts Claude Code with
 // /agent-construction-kit:agent-setup (kind setup) or, with --open, in a team's folder without a
 // command (kind open); a .lnk written through PowerShell's WScript.Shell, marked in its
 // description, so only the kit's own entries are ever replaced, listed or removed. --show lists
-// them, --remove without --name removes all of them. Elsewhere it does nothing and says so. The
-// header of bin/ack-machine describes the lines and exit codes.
+// them, --remove without --name removes all of them. Elsewhere it does nothing and says so.
+// upgrade: the daily update and its schedule (src/cmd/upgrade.ts). The header of
+// bin/ack-machine describes the lines and exit codes.
 import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { absDir, findClaude, homeOf, isExecutable, onPath, shown, type Env } from "../lib/index.ts";
 import { guarded, Quit, type Ctx } from "./console-io.ts";
+import { runUpgradeCommand, UPGRADE_FORMS, type UpgradeDeps } from "./upgrade.ts";
 
 /** The command the entry starts Claude Code with. */
 export const SETUP_PROMPT = "/agent-construction-kit:agent-setup";
@@ -20,7 +23,7 @@ export const SHORTCUT_MARK = "agent-construction-kit shortcut";
 const DESCRIPTION = { setup: `Claude Code with ${SETUP_PROMPT} [${SHORTCUT_MARK} v1]`, open: `Claude Code [${SHORTCUT_MARK} v1]` } as const;
 const DEFAULT_NAME = "Configure agents";
 export const USAGE =
-  "ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show";
+  `ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show | ${UPGRADE_FORMS}`;
 
 /** setup: the entry starts /agent-construction-kit:agent-setup; open: Claude Code in a team's folder, no command. */
 export type Kind = "setup" | "open";
@@ -373,7 +376,11 @@ class Machine {
   }
 }
 
-/** `ack machine ...`; PLATFORM is a parameter so the tests drive the Windows path on any system. */
-export async function runMachine(argv: string[], ctx: Ctx, platform: NodeJS.Platform = process.platform): Promise<number> {
+/**
+ * `ack machine ...`; PLATFORM is a parameter so the tests drive the Windows path on any system,
+ * UPGRADE what `upgrade` takes from the process otherwise (home, runner, clock).
+ */
+export async function runMachine(argv: string[], ctx: Ctx, platform: NodeJS.Platform = process.platform, upgrade: UpgradeDeps = {}): Promise<number> {
+  if (argv[0] === "upgrade") return guarded(ctx.io, () => runUpgradeCommand(argv.slice(1), ctx, { platform, ...upgrade }));
   return guarded(ctx.io, () => new Machine(ctx, platform).run(argv));
 }
