@@ -620,6 +620,29 @@ describe("pinned answers", () => {
       expect(leaf[2]![3]).toBe(LEAF_WARN);
     });
 
+    test("c97: leaf knows the entry ids and agents of share/homelab/index.yaml; without it, its fixed list", () => {
+      const d = team();
+      for (const n of ["lab-truenas", "lab-windows-host", "lab-virt", "lab-proxmox"]) put(d, `.claude/agents/${n}.md`, agentText(n));
+      const share = join(sb.root, "c97-share");
+      mkdirSync(join(share, "homelab"), { recursive: true });
+      writeFileSync(join(share, "homelab", "index.yaml"), "groups:\r\n  - {id: virt, name: \"V\"}\r\n\r\nentries:\r\n  - {id: truenas, group: storage}\r\n  - {id: hyperv, group: virt, agent: windows-host}\r\n");
+      const leafOf = (shareDir: string | undefined): string[] => {
+        let out = "";
+        const was = process.cwd();
+        process.chdir(d);
+        try {
+          runTeam(["check"], { ...env(), PWD: d }, { out: (t) => (out += t), err: () => {} }, shareDir);
+        } finally {
+          process.chdir(was);
+        }
+        return out.split("\n").filter((l) => l.startsWith("leaf\twarn\tlab-")).map((l) => l.split("\t")[2]!);
+      };
+      // a group id names no agent; proxmox is in the fixed list either way
+      expect(leafOf(share)).toEqual(["lab-proxmox.md", "lab-truenas.md", "lab-windows-host.md"]);
+      expect(leafOf(join(sb.root, "c97-none"))).toEqual(["lab-proxmox.md"]);
+      expect(leafOf(undefined)).toEqual(["lab-proxmox.md"]);
+    });
+
     test("guard: one line, ok with a deny for .env and .ssh in either file", () => {
       const d = team();
       expect(rows(d, "guard")).toEqual([["guard", "ok", ".claude/settings.json", ""]]);

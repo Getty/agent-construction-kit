@@ -335,6 +335,8 @@ class Team {
     private readonly env: Env,
     private readonly io: TeamIo,
     private readonly self: string,
+    /** The kit's share/ folder (share/homelab/index.yaml); none: the leaf line knows only its fixed list. */
+    private readonly shareDir?: string,
   ) {
     this.home = env["HOME"] ?? "";
   }
@@ -510,11 +512,38 @@ class Team {
     }
   }
 
-  /** c77: a role that starts no agents has Agent in its disallowedTools; c88: so do the homelab system agents. */
+  /**
+   * c97: the agent suffixes of the homelab catalog: every `id` and `agent` of the entries in
+   * share/homelab/index.yaml, read as text (the group ids name no agent). A missing or
+   * unreadable index gives none, and no error: the fixed list of checkLeaf still holds.
+   */
+  homelabSuffixes(): string[] {
+    if (!this.shareDir) return [];
+    let text: string;
+    try {
+      text = readFileSync(`${this.shareDir}/homelab/index.yaml`, "utf8");
+    } catch {
+      return [];
+    }
+    const out: string[] = [];
+    let inEntries = false;
+    for (const line of text.split(/\r?\n/)) {
+      if (/^\S/.test(line) && !line.startsWith("#")) inEntries = /^entries\s*:/.test(line);
+      if (!inEntries) continue;
+      const id = /^\s*-\s*\{\s*id:\s*([a-z0-9-]+)/.exec(line);
+      if (id) out.push(id[1]!);
+      const agent = /[{,]\s*agent:\s*([a-z0-9-]+)/.exec(line);
+      if (agent) out.push(agent[1]!);
+    }
+    return out;
+  }
+
+  /** c77: a role that starts no agents has Agent in its disallowedTools; c88: so do the homelab system agents; c97: and those of the homelab catalog. */
   checkLeaf(): void {
     const leaf = [
       "scout", "researcher", "reviewer", "test-writer", "doc-writer", "adr-auditor", "release-manager",
       "proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home",
+      ...this.homelabSuffixes(),
     ];
     for (let i = 0; i < this.agNames.length; i++) {
       if (!leaf.some((r) => this.agNames[i]!.endsWith(`-${r}`))) continue;
@@ -1095,8 +1124,8 @@ function globDirs(dir: string): string[] {
 }
 
 /** `ack team ARGS`: returns the exit code. */
-export function runTeam(args: string[], env: Env = process.env, io: TeamIo = stdio()): number {
-  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"));
+export function runTeam(args: string[], env: Env = process.env, io: TeamIo = stdio(), shareDir?: string): number {
+  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"), shareDir);
   try {
     return team.main(args);
   } catch (e) {

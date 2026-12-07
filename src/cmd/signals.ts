@@ -344,6 +344,9 @@ export function scan(o: ScanOpts): SignalsResult {
     const patterns = o.platform === "windows" ? [...entry.paths, ...entry.windows] : entry.paths;
     for (const pat of patterns) {
       for (const rel of expand(pat)) {
+        // c97: a name the entry excepts is no hit of it at all, so an entry of its own for that
+        // name (.config/jellyfin beside .config/*) is the only one: its kind, tag and sensitivity
+        if (entry.except?.includes(rel.slice(rel.lastIndexOf("/") + 1))) continue;
         const list = hits.get(rel) ?? [];
         list.push({ entry, wild: pat.includes("*"), rel });
         hits.set(rel, list);
@@ -361,7 +364,6 @@ export function scan(o: ScanOpts): SignalsResult {
     const st = lstatOrNull(abs(rel));
     if (!st) continue;
     if (list.every((h) => h.entry.only === "dir") && !st.isDirectory()) continue;
-    if (list.every((h) => h.entry.except?.includes(rel.slice(rel.lastIndexOf("/") + 1)))) continue;
     // a link on the way counts as a link: what lies behind it is not this home folder's
     const type = st.isSymbolicLink() || realRel(rel) === null ? "link" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other";
     const secret = sensitivity === "secret";

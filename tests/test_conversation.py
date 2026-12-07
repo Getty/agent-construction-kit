@@ -62,7 +62,13 @@ class ConversationTest(unittest.TestCase):
             for src in re.findall(r"(?m)^      - \{(.*)\}$", text):
                 for key in ("name:", "purpose:", "where:", "license:"):
                     self.assertIn(key, src, "%s: a source lacks %s" % (ident, key))
-                self.assertRegex(src, r'where: "<check', "a source pointer is a place to check, no promise")
+                if re.search(r"license: own\b", src):
+                    # the kit's own catalog: `where` is its path below the kit, of this topic (header of activities.yaml)
+                    own = re.search(r'where: "([^"]*)"', src).group(1)
+                    self.assertEqual(own, "share/%s/index.yaml" % ident, "%s: license own is for the kit's own catalog" % ident)
+                    self.assertTrue((ROOT / own).is_file(), own)
+                else:
+                    self.assertRegex(src, r'where: "<check', "an outside source pointer is a place to check, no promise")
         self.assertIn("platform: windows", found["windows-daily"])
         self.assertNotIn("platform:", "".join(t for i, t in found.items() if i != "windows-daily"))
         # crosscheck fix 2: manager-split (form hub) is loaded by its step, no topic of the overview

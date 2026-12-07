@@ -1767,6 +1767,8 @@ function scan(o) {
     const patterns = o.platform === "windows" ? [...entry.paths, ...entry.windows] : entry.paths;
     for (const pat of patterns) {
       for (const rel of expand(pat)) {
+        if (entry.except?.includes(rel.slice(rel.lastIndexOf("/") + 1)))
+          continue;
         const list = hits.get(rel) ?? [];
         list.push({ entry, wild: pat.includes("*"), rel });
         hits.set(rel, list);
@@ -1785,8 +1787,6 @@ function scan(o) {
     if (!st)
       continue;
     if (list.every((h) => h.entry.only === "dir") && !st.isDirectory())
-      continue;
-    if (list.every((h) => h.entry.except?.includes(rel.slice(rel.lastIndexOf("/") + 1))))
       continue;
     const type = st.isSymbolicLink() || realRel(rel) === null ? "link" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other";
     const secret = sensitivity === "secret";
@@ -3923,6 +3923,7 @@ class Team {
   env;
   io;
   self;
+  shareDir;
   rc = 0;
   dir = "";
   gitTop = "";
@@ -3938,10 +3939,11 @@ class Team {
   ruleDirs = [];
   ruleOwners = [];
   mapError = "";
-  constructor(env, io, self) {
+  constructor(env, io, self, shareDir) {
     this.env = env;
     this.io = io;
     this.self = self;
+    this.shareDir = shareDir;
     this.home = env["HOME"] ?? "";
   }
   fail(code, what, todo) {
@@ -4119,6 +4121,31 @@ ack-team: ${todo}
         this.emit("readonly", "warn", this.agFiles[i], "read-only role without disallowedTools naming Edit and Write");
     }
   }
+  homelabSuffixes() {
+    if (!this.shareDir)
+      return [];
+    let text;
+    try {
+      text = readFileSync7(`${this.shareDir}/homelab/index.yaml`, "utf8");
+    } catch {
+      return [];
+    }
+    const out = [];
+    let inEntries = false;
+    for (const line of text.split(/\r?\n/)) {
+      if (/^\S/.test(line) && !line.startsWith("#"))
+        inEntries = /^entries\s*:/.test(line);
+      if (!inEntries)
+        continue;
+      const id = /^\s*-\s*\{\s*id:\s*([a-z0-9-]+)/.exec(line);
+      if (id)
+        out.push(id[1]);
+      const agent = /[{,]\s*agent:\s*([a-z0-9-]+)/.exec(line);
+      if (agent)
+        out.push(agent[1]);
+    }
+    return out;
+  }
   checkLeaf() {
     const leaf = [
       "scout",
@@ -4135,7 +4162,8 @@ ack-team: ${todo}
       "containers",
       "dns",
       "monitoring",
-      "home"
+      "home",
+      ...this.homelabSuffixes()
     ];
     for (let i = 0;i < this.agNames.length; i++) {
       if (!leaf.some((r) => this.agNames[i].endsWith(`-${r}`)))
@@ -4729,8 +4757,8 @@ function globDirs(dir) {
     return [];
   }
 }
-function runTeam(args, env = process.env, io = stdio2()) {
-  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"));
+function runTeam(args, env = process.env, io = stdio2(), shareDir) {
+  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"), shareDir);
   try {
     return team.main(args);
   } catch (e) {
@@ -8806,7 +8834,7 @@ async function main3(argv) {
   if (command === "repo")
     return repoMain(argv.slice(1));
   if (command === "team")
-    return runTeam(argv.slice(1));
+    return runTeam(argv.slice(1), process.env, undefined, join8(root, "share"));
   if (command === "proxy")
     return runProxy(argv.slice(1), ctx);
   if (command === "claude-with")

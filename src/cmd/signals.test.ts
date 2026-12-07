@@ -275,6 +275,15 @@ describe("what it finds", () => {
     expect(Object.keys(r.profiles).sort()).toEqual(["agents", "clouds", "editors", "hosts", "languages", "services", "shells", "tools", "vcs"]);
   });
 
+  test("c97: a name .config/* excepts has only its own entry: one signal, that entry's sensitivity", () => {
+    const sb = sandbox();
+    dir(sb, ".config/jellyfin");
+    dir(sb, ".config/toolx");
+    const { r } = analyze(sb);
+    expect(r.signals.filter((s) => s.rel === ".config/jellyfin").map((s) => [s.kind, s.tag, s.sensitivity])).toEqual([["service", "jellyfin", "plain"]]);
+    expect(r.signals.find((s) => s.rel === ".config/toolx")?.sensitivity).toBe("sensitive");
+  });
+
   test("an empty home gives nothing and no error", () => {
     const sb = sandbox();
     const { r } = analyze(sb);

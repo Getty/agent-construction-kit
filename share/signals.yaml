@@ -321,6 +321,7 @@ signals:
     means: Google Cloud sessions are stored.
     sensitivity: secret
   - paths: [.terraformrc]
+    windows: [AppData/Roaming/terraform.rc]
     kind: cloud
     tag: terraform
     means: The Terraform configuration may hold a registry token.
@@ -344,6 +345,47 @@ signals:
     kind: tool
     tag: vagrant
     means: Vagrant virtual machines are used.
+    sensitivity: plain
+  - paths: [.talos]
+    kind: tool
+    tag: talos
+    means: talosctl is set up, so a Talos Linux cluster is operated from here.
+    sensitivity: plain
+  - paths: [.talos/config]
+    kind: cloud
+    tag: talos
+    means: The cluster access of talosctl is stored, with its client keys.
+    sensitivity: secret
+  - paths: [.lima]
+    kind: tool
+    tag: lima
+    means: Lima runs Linux virtual machines on this computer.
+    sensitivity: plain
+  - paths: [OrbStack]
+    kind: tool
+    tag: orbstack
+    means: OrbStack runs containers and Linux machines on this Mac.
+    sensitivity: plain
+  - paths: [VirtualBox VMs, .config/VirtualBox]
+    kind: tool
+    tag: virtualbox
+    means: VirtualBox runs virtual machines on this computer.
+    sensitivity: plain
+  - paths: [Library/Application Support/com.apple.container]
+    kind: tool
+    tag: apple-container
+    means: Apple's container tool runs Linux containers on this Mac.
+    sensitivity: plain
+  - paths: [.config/immich]
+    kind: service
+    tag: immich
+    means: The Immich command line is set up, so a photo server is run or used; its files are never opened.
+    sensitivity: plain
+  - paths: [.config/jellyfin]
+    windows: [AppData/Local/jellyfin]
+    kind: service
+    tag: jellyfin
+    means: Jellyfin keeps its files here, so a media server runs on this computer.
     sensitivity: plain
   - paths: [.pulumi, .oci, .fly, .config/hcloud, .config/doctl, .config/flyctl, .config/heroku, .config/vercel, .netlify]
     kind: cloud
@@ -514,7 +556,7 @@ signals:
     sensitivity: plain
   - paths: [.config/*]
     only: dir
-    except: [pulse, dconf, ibus, fontconfig, gtk-2.0, gtk-3.0, gtk-4.0, enchant, menus, autostart, session, systemd, xdg-desktop-portal, dbus-1, goa-1.0, pipewire, wireplumber, procps, evolution, user-tmpfiles.d, environment.d, xdg-terminals, glib-2.0, Trolltech, trash, cinnamon, mate, xfce4, kde, plasma-workspace, pavucontrol, nautilus, update-notifier, ibus-typing-booster, gnome-session, gnome-initial-setup, monitors]
+    except: [pulse, dconf, ibus, fontconfig, gtk-2.0, gtk-3.0, gtk-4.0, enchant, menus, autostart, session, systemd, xdg-desktop-portal, dbus-1, goa-1.0, pipewire, wireplumber, procps, evolution, user-tmpfiles.d, environment.d, xdg-terminals, glib-2.0, Trolltech, trash, cinnamon, mate, xfce4, kde, plasma-workspace, pavucontrol, nautilus, update-notifier, ibus-typing-booster, gnome-session, gnome-initial-setup, monitors, VirtualBox, immich, jellyfin]
     kind: tool
     tag: "{name}"
     means: A tool keeps its configuration here, so it is installed and was used.

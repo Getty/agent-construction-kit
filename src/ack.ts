@@ -35,7 +35,7 @@ async function main(argv: string[]): Promise<number> {
     return lines.some((l) => l.status !== "ok") ? 1 : 0;
   }
   if (command === "repo") return repoMain(argv.slice(1));
-  if (command === "team") return runTeam(argv.slice(1));
+  if (command === "team") return runTeam(argv.slice(1), process.env, undefined, join(root, "share"));
   if (command === "proxy") return runProxy(argv.slice(1), ctx);
   if (command === "claude-with") return runClaudeWith(argv.slice(1), ctx);
   if (command === "wrappers") return runWrappers(argv.slice(1), ctx);

@@ -910,6 +910,52 @@ class TeamTest(TeamBase):
         self.assertNotIn("lab-worker.md", [x[2] for x in self.of(r, "leaf")])
         self.none(r, "leaf", "warn")
 
+    # ---- c97: the leaf line knows the ids and agent suffixes of the homelab catalog
+
+    def catalog_names(self):
+        text = (ROOT / "share" / "homelab" / "index.yaml").read_text()
+        ids = set(re.findall(r"(?m)^  - \{id: ([a-z0-9-]+)", text))
+        agents = set(re.findall(r"[{,] agent: ([a-z0-9-]+)", text))
+        return ids, agents
+
+    def catalog_leaf_agents(self):
+        ids, agents = self.catalog_names()
+        # a catalog that drops one of these breaks the test, not the check silently
+        self.assertTrue({"truenas", "arr", "kubernetes"} <= ids, ids)
+        self.assertTrue({"windows-host", "mac-containers"} <= agents, agents)
+        self.assertNotIn("app", ids | agents)
+        self.assertNotIn("worker", ids | agents)
+        return ["lab-truenas", "lab-arr", "lab-kubernetes", "lab-windows-host",
+                "lab-mac-containers"]
+
+    def test_leaf_warns_for_a_catalog_id_or_agent_suffix_without_agent_in_disallowed_tools(self):
+        names = self.catalog_leaf_agents()
+        d = self.team()
+        for n in names:
+            self.put(d, ".claude/agents/%s.md" % n, agent_text(n))
+        r = self.at("check", cwd=d)
+        for n in names:
+            row = self.one(r, "leaf", "warn", n + ".md")
+            self.assertIn("disallowedTools", row[3])
+
+    def test_leaf_ok_for_a_catalog_id_or_agent_suffix_with_agent_in_disallowed_tools(self):
+        names = self.catalog_leaf_agents()
+        d = self.team()
+        for n in names:
+            self.put(d, ".claude/agents/%s.md" % n, agent_text(n, tools="Agent"))
+        r = self.at("check", cwd=d)
+        for n in names:
+            self.one(r, "leaf", "ok", n + ".md")
+        self.none(r, "leaf", "warn")
+
+    def test_leaf_leaves_an_app_worker_unchecked(self):
+        self.catalog_leaf_agents()
+        d = self.team()
+        self.put(d, ".claude/agents/app-worker.md", agent_text("app-worker"))
+        r = self.at("check", cwd=d)
+        self.assertNotIn("app-worker.md", [x[2] for x in self.of(r, "leaf")])
+        self.none(r, "leaf", "warn")
+
     # ---- check and OWNERS (c18)
 
     def test_check_reports_an_invalid_owners_map_as_missing(self):

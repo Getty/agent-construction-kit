@@ -387,6 +387,87 @@ class SurveyTest(Sandbox):
                 d = self.fleet_dir(lang, 3, rc=False)
                 self.assertEqual(self.signal(self.ok(d), "fleet"), [])
 
+    # ---- c97: the homelab signals (k27 sources)
+
+    HOMELAB_PATHS = [
+        # (path, kind, tag, sensitivity)
+        (".talos", "tool", "talos", "plain"),
+        (".talos/config", "cloud", "talos", "secret"),
+        (".lima", "tool", "lima", "plain"),
+        ("OrbStack", "tool", "orbstack", "plain"),
+        ("VirtualBox VMs", "tool", "virtualbox", "plain"),
+        (".config/VirtualBox", "tool", "virtualbox", "plain"),
+        ("Library/Application Support/com.apple.container", "tool", "apple-container", "plain"),
+        (".config/immich", "service", "immich", "plain"),
+        (".config/jellyfin", "service", "jellyfin", "plain"),
+    ]
+
+    def found(self, r):
+        """The found lines by path: a list of (kind, sensitivity, tag) per path."""
+        out = {}
+        for l in self.kind(r, "found"):
+            self.assertEqual(len(l), 9, l)
+            out.setdefault(l[2], []).append((l[1], l[3], l[7]))
+        return out
+
+    def check_found(self, d, rows):
+        r = self.ok(d)
+        got = self.found(r)
+        base = self.shown(d).replace("\\", "/").rstrip("/") + "/"
+        rel = {}
+        for k, v in got.items():
+            k = k.replace("\\", "/")
+            for b in {base} | {x.replace("\\", "/").rstrip("/") + "/" for x in self.forms(d)}:
+                if k.startswith(b):
+                    k = k[len(b):]
+                    break
+            rel[k] = v
+        # one line per path: a specific entry replaces the .config/* wildcard, it does not add to it
+        for path, kind, tag, sens in rows:
+            with self.subTest(path=path):
+                self.assertEqual(rel.get(path), [(kind, sens, tag)], r.stdout)
+        return r
+
+    def test_homelab_signals_are_found_with_their_tags(self):
+        d = self.fresh()
+        for path, kind, tag, sens in self.HOMELAB_PATHS:
+            if path in (".talos",):
+                continue
+            if path == ".talos/config":
+                self.put(d, path, "TALOS-CLIENT-KEY-DO-NOT-PRINT\n")
+            else:
+                self.put(d, path + "/marker")
+        (d / ".talos").mkdir(exist_ok=True)
+        self.check_found(d, self.HOMELAB_PATHS)
+
+    def test_the_talos_config_is_secret_and_never_printed(self):
+        d = self.fresh()
+        self.put(d, ".talos/config", "TALOS-CLIENT-KEY-DO-NOT-PRINT\n")
+        r = self.ok(d, "--read", "env-names")
+        self.assertNotIn("TALOS-CLIENT-KEY-DO-NOT-PRINT", r.stdout + r.stderr)
+        row = [l for l in self.kind(r, "found") if l[2].replace("\\", "/").endswith(".talos/config")]
+        self.assertEqual(len(row), 1, r.stdout)
+        self.assertEqual((row[0][3], row[0][5], row[0][6]), ("secret", "-", "-"), row[0])
+
+    @unittest.skipUnless(NT, "Windows-only paths are matched on the Windows leg")
+    def test_homelab_signals_below_appdata_on_windows(self):
+        d = self.fresh()
+        self.put(d, "AppData/Local/jellyfin/marker")
+        self.put(d, "AppData/Roaming/terraform.rc", "credentials \"x\" { token = \"DO-NOT-PRINT\" }\n")
+        r = self.check_found(d, [
+            ("AppData/Local/jellyfin", "service", "jellyfin", "plain"),
+            ("AppData/Roaming/terraform.rc", "cloud", "terraform", "secret"),
+        ])
+        self.assertNotIn("DO-NOT-PRINT", r.stdout)
+
+    @unittest.skipIf(NT, "the Windows-only paths are no signal on Linux and macOS")
+    def test_windows_only_homelab_paths_are_no_signal_elsewhere(self):
+        d = self.fresh()
+        self.put(d, "AppData/Local/jellyfin/marker")
+        self.put(d, "AppData/Roaming/terraform.rc")
+        r = self.ok(d)
+        self.assertEqual([l[2] for l in self.kind(r, "found") if "AppData" in l[2]], [], r.stdout)
+
     def windows(self):
         """Git for Windows as far as the script can tell: OSTYPE msys and a cygpath; the fake
         cygpath -m marks what it turned into git's form with a 'W:' in front."""

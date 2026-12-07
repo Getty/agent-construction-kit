@@ -17,7 +17,8 @@
 #   platform  windows: only there; absent: everywhere
 #   sources   outside skill sources to look a gap of this topic up in (see skill-search.md):
 #             name, purpose, where (a pointer to check at run time, never a promise), license
-#             (to check at run time); the AI checks every one before proposing it; a
+#             (to check at run time; own: a catalog of this kit, where is its path below the
+#             kit's folder); the AI checks every one before proposing it; a
 #             collection read at a pin is in share/skill-index.yaml, and a topic points there
 #             (where: "<check for a named gap only: share/skill-index.yaml>") instead of
 #             repeating it
@@ -36,7 +37,7 @@ topics:
 
   - id: homelab
     name: Home network and servers
-    signals: [ssh, docker, kubernetes, tailscale, ansible]
+    signals: [ssh, docker, kubernetes, tailscale, ansible, terraform, vagrant, talos, lima, orbstack, virtualbox, apple-container, immich, jellyfin]
     hint: host files, an INDEX.md, devices the user names
     ask: "What runs around the clock here, and what would the family notice at once if it stopped? I recommend naming those first."
     form: subagents
@@ -44,6 +45,7 @@ topics:
     card: topics/homelab.md
     sources:
       - {name: "Getty/skills", purpose: "device and platform skills", where: "<check: skilletor available, by device>", license: check}
+      - {name: "homelab catalog", purpose: "one line per system, full rows per group", where: "share/homelab/index.yaml", license: own}
 
   - id: software-development
     name: Software development
@@ -69,6 +71,7 @@ topics:
     card: topics/social-media.md
     sources:
       - {name: "skill index", purpose: "posts per platform", where: "<check for a named gap only: share/skill-index.yaml>", license: check}
+      - {name: "social media catalog", purpose: "one line per platform, full rows per group", where: "share/social-media/index.yaml", license: own}
 
   - id: windows-daily
     name: Everyday Windows problems
