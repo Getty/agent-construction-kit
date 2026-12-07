@@ -29,8 +29,8 @@ its own (twelve systems, twelve agents), with its own tool, its own damage, its 
 
 The agent names follow the user's words (`<lab>-truenas`); a system the user does not run gets
 none, and the plan says why ("no `<lab>-proxmox`: you run no virtualisation"). Each runs no
-agents (`Agent` in `disallowedTools`) and starts read-only, which is an instruction,
-not a lock: the plan recommends one access with read rights only per system (a read-only user
+agents (`Agent` in `disallowedTools`) and starts read-only (an instruction, not a lock): the
+plan recommends one access with read rights only per system (a read-only user
 or API token) where the system has one, and names the lab's `ask` lines: per system what
 destroys it, `ssh` as the door ([more/team-guard.md](../more/team-guard.md)); a `network` field
 only when the router is reachable and the user allowed it. The lab's repositories get their own

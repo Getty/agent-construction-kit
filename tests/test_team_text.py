@@ -262,6 +262,7 @@ class GuardTest(unittest.TestCase):
         self.assertNotIn("few agents", lab)
         self.assertIn("and below it the agents: one per system the user names", lab)
         self.assertIn("Each runs no agents (`Agent` in `disallowedTools`) and starts read-only", lab)
+        self.assertIn("starts read-only (an instruction, not a lock): the plan recommends", lab)  # c90
         self.assertIn("every homelab system agent (`<lab>-proxmox` and the rest", squash(read(REFS / "team-agents.md")))
 
     def test_the_leaf_row_names_the_suffixes_of_the_code_and_the_guard_row_the_ask_list(self):
