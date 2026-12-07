@@ -46,9 +46,12 @@ before. And a hook or sandbox setting of the user's that allows calls can still 
 ## Systems the agents reach
 
 Where agents reach other systems (a homelab, a server's admin), the `ask` list gains, per
-system, two to five patterns for what destroys it, named in the plan
-(`Bash(zfs destroy *)`, `Bash(qm destroy *)`), and `Bash(ssh *)`: the door, so a command sent to
-another machine asks first. Where the tools are used: `Bash(terraform destroy*)`,
+system, up to five patterns for what destroys it, named in the plan
+(`Bash(zfs destroy *)`, `Bash(qm destroy *)`), none where the system has no command line, and
+the plan says so; and `Bash(ssh *)`: the door, so a command sent to another machine asks
+first. A Windows cmdlet is guarded in the PowerShell tool's own form (`PowerShell(Remove-VM *)`),
+since a Bash rule never matches it; the homelab catalog's `ask` gives both forms. Where the
+tools are used: `Bash(terraform destroy*)`,
 `Bash(terraform apply*)`, `Bash(kubectl delete *)`; `sudo` is in the list above. Whether a whole
 tool asks (`Bash(docker *)`, so even `docker ps` waits) or only what destroys is the user's
 choice of friction: the plan asks.

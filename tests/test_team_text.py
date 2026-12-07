@@ -276,10 +276,11 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(sorted(s[1:] for s in named if s.startswith("-")), sorted(suffixes))
         self.assertIn("one of them has an `ask` list that is not empty", rows["guard"][1])
 
-    def test_a_system_team_names_two_to_five_destroying_patterns_and_ssh_as_the_door(self):
-        # G3 (mutation: drop "two to five" or the `ssh` door, in the guard or the homelab topic)
+    def test_a_system_team_names_up_to_five_destroying_patterns_none_without_a_command_line_and_ssh_as_the_door(self):
+        # G3 (mutation: drop "up to five", the "none where ... no command line" clause or the `ssh` door, in the guard or the homelab topic)
         guard = section(read(GUARD), "## Systems the agents reach")
-        self.assertRegex(guard, r"per system, two to five patterns for what destroys it, named in the plan")
+        self.assertIn("per system, up to five patterns for what destroys it, named in the plan", guard)
+        self.assertIn("none where the system has no command line, and the plan says so", guard)
         self.assertIn("`Bash(ssh *)`: the door, so a command sent to another machine asks first", guard)
         lab = squash(read(TOPICS / "homelab.md"))
         self.assertIn("names the lab's `ask` lines: per system what destroys it, `ssh` as the door "

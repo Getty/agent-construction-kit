@@ -1,6 +1,14 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - The homelab and social media topic cards are cut by the catalogs and
+    say how to add or drop a system or platform later without a rebuild;
+    the homelab details sit in topics/depth/homelab-systems.md (readonly
+    states, ask patterns, Windows hosts over SSH only). The browser
+    machine is an option for platforms with no read API open to one
+    person (skill browser-machine of Getty/skills). A system agent's
+    guard names up to five destroying patterns, none where the system
+    has no command line.
   - The scan knows the homelab tools: talos with its config as a secret,
     lima, orbstack, virtualbox, apple container, immich, jellyfin, and
     terraform.rc on Windows. A name the .config/* wildcard excepts keeps
