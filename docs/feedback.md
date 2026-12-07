@@ -5,7 +5,8 @@ What `/agent-feedback` writes, and how to pass it on. Back to the [README](../RE
 ## Give feedback
 
 Something went wrong, or took too long? Type `/agent-feedback`. It lists the sessions in
-which a command of the kit ran, newest first, and you pick (without an answer: the newest).
+which a command of the kit ran, newest first, and proposes the newest; only your yes or
+your pick counts, without an answer it picks nothing.
 Then one more question: hide host names and IP addresses too? After that it writes one file
 in your home folder, `ack-feedback-<date>-<id>.md`, on Linux and macOS readable only by you;
 on Windows it has the permissions of your home folder, none of its own. The file holds the

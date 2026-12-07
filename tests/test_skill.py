@@ -2144,6 +2144,12 @@ class SkillTest(Sandbox):
         self.assertNotRegex(readme, r"(?i)an issue on GitHub")
         self.assertIn("never as a public issue", squash(read(DOC["feedback"])))
 
+    def test_feedback_doc_says_without_an_answer_it_picks_nothing(self):
+        # c75: docs/feedback.md says it like the skill does
+        doc = squash(read(DOC["feedback"]))
+        self.assertIn("without an answer it picks nothing", doc)
+        self.assertNotIn("without an answer: the newest", doc)
+
     def test_tune_checks_its_model_and_asks_before_reading_history(self):
         # Fable M20
         tune = squash(read(TUNE_SKILL))
