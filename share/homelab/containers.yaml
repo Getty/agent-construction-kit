@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -58,6 +66,7 @@ entries:
     damage: "containers and volumes with their data deleted, as with Docker"
     probe: {unix: "podman ps --format '{{.Names}}'"}
     ask: ["Bash(podman rm *)", "Bash(podman volume rm *)", "Bash(podman system prune*)", "Bash(podman system reset*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/manusa/podman-mcp-server", by: third, checked: "2026-12-07", note: "no read-only option in its settings"}
     cut: {apart: [docker], note: "the containers agent when Podman is the only engine; beside Docker in production its own agent (own socket, own rights)"}
@@ -72,6 +81,7 @@ entries:
     damage: "kubectl delete or apply in the wrong context takes workloads down"
     probe: {unix: "kubectl get nodes -o name", win: "kubectl.exe get nodes -o name"}
     ask: ["Bash(kubectl delete *)", "Bash(kubectl apply *)", "Bash(kubectl drain *)"]
+    inferred: [ask]
     tools:
       - {kind: mcp, source: "https://github.com/containers/kubernetes-mcp-server", by: vendor, checked: "2026-12-07", readonly_switch: "read_only (also disable_destructive)", note: "its docs call the switch a guard rail: read_only can still read Secrets, RBAC is the boundary"}
       - {kind: mcp, source: "https://github.com/Flux159/mcp-server-kubernetes", by: third, checked: "2026-12-07", note: "ALLOW_ONLY_NON_DESTRUCTIVE_TOOLS keeps reading and create/update, so it is no read-only mode"}
@@ -90,6 +100,7 @@ entries:
     damage: "reset, upgrade or an applied config takes a node out of the cluster"
     probe: {unix: "talosctl version"}
     ask: ["Bash(talosctl reset*)", "Bash(talosctl upgrade*)", "Bash(talosctl apply-config*)"]
+    inferred: [probe]
     tools:
       - {kind: cli, source: "https://github.com/siderolabs/talos", by: vendor, checked: "2026-12-07", note: "no MCP found"}
     source: "https://docs.siderolabs.com/talos/v1.11/security/rbac"
@@ -103,18 +114,20 @@ entries:
     damage: "an instance or a storage volume deleted"
     probe: {unix: "incus list --columns n --format csv"}
     ask: ["Bash(incus delete *)", "Bash(incus storage volume delete *)", "Bash(lxc delete *)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://linuxcontainers.org/incus/docs/main/authorization/"
 
   - id: portainer
     reach: "web and api: the Portainer REST API with an access token"
     readonly:
-      state: documented
+      state: unverified
       name: "Read-Only User, Helpdesk (roles)"
-      how: "the docs place both roles in the Business Edition; none was found for the Community Edition"
+      how: "the docs place both roles in the Business Edition; none was found for the Community Edition: check it on the system there"
     damage: "stacks, containers or volumes deleted"
     probe: {unix: "curl -s https://host-a/api/status"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/portainer/portainer-mcp", by: vendor, checked: "2026-12-07", readonly_switch: "its read-only option (README: expose only read-only capabilities)", note: "its minor version has to match Portainer's"}
     source: "https://docs.portainer.io/admin/user/roles"
@@ -128,6 +141,7 @@ entries:
     damage: "a job stopped and purged, a node drained"
     probe: {unix: "nomad job status"}
     ask: ["Bash(nomad job stop *)", "Bash(nomad node drain *)", "Bash(nomad system gc*)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://developer.hashicorp.com/nomad/docs/secure/acl/policies"
 
@@ -140,6 +154,7 @@ entries:
     damage: "a service or stack removed, a node taken out of the swarm"
     probe: {unix: "docker service ls --format '{{.Name}}'", win: "docker.exe service ls --format '{{.Name}}'"}
     ask: ["Bash(docker service rm *)", "Bash(docker stack rm *)", "Bash(docker swarm leave*)", "Bash(docker node rm *)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://docs.docker.com/engine/swarm/swarm-tutorial/create-swarm/"
 
@@ -152,6 +167,7 @@ entries:
     damage: "images or tags deleted"
     probe: {unix: "curl -s https://host-a:5000/v2/_catalog"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: skill, source: Getty/skills, name: docker-registry, by: "getty", checked: "2026-12-07"}
     source: "https://goharbor.io/docs/main/administration/managing-users/user-permissions-by-role/"
@@ -165,6 +181,7 @@ entries:
     damage: "a sync with prune deletes resources"
     probe: {unix: "argocd app list -o name"}
     ask: ["Bash(argocd app delete *)", "Bash(argocd app sync *)", "Bash(flux delete *)", "Bash(flux suspend *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/argoproj-labs/mcp-for-argocd", by: vendor, checked: "2026-12-07", readonly_switch: "MCP_READ_ONLY=true", note: "the project's labs organisation"}
       - {kind: mcp, source: "https://github.com/controlplaneio-fluxcd/flux-operator", by: third, checked: "2026-12-07", note: "the Flux MCP inside flux-operator"}
@@ -179,4 +196,5 @@ entries:
     damage: "a release uninstalled or rolled back"
     probe: {unix: "helm list --all-namespaces --short"}
     ask: ["Bash(helm uninstall *)", "Bash(helm rollback *)"]
+    inferred: [probe, ask]
     tools: []

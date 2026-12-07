@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "a guest or a storage configuration deleted, or a snapshot rolled back over live data"
     probe: {unix: "pvesh get /version --output-format json"}
     ask: ["Bash(qm destroy *)", "Bash(pct destroy *)", "Bash(qm rollback *)", "Bash(pvesh delete *)", "Bash(pvesm remove *)"]
+    inferred: [ask]
     tools:
       - {kind: mcp, source: "https://github.com/ry-ops/proxmox-mcp-server", by: third, checked: "2026-12-07", readonly_switch: "PROXMOX_READ_ONLY=true", note: "the switch hides the writing tools"}
       - {kind: mcp, source: "https://github.com/im-xiangda-li/ProxmoxMCP-Plus", by: third, checked: "2026-12-07", note: "an allow and deny list only, no read-only mode"}
@@ -57,12 +66,13 @@ entries:
     damage: "a VM powered off or deleted, datastore files deleted, a host put into maintenance mode"
     probe: {unix: "govc about"}
     ask: ["Bash(govc vm.destroy *)", "Bash(govc vm.power *)", "Bash(govc datastore.rm *)", "Bash(govc host.maintenance.enter *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: cli, source: "https://github.com/vmware/govmomi", by: vendor, checked: "2026-12-07", note: "govc; no read-only switch"}
       - {kind: mcp, source: "https://github.com/uldyssian-sh/vmware-vcenter-mcp", by: third, checked: "2026-12-07", note: "not checked; no vendor MCP found"}
 
   - id: hyperv
-    reach: "cli: the Hyper-V PowerShell module, locally or by PowerShell remoting; PowerShell Direct into guests; members of Hyper-V Administrators"
+    reach: "cli: the Hyper-V PowerShell module, locally on the host, or over SSH into it; PowerShell Direct into guests; members of Hyper-V Administrators"
     readonly:
       state: none
       name: ""
@@ -70,6 +80,7 @@ entries:
     damage: "a VM stopped or deleted, a VHDX removed, checkpoints merged"
     probe: {win: "Get-VM | Select-Object Name,State"}
     ask: ["PowerShell(Remove-VM *)", "PowerShell(Stop-VM *)", "PowerShell(Remove-VMHardDiskDrive *)", "PowerShell(Remove-VMCheckpoint *)"]
+    inferred: [ask]
     tools:
       - {kind: mcp, source: "https://github.com/adamdriscoll/hyperv-mcp", by: third, checked: "2026-12-07", readonly_switch: "-McpCommands (an allow list of cmdlets)", note: "no licence; has Remove-HyperVVMCheckpoint; no vendor MCP"}
     source: "https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/plan/plan-hyper-v-security-in-windows-server"
@@ -83,6 +94,7 @@ entries:
     damage: "a VM shut down or deleted, backups deleted"
     probe: {unix: "xe vm-list params=name-label"}
     ask: ["Bash(xe vm-uninstall *)", "Bash(xe vm-shutdown *)", "Bash(xe vdi-destroy *)", "Bash(xe snapshot-destroy *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/vatesfr/xen-orchestra", by: vendor, checked: "2026-12-07", readonly_switch: "read-only by default; XO_MCP_ENABLE_ACTIONS=1 turns writing on", note: "@xen-orchestra/mcp in the monorepo; a two-step confirm_token and XO_MCP_DENY_LIST"}
     source: "https://docs.xcp-ng.org/management/"
@@ -96,6 +108,7 @@ entries:
     damage: "a domain destroyed or undefined with its storage, snapshots deleted"
     probe: {unix: "virsh -r list --all --name"}
     ask: ["Bash(virsh destroy *)", "Bash(virsh undefine *)", "Bash(virsh snapshot-delete *)", "Bash(virsh vol-delete *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/rzippert/libvirt-mcp", by: third, checked: "2026-12-07", note: "has delete_domain; no vendor MCP"}
     source: "https://libvirt.org/acl.html"
@@ -109,6 +122,7 @@ entries:
     damage: "a VM quit, a block device detached, a saved state deleted (delvm)"
     probe: {unix: "qemu-img --version"}
     ask: ["Bash(qemu-img snapshot *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/0xmortuex/qemu-mcp", by: third, checked: "2026-12-07", note: "starts its own VMs; four reading tools; has qemu_snapshot_delete"}
     source: "https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html"
@@ -122,6 +136,7 @@ entries:
     damage: "a VM unregistered with its disks (unregistervm --delete)"
     probe: {unix: "VBoxManage list vms", win: "VBoxManage.exe list vms"}
     ask: ["Bash(VBoxManage unregistervm *)", "Bash(VBoxManage.exe unregistervm *)", "Bash(VBoxManage snapshot *)", "Bash(VBoxManage controlvm *)"]
+    inferred: [ask]
     tools:
       - {kind: mcp, source: "https://github.com/usemanusai/Virtualbox-mcp-server", by: third, checked: "2026-12-07", note: "no licence; reading and writing not checked apart"}
     source: "https://www.virtualbox.org/manual/ch08.html"
@@ -135,6 +150,7 @@ entries:
     damage: "a machine destroyed (vagrant destroy)"
     probe: {unix: "vagrant global-status"}
     ask: ["Bash(vagrant destroy*)", "Bash(vagrant box remove *)"]
+    inferred: [ask]
     tools:
       - {kind: cli, source: "https://github.com/hashicorp/vagrant", by: vendor, checked: "2026-12-07"}
       - {kind: mcp, source: "https://github.com/gitrgoliveira/vagrant-mcp-server", by: third, checked: "2026-12-07", note: "creates and destroys VMs"}
@@ -149,6 +165,7 @@ entries:
     damage: "the array stopped, a container deleted, a VM force-stopped"
     probe: {unix: "cat /etc/unraid-version"}
     ask: ["Bash(docker rm *)", "Bash(virsh destroy *)", "Bash(virsh undefine *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: cli, source: "https://github.com/unraid/api", by: vendor, checked: "2026-12-07"}
       - {kind: mcp, source: "https://github.com/mswdev/better-unraid-mcp", by: third, checked: "2026-12-07", readonly_switch: "MCP_READ_ONLY=true", note: "the switch hides the writing tools"}
@@ -177,6 +194,7 @@ entries:
     damage: "a VM deleted or a snapshot restored over its state"
     probe: {unix: "utmctl list"}
     ask: ["Bash(utmctl delete *)", "Bash(utmctl snapshot *)"]
+    inferred: [probe]
     tools:
       - {kind: cli, source: "https://github.com/utmapp/UTM", by: vendor, checked: "2026-12-07", note: "no MCP found"}
     source: "https://docs.getutm.app/scripting/scripting/"
@@ -190,6 +208,7 @@ entries:
     damage: "a VM stopped or deleted (inferred)"
     probe: {unix: "prlctl list --all"}
     ask: ["Bash(prlctl delete *)", "Bash(prlctl stop *)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://docs.parallels.com/parallels-desktop-developers-guide/command-line-interface-utility/manage-virtual-machines-from-cli"
 
@@ -202,6 +221,7 @@ entries:
     damage: "a machine deleted with its volumes (orb delete)"
     probe: {unix: "orb list"}
     ask: ["Bash(orb delete *)"]
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/otsukatsuka/orbstack-mcp", by: third, checked: "2026-12-07"}
     source: "https://docs.orbstack.dev/machines/"
@@ -215,6 +235,7 @@ entries:
     damage: "an instance deleted"
     probe: {unix: "limactl list"}
     ask: ["Bash(limactl delete *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: cli, source: "https://github.com/lima-vm/lima", by: vendor, checked: "2026-12-07", note: "no MCP found"}
     source: "https://lima-vm.io/docs/config/"
@@ -228,6 +249,7 @@ entries:
     damage: "the VM and its containers deleted (colima delete)"
     probe: {unix: "colima list"}
     ask: ["Bash(colima delete*)"]
+    inferred: [probe]
     tools:
       - {kind: cli, source: "https://github.com/abiosoft/colima", by: vendor, checked: "2026-12-07", note: "no MCP found"}
     source: "https://github.com/abiosoft/colima"
@@ -241,6 +263,7 @@ entries:
     damage: "instances deleted and purged (delete --purge)"
     probe: {unix: "multipass list", win: "multipass list"}
     ask: ["Bash(multipass delete *)", "Bash(multipass purge*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: cli, source: "https://github.com/canonical/multipass", by: vendor, checked: "2026-12-07"}
       - {kind: mcp, source: "https://github.com/WangYihang/multipass-mcp", by: third, checked: "2026-12-07", note: "has purge_instances"}
@@ -254,7 +277,7 @@ entries:
       how: "--list and --status read: reading commands by rule"
     damage: "a distribution and everything in it destroyed (wsl --unregister)"
     probe: {win: "wsl.exe --list --verbose"}
-    ask: ["Bash(wsl --unregister*)", "Bash(wsl.exe --unregister*)", "Bash(wsl --shutdown*)", "PowerShell(wsl --unregister*)"]
+    ask: ["Bash(wsl --unregister*)", "Bash(wsl.exe --unregister*)", "Bash(wsl --shutdown*)", "PowerShell(wsl --unregister*)", "PowerShell(wsl.exe --unregister*)"]
     tools:
       - {kind: mcp, source: "https://github.com/fmuecke/windows-sandbox-mcp", by: third, checked: "2026-12-07", note: "Windows Sandbox; no WSL MCP found"}
     source: "https://learn.microsoft.com/en-us/windows/wsl/basic-commands"

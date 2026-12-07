@@ -23,7 +23,8 @@
 #   cli        the forge whose command line this folder belongs to (github, gitlab): it says the
 #              tool is set up, not that anyone is logged in (that needs registry-keys to name a host)
 #   only       dir: a match that is not a folder is no signal (for a wildcard such as .config/*)
-#   except     names (last part of the matched path) that are no signal: the noise of a wildcard
+#   except     names (last part of the matched path) that are no signal of this entry: the
+#              noise of a wildcard, or a name that goes to its own entry (VirtualBox, immich)
 #   read       the source a yes opens (ssh-hosts, git-remotes, project-names, history, registry-keys, env-names, ollama);
 #              never on a secret entry
 #
@@ -350,7 +351,7 @@ signals:
     kind: tool
     tag: talos
     means: talosctl is set up, so a Talos Linux cluster is operated from here.
-    sensitivity: plain
+    sensitivity: sensitive
   - paths: [.talos/config]
     kind: cloud
     tag: talos
@@ -379,8 +380,13 @@ signals:
   - paths: [.config/immich]
     kind: service
     tag: immich
-    means: The Immich command line is set up, so a photo server is run or used; its files are never opened.
-    sensitivity: plain
+    means: The Immich command line is set up, so a photo server is run or used.
+    sensitivity: sensitive
+  - paths: [.config/immich/auth.yml]
+    kind: service
+    tag: immich
+    means: The Immich command line keeps its instance URL and API key here.
+    sensitivity: secret
   - paths: [.config/jellyfin]
     windows: [AppData/Local/jellyfin]
     kind: service

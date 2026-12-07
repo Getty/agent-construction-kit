@@ -2357,6 +2357,14 @@ class SkillTest(Sandbox):
                 for bad in ("karr-foundation", "getty-agent-team", "author::getty"):
                     self.assertNotIn(bad, low, "%s names %r" % (p.relative_to(ROOT), bad))
 
+    def test_homelab_systems_says_where_a_curl_probe_runs(self):
+        # c100 P5: from this machine, with the config file the user names (its place, never its
+        # value); otherwise the SSH form
+        text = squash(read(REFS / "topics" / "depth" / "homelab-systems.md"))
+        self.assertRegex(text, r"(?i)curl[^.]*\bfrom this machine\b")
+        self.assertRegex(text, r"(?i)config file[^.]*\b(?:location|path|where)\b[^.]*\bnever\b[^.]*\bvalue\b")
+        self.assertRegex(text, r"(?i)otherwise[^.]*\bSSH\b")
+
 
 if __name__ == "__main__":
     unittest.main()

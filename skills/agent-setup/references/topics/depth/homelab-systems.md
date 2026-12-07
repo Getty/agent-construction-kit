@@ -26,10 +26,15 @@ lab's `ask` list in `.claude/settings.json`, and `Bash(ssh *)` once for the whol
 door ("Systems the agents reach" in [more/team-guard.md](../../more/team-guard.md)). A row
 reached by its API only has none; the plan says so.
 
-## A Windows host
+## The probe
 
-Over SSH when the user names it (an OpenSSH server there), by the same rules; no PowerShell
-remoting. Otherwise the user runs the row's `probe` and pastes the output.
+A probe that reaches the system over the network, curl or a client with its own config kept
+here (a kubeconfig, a talosconfig, an mc alias), runs from this machine; curl that needs a
+credential reads `-K "$<SYSTEM>_CURL_CONFIG"`, a config file the user names by location, never by
+value. Otherwise (a command that runs on the host itself) it goes over the one SSH form of
+[reaching-systems.md](../../reaching-systems.md). A Windows host: over SSH when the user names it
+(an OpenSSH server there), by the same rules; no PowerShell remoting. Otherwise the user runs the
+row's `probe` and pastes the output.
 
 ## Adding a system later
 

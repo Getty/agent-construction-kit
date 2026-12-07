@@ -170,6 +170,126 @@ class Catalogs(Sandbox):
                     self.assertTrue(isinstance(a, str) and TOOL_RULE.match(a), a)
                     self.assertFalse(SSH_DOOR.match(a), "the ssh door is once per lab: %s" % a)
 
+    # ---- c100 (hub review of debac7a) and c98: the homelab rows
+
+    def probes(self):
+        for rid, r in self.all_rows("homelab").items():
+            p = r.get("probe")
+            if isinstance(p, dict):
+                for k, v in p.items():
+                    if isinstance(v, str):
+                        yield rid, k, v
+
+    def header(self, name):
+        """The leading comment lines of a homelab file, flattened to one line."""
+        _, texts = self.load("homelab")
+        lines = []
+        for l in texts[name].splitlines():
+            if not l.startswith("#"):
+                break
+            lines.append(l.lstrip("#").strip())
+        return " ".join(x for x in lines if x)
+
+    def group_headers(self):
+        _, texts = self.load("homelab")
+        return [n for n in sorted(texts) if n != "index.yaml"]
+
+    def test_no_probe_carries_an_angle_bracket_placeholder(self):
+        # c100: placeholders follow the header's $NAME convention (<alias>, <site>, <server folder>)
+        for rid, k, v in self.probes():
+            with self.subTest("%s.%s" % (rid, k)):
+                self.assertNotRegex(v, r"<[A-Za-z][\w ]*>", "use a $NAME the user fills: " + v)
+
+    def test_the_minio_probe_does_not_list_anything(self):
+        # c100 P1: `mc ls` lists buckets, and the row's readonly is "no listing"
+        row = self.all_rows("homelab")["minio"]
+        probe = row.get("probe")
+        self.assertTrue(isinstance(probe, dict) and probe, "minio keeps a probe")
+        for k, v in probe.items():
+            self.assertNotRegex(v, r"\bmc\s+ls\b", "minio probe.%s lists: %s" % (k, v))
+
+    def test_no_ask_is_a_whole_tool_pattern_and_redfish_asks_for_the_destroying_ipmitool_forms(self):
+        for rid, r in self.all_rows("homelab").items():
+            for a in r.get("ask") or []:
+                with self.subTest("%s %s" % (rid, a)):
+                    self.assertNotRegex(a, r"^(?:Bash|PowerShell)\(ipmitool \*\)$", "name the destroying subcommands")
+        ask = self.all_rows("homelab")["redfish"]["ask"]
+        self.assertLessEqual(len(ask), 5)
+        for sub in ("chassis power", "user", "mc reset", "raw"):
+            with self.subTest(sub):
+                self.assertTrue(any("ipmitool" in a and sub in a for a in ask), "redfish ask lacks ipmitool %s: %s" % (sub, ask))
+
+    def test_hyperv_is_reached_over_ssh_not_powershell_remoting(self):
+        reach = self.all_rows("homelab")["hyperv"]["reach"].lower()
+        self.assertNotIn("remoting", reach)
+        self.assertIn("ssh", reach)
+
+    def test_portainer_readonly_is_unverified(self):
+        # c100 P9: the Read-Only roles are Business Edition; none found for the Community Edition
+        self.assertEqual(self.all_rows("homelab")["portainer"]["readonly"]["state"], "unverified")
+
+    def test_checkmk_reach_names_the_api_path_of_2_4_and_older(self):
+        reach = self.all_rows("homelab")["checkmk"]["reach"]
+        self.assertIn("/api/1.0", reach)
+        self.assertIn("2.4", reach)
+
+    def test_inferred_marks_probes_and_asks_that_are_no_vendor_source(self):
+        # c100 P7: a row may carry inferred: [probe] | [ask] | [probe, ask]
+        rows = self.all_rows("homelab")
+        for rid, r in rows.items():
+            if "inferred" in r:
+                with self.subTest(rid):
+                    inf = r["inferred"]
+                    self.assertTrue(isinstance(inf, list) and inf and set(inf) <= {"probe", "ask"}, inf)
+        want = {"unraid": ["probe"], "synology": ["probe", "ask"], "node-red": ["probe", "ask"], "minecraft": ["ask"]}
+        for rid, fields in want.items():
+            for f in fields:
+                with self.subTest("%s %s" % (rid, f)):
+                    self.assertIn(f, rows[rid].get("inferred") or [], "%s: `inferred` must name %s" % (rid, f))
+        for name in self.group_headers():
+            with self.subTest(name):
+                self.assertRegex(self.header(name), r"#?\s*inferred\b", "the header documents `inferred`")
+
+    def test_no_probe_carries_a_secret_in_argv_or_curl_k_beside_a_curl_config(self):
+        # c98: the secret stands in the file the user names, never in argv
+        for rid, k, v in self.probes():
+            with self.subTest("%s.%s" % (rid, k)):
+                self.assertNotRegex(v, r"\s-u\s+\S*:\S+", "user:password in argv")
+                self.assertNotRegex(v, r"\s-P\s*\S", "password in argv")
+                if not v.lstrip().startswith("curl"):
+                    self.assertNotRegex(v, r"\s-w\s", "-w takes a password")
+                self.assertNotRegex(v, r"""-H\s+(["'])[^"']*\$""", "a $VAR inside -H is a secret in argv")
+                if re.search(r"\scurl\b|^curl\b", v) and re.search(r"\s-[A-Za-z]*K\b|--config\b", v):
+                    self.assertNotRegex(v, r"\s-[A-Za-z]*k[A-Za-z]*(?=\s)|--insecure", "-k beside a credential file")
+
+    def test_wsl_ask_covers_unregister_for_powershell_too(self):
+        ask = self.all_rows("homelab")["wsl"]["ask"]
+        self.assertTrue(any(re.match(r"PowerShell\(wsl\.exe\s+--unregister", a) for a in ask), ask)
+        self.assertLessEqual(len(ask), 5)
+
+    def test_the_group_headers_name_both_bash_and_powershell_as_accepted_ask_patterns(self):
+        for name in self.group_headers():
+            with self.subTest(name):
+                m = re.search(r"\bask\s+(.*?)(?=\btools\s+candidates)", self.header(name))
+                self.assertIsNotNone(m, "header has no ask paragraph")
+                self.assertIn("Bash(", m.group(1))
+                self.assertIn("PowerShell(", m.group(1))
+
+    def test_the_index_header_says_what_the_check_reads_and_what_a_split_does_to_agent(self):
+        head = self.header("index.yaml")
+        # c98: the check reads the `agent` values too, not only the ids
+        self.assertNotIn("reads the ids below as text", head)
+        self.assertRegex(head, r"ack-team check`? reads[^.]{0,80}`agent`")
+        # c98: the example for "the user's words name it" is no catalog id
+        ids = set(e["id"] for e in self.index("homelab")["entries"])
+        for ex in re.findall(r"<lab>-([a-z0-9-]+)", head):
+            self.assertNotIn(ex, ids, "the example <lab>-%s is a catalog id" % ex)
+        # c100 P6: two entries with the same agent (Docker/Podman, Tailscale/Headscale)
+        sentences = re.split(r"\.\s", head)
+        self.assertTrue(any(re.search(r"(?i)same\s+`?agent`?", s) and "second" in s and "cut" in s and "own" in s
+                            for s in sentences),
+                        "the header lacks a sentence: same `agent`, the cut parts them, the second gets its own name from its id")
+
     def test_homelab_tools_have_kind_by_checked_and_a_getty_skill_names_its_source(self):
         for rid, r in self.all_rows("homelab").items():
             with self.subTest(rid):

@@ -391,14 +391,14 @@ class SurveyTest(Sandbox):
 
     HOMELAB_PATHS = [
         # (path, kind, tag, sensitivity)
-        (".talos", "tool", "talos", "plain"),
+        (".talos", "tool", "talos", "sensitive"),   # c100 P4: like .kube (was plain, c97)
         (".talos/config", "cloud", "talos", "secret"),
         (".lima", "tool", "lima", "plain"),
         ("OrbStack", "tool", "orbstack", "plain"),
         ("VirtualBox VMs", "tool", "virtualbox", "plain"),
         (".config/VirtualBox", "tool", "virtualbox", "plain"),
         ("Library/Application Support/com.apple.container", "tool", "apple-container", "plain"),
-        (".config/immich", "service", "immich", "plain"),
+        (".config/immich", "service", "immich", "sensitive"),   # c100 P4: its auth.yml holds the API key (was plain, c97)
         (".config/jellyfin", "service", "jellyfin", "plain"),
     ]
 
@@ -448,6 +448,24 @@ class SurveyTest(Sandbox):
         row = [l for l in self.kind(r, "found") if l[2].replace("\\", "/").endswith(".talos/config")]
         self.assertEqual(len(row), 1, r.stdout)
         self.assertEqual((row[0][3], row[0][5], row[0][6]), ("secret", "-", "-"), row[0])
+
+    def test_the_immich_auth_file_is_secret_and_never_printed(self):
+        # c100 P4: the Immich CLI keeps its instance URL and API key in .config/immich/auth.yml
+        d = self.fresh()
+        self.put(d, ".config/immich/auth.yml", "apiKey: IMMICH-KEY-DO-NOT-PRINT\n")
+        r = self.ok(d, "--read", "env-names")
+        self.assertNotIn("IMMICH-KEY-DO-NOT-PRINT", r.stdout + r.stderr)
+        row = [l for l in self.kind(r, "found") if l[2].replace("\\", "/").endswith(".config/immich/auth.yml")]
+        self.assertEqual(len(row), 1, r.stdout)
+        self.assertEqual((row[0][3], row[0][7], row[0][5], row[0][6]), ("secret", "immich", "-", "-"), row[0])
+
+    def test_the_except_header_of_signals_yaml_says_a_name_goes_to_its_own_entry(self):
+        # c98: `except` drops a name from a wildcard so a specific entry (.config/immich) may take it
+        text = (ROOT / "share" / "signals.yaml").read_text(encoding="utf-8")
+        m = re.search(r"(?ms)^#\s+except\b(.*?)(?=^#\s+\w+\s{2,}|^#\s*$)", text)
+        self.assertIsNotNone(m, "signals.yaml: no `except` header line")
+        flat = " ".join(m.group(1).replace("#", " ").split())
+        self.assertRegex(flat, r"(?i)own entry")
 
     @unittest.skipUnless(NT, "Windows-only paths are matched on the Windows leg")
     def test_homelab_signals_below_appdata_on_windows(self):

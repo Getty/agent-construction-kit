@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "a wrong ACL isolates the tailnet, a device deleted; tailscale down on a host reached through the tailnet cuts the way back"
     probe: {unix: "tailscale version", win: "tailscale.exe version"}
     ask: ["Bash(tailscale down*)", "Bash(tailscale logout*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/HexSleeves/tailscale-mcp", by: third, checked: "2026-12-07", note: "device_action can delete a device and expire its key"}
       - {kind: mcp, source: "https://github.com/YawLabs/tailscale-mcp", by: third, checked: "2026-12-07"}
@@ -56,6 +65,7 @@ entries:
     damage: "nodes, routes or keys deleted: devices drop out of the mesh"
     probe: {unix: "headscale nodes list"}
     ask: ["Bash(headscale nodes delete *)", "Bash(headscale nodes expire *)", "Bash(headscale apikeys expire *)", "Bash(zerotier-cli leave *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/netbirdio/netbird-mcp", by: third, checked: "2026-12-07", note: "no licence; its README does not confirm who runs it; reads always, delete_* only with NETBIRD_ENABLE_DESTRUCTIVE=true"}
     cut: {apart: [tailscale], note: "one agent, <lab>-vpn, for the mesh VPN the user runs; never Tailscale and Headscale in the same agent (other control APIs)"}
@@ -70,6 +80,7 @@ entries:
     damage: "a peer's key removed: that device is cut off"
     probe: {unix: "wg show interfaces"}
     ask: ["Bash(wg set *)", "Bash(wg-quick down *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/OpenVPN/as-mcp-server", by: vendor, checked: "2026-12-07", note: "OpenVPN Access Server; all tools read-only except login, by its README; nothing found for WireGuard"}
 
@@ -82,6 +93,7 @@ entries:
     damage: "blocking switched off or the lists changed; DNS down for the whole network"
     probe: {unix: "pihole -v"}
     ask: ["Bash(pihole disable*)", "Bash(pihole uninstall*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/hexamatic/pihole-mcp", by: third, checked: "2026-12-07", readonly_switch: "its read-only mode", note: "toolsets"}
     cut: {apart: [docker], note: "its own agent, <lab>-dns, even when it runs in a container: own API, DNS for the whole house; the containers agent only starts it"}
@@ -96,6 +108,7 @@ entries:
     damage: "blocking switched off or the lists changed; DNS down for the whole network"
     probe: {unix: 'curl -s -K "$ADGUARD_CURL_CONFIG" https://host-a/control/status'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/nicholaswilde/adguardhome-mcp-rs", by: third, checked: "2026-12-07"}
       - {kind: mcp, source: "https://github.com/rosschurchill/technitium-mcp-secure", by: third, checked: "2026-12-07", readonly_switch: "its read-only mode"}
@@ -109,6 +122,7 @@ entries:
     damage: "a wrong resolver setting and names die across the network"
     probe: {unix: "unbound-control status"}
     ask: ["Bash(unbound-control reload*)", "Bash(rndc reload*)", "Bash(keactrl stop*)"]
+    inferred: [probe, ask]
     tools: []
 
   - id: traefik
@@ -120,6 +134,7 @@ entries:
     damage: "a routing or label mistake makes pages unreachable"
     probe: {unix: "curl -s http://host-a:8080/api/version"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/virtualben89/traefik-mcp-go", by: third, checked: "2026-12-07"}
 
@@ -132,6 +147,7 @@ entries:
     damage: "a POST to /load replaces the whole active configuration"
     probe: {unix: "caddy version"}
     ask: ["Bash(caddy reload*)", "Bash(caddy stop*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/YawLabs/caddy-mcp", by: third, checked: "2026-12-07", note: "readOnlyHint and destructiveHint per tool, no switch"}
     source: "https://caddyserver.com/docs/api"
@@ -145,6 +161,7 @@ entries:
     damage: "a proxy host deleted or broken; renewals hit the Let's Encrypt rate limit"
     probe: {unix: "nginx -v"}
     ask: ["Bash(nginx -s *)"]
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/b3nw/nginx-proxy-manager-mcp", by: third, checked: "2026-12-07", note: "writing and deleting only with NPM_MCP_ENABLE_DESTRUCTIVE_TOOLS=true; the HAProxy MCP found is archived"}
     source: "https://docs.haproxy.org/3.0/management.html"
@@ -158,5 +175,6 @@ entries:
     damage: "a certificate revoked or left to expire: TLS down for every page behind it"
     probe: {unix: "certbot certificates"}
     ask: ["Bash(certbot revoke *)", "Bash(certbot delete*)", "Bash(acme.sh --revoke*)", "Bash(acme.sh --remove*)", "Bash(step ca revoke *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: skill, source: Getty/skills, name: ssl-tls-pki, by: "getty", checked: "2026-12-07"}

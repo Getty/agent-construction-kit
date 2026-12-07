@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "a pool, dataset or snapshot deleted: data lost"
     probe: {unix: "midclt call system.version"}
     ask: ["Bash(zfs destroy *)", "Bash(zpool destroy *)", "Bash(midclt call pool.dataset.delete *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/truenas/mcp", by: vendor, checked: "2026-12-07", note: "plan and confirm; no release yet; the older truenas/truenas-mcp is archived"}
       - {kind: skill, source: Getty/skills, name: storage-engineering, by: "getty", checked: "2026-12-07"}
@@ -55,6 +64,7 @@ entries:
     damage: "a package, container or shared folder deleted, or a reboot"
     probe: {unix: "cat /etc.defaults/VERSION"}
     ask: ["Bash(synopkg uninstall *)", "Bash(synoshare --del *)", "Bash(reboot*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/rafalr100/synology-mcp", by: third, checked: "2026-12-07", note: "writing tools tagged control; only power control can be switched off (SYNOLOGY_ENABLE_POWER_CONTROL), no global read-only mode"}
 
@@ -67,6 +77,7 @@ entries:
     damage: "a file system or shared folder deleted"
     probe: {unix: "dpkg-query -W openmediavault"}
     ask: ["Bash(omv-rpc *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/openmediavault/openmediavault-mcp", by: vendor, checked: "2026-12-07", note: "listens on :8511/mcp; authentication is on its to-do list"}
     source: "https://github.com/openmediavault/openmediavault-mcp"
@@ -80,6 +91,7 @@ entries:
     damage: "a dataset, snapshot or pool destroyed: data lost"
     probe: {unix: "zpool list -H -o name"}
     ask: ["Bash(zfs destroy *)", "Bash(zpool destroy *)", "Bash(zfs rollback *)"]
+    inferred: [probe, ask]
     tools: []
 
   - id: minio
@@ -87,9 +99,10 @@ entries:
     readonly:
       state: documented
       name: "readonly (policy)"
-      how: "GetObject and GetBucketLocation only, no listing"
+      how: "GetObject and GetBucketLocation only, no listing: the probe reads one object the user names ($MINIO_OBJECT, alias/bucket/object), since the role lists nothing"
     damage: "a bucket or objects deleted"
-    probe: {unix: "mc ls <alias>"}
+    probe: {unix: 'mc stat "$MINIO_OBJECT"'}
     ask: ["Bash(mc rb *)", "Bash(mc rm *)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://docs.min.io/enterprise/aistor-object-store/administration/iam/access/"

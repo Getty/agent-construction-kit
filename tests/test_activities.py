@@ -3,10 +3,10 @@ import unittest
 
 from helpers import ROOT
 
+# c98: the tag check (every listed signal is a tag of signals.yaml) lives in tests/test_conversation.py only.
 # c97: share/activities.yaml names the tags of share/signals.yaml and points at the two
 # catalogs. Plain text reads, like tests/test_conversation.py: no PyYAML on CI's plain Python.
 ACTIVITIES = ROOT / "share" / "activities.yaml"
-SIGNALS = ROOT / "share" / "signals.yaml"
 
 
 def topics():
@@ -26,12 +26,6 @@ class ActivitiesWiringTest(unittest.TestCase):
         for t in ("talos", "lima", "orbstack", "virtualbox", "apple-container", "immich",
                   "jellyfin", "terraform", "vagrant"):
             self.assertIn(t, tags)
-
-    def test_every_listed_signal_is_a_tag_of_signals_yaml(self):
-        known = set(re.findall(r"(?m)^\s+tag: (\S+)", SIGNALS.read_text()))
-        for ident, block in topics().items():
-            for t in signal_tags(block):
-                self.assertIn(t, known, "%s: %s is no tag of signals.yaml" % (ident, t))
 
     def test_the_catalogs_are_named_as_sources_and_exist(self):
         found = topics()

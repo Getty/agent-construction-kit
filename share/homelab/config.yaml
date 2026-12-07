@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "one playbook changes dozens of hosts at once"
     probe: {unix: "ansible-inventory --graph"}
     ask: ["Bash(ansible-playbook *)", "Bash(ansible *)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_checkmode.html"
 
@@ -53,6 +62,7 @@ entries:
     damage: "apply or destroy changes or removes real infrastructure; a state shown in a chat leaks its secrets"
     probe: {unix: "terraform version", win: "terraform.exe version"}
     ask: ["Bash(terraform apply*)", "Bash(terraform destroy*)", "Bash(tofu apply*)", "Bash(tofu destroy*)", "Bash(terraform state rm *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/hashicorp/terraform-mcp-server", by: vendor, checked: "2026-12-07", readonly_switch: "ENABLE_TF_OPERATIONS=false (the default)", note: "HCP workspaces can still be created, changed and deleted"}
       - {kind: mcp, source: "https://github.com/opentofu/opentofu-mcp-server", by: vendor, checked: "2026-12-07", note: "content not read"}
@@ -67,6 +77,7 @@ entries:
     damage: "switch with a broken configuration; the way back is a rollback to an earlier generation"
     probe: {unix: "nixos-version"}
     ask: ["Bash(nixos-rebuild switch*)", "Bash(nixos-rebuild boot*)", "Bash(nixos-rebuild test*)", "Bash(nix-collect-garbage*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/utensils/mcp-nixos", by: third, checked: "2026-12-07", note: "package and option lookups only, steers no host"}
     source: "https://github.com/NixOS/nixpkgs/blob/fff7c28a65db14d324e0bc6949d73047fa4a9920/pkgs/by-name/ni/nixos-rebuild-ng/nixos-rebuild.8.scd"

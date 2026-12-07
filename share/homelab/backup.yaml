@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "a datastore removed, or prune and garbage collection set too hard: backups gone"
     probe: {unix: "proxmox-backup-manager datastore list"}
     ask: ["Bash(proxmox-backup-manager datastore remove *)", "Bash(proxmox-backup-client prune *)", "Bash(proxmox-backup-client snapshot forget *)"]
+    inferred: [probe, ask]
     tools: []
     cut: {apart: [proxmox], note: "beside Proxmox VE its own agent, <lab>-backup: the same token style, another damage (backups, not guests)"}
     source: "https://pbs.proxmox.com/docs/user-management.html"
@@ -54,6 +63,7 @@ entries:
     damage: "snapshots forgotten and pruned, or the password lost: the backup does not restore"
     probe: {unix: "restic snapshots --compact"}
     ask: ["Bash(restic forget *)", "Bash(restic prune*)"]
+    inferred: [probe]
     tools: []
     source: "https://github.com/restic/rest-server"
 
@@ -66,5 +76,6 @@ entries:
     damage: "archives pruned, deleted or compacted away"
     probe: {unix: "borg list"}
     ask: ["Bash(borg prune *)", "Bash(borg delete *)", "Bash(borg compact *)"]
+    inferred: [probe]
     tools: []
     source: "https://borgbackup.readthedocs.io/en/stable/usage/serve.html"

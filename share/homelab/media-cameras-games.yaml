@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "a library or a user deleted"
     probe: {unix: "curl -s http://host-a:8096/System/Info/Public", win: "Invoke-RestMethod http://localhost:8096/System/Info/Public"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/jaredtrent/jellyfin-mcp", by: third, checked: "2026-12-07", readonly_switch: "--read-only (also --disable-destructive)"}
     cut: {apart: [immich], note: "Jellyfin and Plex: one agent, <lab>-media, when the user runs both; Immich keeps its own (photos, a key with rights)"}
@@ -55,6 +64,7 @@ entries:
     damage: "a library deleted"
     probe: {unix: "curl -s http://host-a:32400/identity"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/vladimir-tutin/plex-mcp-server", by: third, checked: "2026-12-07", note: "has media_delete; no read switch"}
 
@@ -67,6 +77,7 @@ entries:
     damage: "series or films deleted with their files, indexers changed"
     probe: {unix: 'curl -s -K "$SONARR_CURL_CONFIG" http://host-a:8989/api/v3/system/status'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/jhomen368/overseerr-mcp", by: third, checked: "2026-12-07", note: "no official MCP for the family"}
     source: "https://wiki.servarr.com/sonarr"
@@ -80,6 +91,7 @@ entries:
     damage: "torrents deleted with their data"
     probe: {unix: "curl -s 'http://host-a:8080/api?mode=version'"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/nicholaswilde/qbittorrent-mcp-rs", by: third, checked: "2026-12-07", note: "delete_torrent with its files"}
     source: "https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-(qBittorrent-5.0)"
@@ -93,6 +105,7 @@ entries:
     damage: "photos deleted, the trash emptied"
     probe: {unix: "immich server-info"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/barryw/ImmichMCP", by: third, checked: "2026-12-07", note: "uploads, changes and deletes; the key's permissions are the limit"}
     cut: {apart: [jellyfin], note: "its own agent: photos and a key with rights of its own"}
@@ -107,6 +120,7 @@ entries:
     damage: "libraries or items deleted"
     probe: {unix: "curl -s https://host-a/status"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/ni-c/audiobookshelf-mcp", by: third, checked: "2026-12-07"}
     source: "https://api.audiobookshelf.org/"
@@ -120,6 +134,7 @@ entries:
     damage: "playlists or the library deleted"
     probe: {unix: "curl -s 'http://host-a:4533/rest/ping?f=json'"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/Blakeem/Navidrome-MCP", by: third, checked: "2026-12-07", note: "has delete_playlist"}
     source: "https://www.navidrome.org/docs/developers/subsonic-api/"
@@ -133,6 +148,7 @@ entries:
     damage: "recordings or events deleted, the configuration broken"
     probe: {unix: 'curl -s -K "$FRIGATE_CURL_CONFIG" https://host-a:8971/api/version'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/jakekeeys/frigate-mcp", by: third, checked: "2026-12-07", note: "about 90 tools, deleting among them"}
     cut: {apart: [docker], note: "its own agent: cameras are damage others notice; the containers agent only starts it"}
@@ -147,6 +163,7 @@ entries:
     damage: "a server or its files deleted, console commands sent"
     probe: {unix: 'curl -s -K "$PTERODACTYL_CURL_CONFIG" -H "Accept: application/json" https://host-a/api/client'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/pavalso/pterodactyl-mcp", by: third, checked: "2026-12-07"}
     source: "https://pteroapi.com/"
@@ -160,6 +177,7 @@ entries:
     damage: "a server stopped or restarted, reinstalled, or its world lost"
     probe: {unix: "tmux ls"}
     ask: ["Bash(./*server stop*)", "Bash(./*server restart*)", "Bash(./*server install*)"]
+    inferred: [probe]
     tools: []
     source: "https://docs.linuxgsm.com/commands"
 
@@ -170,7 +188,8 @@ entries:
       name: ""
       how: "none: the RCON password is the console, full access; the agent gets it only on the user's word"
     damage: "the server stopped, a player made operator, the world changed"
-    probe: {unix: "ls -1 <server folder>"}
+    probe: {unix: 'ls -1 "$MINECRAFT_DIR"'}
     ask: ["Bash(mcrcon *)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://minecraft.wiki/w/RCON"

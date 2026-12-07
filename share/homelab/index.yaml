@@ -1,6 +1,7 @@
 # The homelab catalog index: one line per system a home lab may run, to recognise what the
 # user names and to sort it into agents. Plain data, read by the AI and by no program, except
-# that `ack-team check` reads the ids below as text (a lab agent named after one is a leaf).
+# that `ack-team check` reads the ids and the `agent` values below as text (a lab agent named
+# after one is a leaf).
 # The AI loads this file once the topic `homelab` is confirmed, and a group file
 # (<group>.yaml beside it, the full rows) only for the systems the user confirmed. The index
 # is a memory aid for the talk, not a list to ask through: name the groups, never all systems.
@@ -24,7 +25,9 @@
 #             tool); its `agent` is then that system's agent too; a full row's `cut` names the
 #             look-alikes that keep an agent of their own
 #   agent     the agent suffix when it is not the id: the agent is <lab>-<agent or id>, unless
-#             the user's words name it (<lab>-truenas)
+#             the user's words name it (<lab>-nas); entries with the same `agent` and no `with`
+#             (Docker and Podman, Tailscale and Headscale) share that agent until the cut parts
+#             them, and then the second gets its own name from its id
 
 groups:
   - {id: virt, name: "Virtualisation"}

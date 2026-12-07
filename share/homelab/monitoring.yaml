@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "little: it reads; with the admin API on, series can be deleted (inferred)"
     probe: {unix: "curl -s http://host-a:9090/api/v1/status/buildinfo"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/prometheus/prometheus-mcp", by: vendor, checked: "2026-12-07", note: "the TSDB admin tools only with --dangerous.enable-tsdb-admin-tools"}
 
@@ -53,6 +62,7 @@ entries:
     damage: "dashboards or alert rules changed: failures nobody sees"
     probe: {unix: "curl -s http://host-a:3000/api/health"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/grafana/mcp-grafana", by: vendor, checked: "2026-12-07", readonly_switch: "--disable-write", note: "the switch removes the writing tools; the single Loki MCP found is archived"}
     source: "https://grafana.com/docs/grafana/latest/administration/roles-and-permissions/"
@@ -66,19 +76,21 @@ entries:
     damage: "hosts, triggers or actions changed: failures nobody sees, or actions that fire"
     probe: {unix: "curl -s -H 'Content-Type: application/json-rpc' -d '{\"jsonrpc\":\"2.0\",\"method\":\"apiinfo.version\",\"params\":{},\"id\":1}' https://host-a/api_jsonrpc.php"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/initMAX/zabbix-mcp-server", by: third, checked: "2026-12-07", readonly_switch: "read-only mode per token"}
     source: "https://www.zabbix.com/documentation/current/en/manual/web_interface/frontend_sections/users/user_roles"
 
   - id: checkmk
-    reach: "api: REST at /<site>/check_mk/api/v1 with an automation user"
+    reach: "api: REST at /<site>/check_mk/api/v1 with an automation user; 2.4 and older serve only /<site>/check_mk/api/1.0, where the probe reads api/1.0/version"
     readonly:
       state: none
       name: ""
       how: "only the roles admin and no_permissions ship: the user makes a read role"
     damage: "hosts, rules or notifications changed: failures nobody sees"
-    probe: {unix: 'curl -s -K "$CHECKMK_CURL_CONFIG" https://host-a/<site>/check_mk/api/v1/version'}
+    probe: {unix: 'curl -s -K "$CHECKMK_CURL_CONFIG" "https://host-a/$CHECKMK_SITE/check_mk/api/v1/version"'}
     ask: []
+    inferred: [probe]
     tools: []
     source: "https://docs.checkmk.com/latest/en/rest_api.html"
 
@@ -91,6 +103,7 @@ entries:
     damage: "little: it reads (inferred)"
     probe: {unix: "curl -s http://host-a:19999/api/v1/info"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://learn.netdata.cloud/docs/netdata-ai/mcp", by: vendor, checked: "2026-12-07", note: "built in; its scope was not found"}
 
@@ -103,6 +116,7 @@ entries:
     damage: "streams, inputs or alerts changed: logs and alerts nobody sees"
     probe: {unix: 'curl -s -K "$GRAYLOG_CURL_CONFIG" https://host-a/api/'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/lcaliani/graylog-mcp", by: third, checked: "2026-12-07"}
     source: "https://go2docs.graylog.org/current/setting_up_graylog/permission_management.html"
@@ -116,6 +130,7 @@ entries:
     damage: "alerts lost: nobody hears of a failure"
     probe: {unix: "curl -s https://host-a/v1/health"}
     ask: ["Bash(ntfy user del *)", "Bash(ntfy token remove *)", "Bash(ntfy access *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/cyanheads/ntfy-mcp-server", by: third, checked: "2026-12-07"}
     source: "https://docs.ntfy.sh/config/#access-control"
@@ -129,5 +144,6 @@ entries:
     damage: "a wrong ban locks users out"
     probe: {unix: "cscli version"}
     ask: ["Bash(cscli decisions add *)", "Bash(cscli decisions delete *)", "Bash(cscli bouncers delete *)"]
+    inferred: [probe, ask]
     tools: []
     source: "https://docs.crowdsec.net/docs/local_api/intro"

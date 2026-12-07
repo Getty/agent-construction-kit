@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "FSD or upscmd shuts the attached machines down"
     probe: {unix: "upsc -l"}
     ask: ["Bash(upscmd *)", "Bash(upsrw *)", "Bash(upsmon -c fsd*)"]
+    inferred: [ask]
     tools: []
     source: "https://networkupstools.org/docs/man/upsc.html"
 
@@ -53,6 +62,7 @@ entries:
     damage: "a wrong configuration fires the shutdown scripts"
     probe: {unix: "apcaccess status"}
     ask: []
+    inferred: [probe]
     tools: []
 
   - id: redfish
@@ -63,7 +73,8 @@ entries:
       how: "inferred, the DMTF page could not be read: check on the BMC"
     damage: "power reset or off, a BIOS setting changed, a user deleted"
     probe: {unix: "curl -sk https://host-a/redfish/v1/"}
-    ask: ["Bash(ipmitool *)"]
+    ask: ["Bash(ipmitool *chassis power *)", "Bash(ipmitool *user *)", "Bash(ipmitool *mc reset *)", "Bash(ipmitool *raw *)"]
+    inferred: [probe, ask]
     tools:
       - {kind: cli, source: "https://github.com/DMTF/Redfish-Tacklebox", by: vendor, checked: "2026-12-07", note: "scripts"}
       - {kind: mcp, source: "https://github.com/Dordouille/ipmi-mcp", by: third, checked: "2026-12-07"}
@@ -78,6 +89,7 @@ entries:
     damage: "a reset or power off, a BIOS setting changed"
     probe: {unix: "racadm getversion"}
     ask: ["Bash(racadm serveraction *)", "Bash(racadm set *)", "Bash(racadm racreset*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/dell/iDRAC-MCP-Reference-Server-and-Tools", by: vendor, checked: "2026-12-07", note: "beta, no authentication in its first version, has reset_system and delete_user_account, no read-only mode: never on an open network"}
     source: "https://github.com/dell/iDRAC-MCP-Reference-Server-and-Tools"
@@ -91,6 +103,7 @@ entries:
     damage: "power reset or off, a BIOS setting changed, a user deleted"
     probe: {unix: "curl -sk https://host-a/redfish/v1/"}
     ask: []
+    inferred: [probe]
     tools: []
     source: "https://servermanagementportal.ext.hpe.com/docs/redfishservices/ilos/supplementdocuments/securityservice/"
 
@@ -103,6 +116,7 @@ entries:
     damage: "keyboard and power of the attached computer in the wrong hands"
     probe: {unix: 'curl -s -K "$KVMD_CURL_CONFIG" https://host-a/api/info'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/KultivatorConsulting/pikvm_mcp_server", by: third, checked: "2026-12-07"}
     source: "https://docs.pikvm.org/api/"

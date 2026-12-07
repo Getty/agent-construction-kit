@@ -9,10 +9,11 @@ Revision history for agent-construction-kit
     person (skill browser-machine of Getty/skills). A system agent's
     guard names up to five destroying patterns, none where the system
     has no command line.
-  - The scan knows the homelab tools: talos with its config as a secret,
-    lima, orbstack, virtualbox, apple container, immich, jellyfin, and
-    terraform.rc on Windows. A name the .config/* wildcard excepts keeps
-    its own entry's sensitivity. The activities point at the two
+  - The scan knows the homelab tools: the talos and immich config
+    folders as sensitive, immich's auth.yml as a secret, lima, orbstack,
+    virtualbox, apple container, jellyfin, and terraform.rc on Windows.
+    A name the .config/* wildcard excepts keeps its own entry's
+    sensitivity. The activities point at the two
     catalogs, and the leaf line of ack-team check counts the system
     agents of the homelab catalog.
   - The homelab and social media topics get catalogs the AI reads:
@@ -21,8 +22,13 @@ Revision history for agent-construction-kit
     for confirmed entries. Homelab: 105 systems in 14 groups, each with
     its usual access, read-only access (documented, unverified or none,
     and what to do when there is none), damage, one reading probe that
-    never carries a secret in its arguments, the ask patterns for what
-    destroys it (Bash, or PowerShell for Windows cmdlets), tools as dated
+    never carries a secret in its arguments (a probe with a credential
+    reads it from a curl config file the user names, a host command goes
+    over SSH), the ask patterns for what destroys it (Bash, or
+    PowerShell for Windows cmdlets; the MinIO probe lists nothing, the
+    Redfish guard asks only the destroying ipmitool forms, WSL asks
+    before wsl.exe --unregister), a mark `inferred` on every probe and
+    ask pattern the research does not name, tools as dated
     candidates (a third party's read-only switch is a guard rail, never
     the vendor's role), and how it is cut. Social media: platforms and
     families, form, read and write API, automation rules with their date,
@@ -34,6 +40,7 @@ Revision history for agent-construction-kit
   - ack-team check's guard line no longer counts a Read rule on a single
     file below .ssh (Read(~/.ssh/id_rsa)) as the folder rule; only .ssh,
     .ssh*, .ssh/, .ssh/* and .ssh/** count, rarer glob forms still warn.
+  - ack lib-check leaves no empty temp folder behind per run.
 
 0.11.2    2026-12-07 09:22:58Z
   - Leaf roles (scout, researcher, reviewer, test-writer, doc-writer,

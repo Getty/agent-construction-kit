@@ -17,13 +17,21 @@
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
 #           for that host; it lists names or a version, never a config or a secret; $NAME
-#           is an environment variable the user fills, never a value written here; no
+#           is an environment variable the user fills, never a value written here, but a $
+#           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
-#           from their own file; never -k beside a credential, --cacert <file> instead
+#           from their own file; never -k beside a credential: a self-signed certificate
+#           goes into the same curl config as cacert = "<file>"
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
-#           more/team-guard.md); empty where the system is reached by its API only; the
-#           door Bash(ssh *) is once per lab, never in a row
+#           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
+#           for a cmdlet or a command typed in PowerShell, both accepted; empty where the
+#           system is reached by its API only; the door Bash(ssh *) is once per lab, never
+#           in a row
+# inferred  [probe] | [ask] | [probe, ask]: the fields whose commands no source names (neither
+#           the vendor's pages nor the research the rows were checked against): an inference,
+#           so check the command on the system before relying on it; a row without it has
+#           both from a source
 # tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
 #           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
 #           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
@@ -41,6 +49,7 @@ entries:
     damage: "a wrong firewall or NAT rule locks everyone out or opens the network"
     probe: {unix: "opnsense-version"}
     ask: ["Bash(pfctl -d*)", "Bash(pfctl -F*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/lucamarien/opnsense-mcp-server", by: third, checked: "2026-12-07", readonly_switch: "read-only by default; writing only through an opt-in variable"}
       - {kind: mcp, source: "https://github.com/vespo92/OPNSenseMCP", by: third, checked: "2026-12-07", readonly_switch: "READ_ONLY"}
@@ -56,6 +65,7 @@ entries:
     damage: "a wrong firewall or NAT rule locks everyone out or opens the network"
     probe: {unix: "cat /etc/version"}
     ask: ["Bash(pfctl -d*)", "Bash(pfctl -F*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/gensecaihq/pfsense-mcp-server", by: third, checked: "2026-12-07", readonly_switch: "READ_ONLY"}
     cut: {apart: [opnsense, unifi, fritzbox], note: "a network mostly has one router; where more than one runs in production, one agent each"}
@@ -69,6 +79,7 @@ entries:
     damage: "a wrong network or firewall change plus a reload makes the router unreachable"
     probe: {unix: "ubus call system board"}
     ask: ["Bash(uci commit*)", "Bash(reload_config*)", "Bash(sysupgrade *)", "Bash(firstboot*)"]
+    inferred: [probe, ask]
     tools:
       - {kind: mcp, source: "https://github.com/GlassOnTin/openwrt-mcp", by: third, checked: "2026-12-07"}
 
@@ -81,6 +92,7 @@ entries:
     damage: "a wrong firewall or bridge VLAN change locks everyone out"
     probe: {unix: 'curl -s -K "$ROUTEROS_CURL_CONFIG" https://host-a/rest/system/resource'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/drohi-r/mikrotik-routeros-mcp", by: third, checked: "2026-12-07", readonly_switch: "writes only with allow_writes"}
       - {kind: skill, source: Getty/skills, name: mikrotik-routeros, by: "getty", checked: "2026-12-07"}
@@ -95,6 +107,7 @@ entries:
     damage: "a port, network or firewall change, or PoE switched off"
     probe: {unix: 'curl -s -K "$UNIFI_CURL_CONFIG" https://host-a/proxy/network/integration/v1/sites'}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/sirkirby/unifi-mcp", by: third, checked: "2026-12-07", note: "reads; writing asks for a confirmation"}
       - {kind: mcp, source: "https://github.com/enuno/unifi-mcp-server", by: third, checked: "2026-12-07", readonly_switch: "READ_ONLY"}
@@ -109,6 +122,7 @@ entries:
     damage: "a configuration pushed to the access points and switches"
     probe: {unix: "curl -sk https://host-a/api/info"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/gaspareduard/Omada-mcp", by: third, checked: "2026-12-07", note: "read-only operational visibility, by its README"}
 
@@ -121,6 +135,7 @@ entries:
     damage: "a port forwarding or Wi-Fi change, or a restart"
     probe: {unix: "curl -s http://fritz.box:49000/tr64desc.xml"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: mcp, source: "https://github.com/kambriso/fritzbox-mcp-server", by: third, checked: "2026-12-07"}
       - {kind: skill, source: Getty/skills, name: fritzbox-operator, by: "getty", checked: "2026-12-07"}
@@ -135,5 +150,6 @@ entries:
     damage: "a commit with a wrong configuration"
     probe: {unix: "show version"}
     ask: []
+    inferred: [probe]
     tools:
       - {kind: skill, source: Getty/skills, name: network-device-ssh-cli, by: "getty", checked: "2026-12-07"}
