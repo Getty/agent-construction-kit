@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+
+0.12.0    2026-12-07 13:05:32Z
   - The homelab and social media topic cards are cut by the catalogs and
     say how to add or drop a system or platform later without a rebuild;
     the homelab details sit in topics/depth/homelab-systems.md (readonly
