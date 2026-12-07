@@ -661,6 +661,40 @@ class TeamTest(TeamBase):
         r = self.guard_run('{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"]}}\n')
         self.one(r, "guard", "warn", ".claude/settings.json")
 
+    def test_guard_warns_when_the_rules_are_allowed_and_an_unrelated_deny_exists(self):
+        # c81: "deny" somewhere plus the patterns somewhere is not a deny of them.
+        r = self.guard_run('{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], '
+                           '"deny": ["Read(*.pem)"]}}\n')
+        row = self.one(r, "guard", "warn", ".claude/settings.json")
+        self.assertIn("deny no reading of .env and ~/.ssh", row[3])
+
+    def test_guard_warns_when_the_env_rule_is_a_negation(self):
+        # c81: Read(!.env.example) keeps a file readable; it denies nothing.
+        r = self.guard_run('{"permissions": {"deny": ["Read(!.env.example)", '
+                           '"Read(~/.ssh/**)"]}}\n')
+        row = self.one(r, "guard", "warn", ".claude/settings.json")
+        self.assertIn("deny no reading of .env and ~/.ssh", row[3])
+
+    def test_guard_ok_with_the_deny_list_of_team_guard_pretty_printed(self):
+        r = self.guard_run(
+            '{\n  "permissions": {\n    "deny": [\n'
+            '      "Read(.env)", "Read(.env.*)", "Read(!.env.example)",\n'
+            '      "Read(*.pem)", "Read(*.key)",\n'
+            '      "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.netrc)", "Read(~/.npmrc)"\n'
+            '    ]\n  }\n}\n')
+        self.one(r, "guard", "ok", ".claude/settings.json")
+
+    def test_guard_ok_with_a_deny_array_before_an_allow_array(self):
+        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], '
+                           '"allow": ["Bash(ls)"]}}\n')
+        self.one(r, "guard", "ok", ".claude/settings.json")
+
+    def test_guard_ok_with_the_deny_array_spread_over_lines(self):
+        r = self.guard_run('{\n  "permissions": {\n    "allow": ["Bash(ls)"],\n'
+                           '    "deny": [\n      "Read(.env)",\n      "Read(~/.ssh/**)"\n    ]\n'
+                           '  }\n}\n')
+        self.one(r, "guard", "ok", ".claude/settings.json")
+
     def test_guard_prints_one_line_for_several_findings(self):
         r = self.guard_run('{"permissions": {"allow": ["Bash(*)"]}}\n',
                            '{"permissions": {"defaultMode": "bypassPermissions"}}\n')

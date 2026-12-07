@@ -10,7 +10,9 @@ Revision history for agent-construction-kit
     refused in headless runs, deny blocks in every mode; both are brakes,
     not locks, and there is no hook by default. The homelab ask list goes
     by destructive patterns per system. ack-team check gains a guard
-    line, warn only. The new reference more/team-guard.md holds both lists.
+    line, warn only; it counts the .env and .ssh Read rules only inside
+    permissions.deny, a Read(!...) negation does not count. The new
+    reference more/team-guard.md holds both lists.
   - Five agents are a hint, not a limit; a homelab team keeps one agent
     per system.
   - Teams hand work over with a brief; the reviewer checks against the

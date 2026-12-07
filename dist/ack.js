@@ -3749,6 +3749,40 @@ function unquote(v) {
 function hasWord(text, word) {
   return ` ${text.replace(/[^A-Za-z]/g, " ")} `.includes(` ${word} `);
 }
+function denyRules(text) {
+  const m = /"permissions"\s*:\s*\{/.exec(text);
+  if (!m)
+    return [];
+  const out = [];
+  let depth = 0;
+  let key = "";
+  let inDeny = false;
+  for (let i = m.index + m[0].length - 1;i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"')
+        j += text[j] === "\\" ? 2 : 1;
+      const s = text.slice(i + 1, j);
+      if (inDeny && depth === 2)
+        out.push(s);
+      else if (depth === 1)
+        key = s;
+      i = j;
+    } else if (c === "{" || c === "[") {
+      depth++;
+      if (depth === 2 && c === "[" && key === "deny")
+        inDeny = true;
+    } else if (c === "}" || c === "]") {
+      depth--;
+      if (depth <= 1)
+        inDeny = false;
+      if (depth === 0)
+        break;
+    }
+  }
+  return out;
+}
 function segments(path, strict) {
   const out = [];
   for (const seg of path.split("/")) {
@@ -4105,7 +4139,8 @@ ack-team: ${todo}
         findings.push([rel, "bypassPermissions turns off the permission prompts in this project. Take it out unless the user chose it."]);
       if (text.includes('"Bash(*)"'))
         findings.push([rel, "Bash(*) allows every command. List the commands the team needs instead."]);
-      if (text.includes('"deny"') && /Read\([^)]*\.env/.test(text) && /Read\([^)]*\.ssh/.test(text))
+      const deny = denyRules(text);
+      if (deny.some((r) => /^Read\((?!!)[^)]*\.env/.test(r)) && deny.some((r) => /^Read\((?!!)[^)]*\.ssh/.test(r)))
         denied = true;
     }
     if (!denied)

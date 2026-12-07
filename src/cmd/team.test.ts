@@ -638,6 +638,20 @@ describe("pinned answers", () => {
       ]);
     });
 
+    test("guard: the .env and .ssh rules count only inside permissions.deny, a negation does not (c81)", () => {
+      const d = team();
+      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
+      const ok = [["guard", "ok", ".claude/settings.json", ""]];
+      settings(d, '{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], "deny": ["Read(*.pem)"]}}\n', null);
+      expect(rows(d, "guard")).toEqual(warn);
+      settings(d, '{"permissions": {"deny": ["Read(!.env.example)", "Read(~/.ssh/**)"]}}\n', null);
+      expect(rows(d, "guard")).toEqual(warn);
+      settings(d, '{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], "allow": ["Bash(ls)"]}}\n', null);
+      expect(rows(d, "guard")).toEqual(ok);
+      settings(d, '{\n  "permissions": {\n    "allow": ["Bash(ls)"],\n    "deny": [\n      "Read(.env)",\n      "Read(~/.ssh/**)"\n    ]\n  }\n}\n', null);
+      expect(rows(d, "guard")).toEqual(ok);
+    });
+
     test("leaf after readonly, guard after leaf, before rules", () => {
       const kinds = port(["check"], team(), env()).out.split("\n").map((l) => l.split("\t")[0]);
       const at = (k: string): number => kinds.indexOf(k);

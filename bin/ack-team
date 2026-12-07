@@ -25,9 +25,10 @@
 #              -doc-writer, -adr-auditor or -release-manager (roles that start no agents):
 #              ok when its disallowedTools name Agent (as a word), else warn.
 #   guard      one line on .claude/settings.json and .claude/settings.local.json: warn
-#              when either holds bypassPermissions or "Bash(*)", or when no file with a
-#              "deny" list holds a Read( rule for .env and one for .ssh (FILE is the file
-#              of the first finding, TEXT names every finding); else ok.
+#              when either holds bypassPermissions or "Bash(*)", or when no file's
+#              permissions.deny array holds a Read( rule for .env and one for .ssh (a
+#              Read(!...) negation does not count; FILE is the file of the first finding,
+#              TEXT names every finding); else ok.
 #   rules      missing without a *.md file in .claude/rules/.
 #   board      ok with karr refs (refs/karr/*) or a BOARD.md with the headings Todo,
 #              In progress, Review, Done (each the heading's whole text, outside code
