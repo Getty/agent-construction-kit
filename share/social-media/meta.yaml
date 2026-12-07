@@ -1,0 +1,75 @@
+# Social media catalog, group meta: the Meta family and WhatsApp channels, the full rows of
+# the entries share/social-media/index.yaml lists. Plain data, read by the AI and by no program.
+# Rows checked 2026-12-07 against the pages in `source`; a row older than six months: read
+# the page first. Tool rows would be dated candidates: check age and licence at run time.
+#
+# form        length, media, tags, sizes in one line, as the pages gave them; "not checked"
+#             where they gave nothing (a family leaves it to its members)
+# write_api   who may write through the official interface, at what cost; the official way first
+# read_api    the same for reading (a member may leave both to its family)
+# automation  {rule, as_of}: the platform's automation or terms rule; as_of is the page's own
+#             date, or the read date 2026-12-07 when the page has none, and the rule says which
+# skill       {source: Getty/skills, name: <skill>} bound to this platform's agent, or none
+# via         browser-machine where no read API is open to a single person
+# question    the one deepening question for this platform
+# gates       what only the human does
+# checked     the date the row was checked
+# source      the page the row was read from
+# Labels in the text: secondary (press, blog or a search summary, not the vendor's page),
+# inferred (concluded, not read), not checked / not found (the read gave nothing).
+
+entries:
+  - id: meta
+    write_api: "one Graph API access and a shared business account for the family; Instagram only for professional accounts; open with an app review; per member below"
+    read_api: "per member below; insights and comments need their own permissions"
+    automation: {rule: "the Facebook terms (3.2): no access to data by automated methods without prior permission, signed in too; circumventing technical measures is forbidden; text and data mining rights reserved; for Instagram and Threads they hold only as inferred; as_of is the page's date", as_of: 2025-01-01}
+    skill: none
+    question: "Which of Facebook, Instagram and Threads do you use, and is the Instagram account a professional one?"
+    gates: [publish, login, payment, comment, message]
+    checked: 2026-12-07
+    source: "https://www.facebook.com/terms"
+
+  - id: instagram
+    form: "images (JPEG only), video, reels, carousels of up to 20, stories; captions 2200 characters and at most 5 hashtags since December 2025 (secondary: press, no help page found); video limits not checked"
+    write_api: "only for professional accounts: images, video, reels, carousels, stories; 50 or 100 API posts per 24 hours (the page contradicts itself: query content_publishing_limit); media must be publicly reachable; containers expire after 24 hours"
+    read_api: "comments and insights: not checked"
+    automation: {rule: "Instagram's own help page was not readable (not found); the Meta terms of the family hold only as inferred; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Posts, reels, stories or carousels: which do you make most?"
+    gates: [publish, login, payment, comment, message]
+    checked: 2026-12-07
+    source: "https://developers.facebook.com/docs/instagram-platform/content-publishing"
+
+  - id: facebook
+    form: "lengths and sizes not checked; posts to a page, scheduled between 10 minutes and 30 days ahead"
+    write_api: "POST /page_id/feed with pages_manage_posts and related permissions, for pages"
+    read_api: "pages_read_engagement; insights and read_insights: not checked (the page does not cover them)"
+    automation: {rule: "the Facebook terms (3.2): no access to data by automated methods without prior permission, signed in too; circumventing technical measures is forbidden; as_of is the page's date", as_of: 2025-01-01}
+    skill: none
+    question: "A page or a personal profile? The interface covers pages."
+    gates: [publish, login, payment, comment, message]
+    checked: 2026-12-07
+    source: "https://developers.facebook.com/docs/pages-api/posts"
+
+  - id: threads
+    form: "500 characters, carousels of 2 to 20, images JPEG or PNG up to 8 MB, video up to 5 minutes and 1 GB"
+    write_api: "the Threads API: posting and moderating replies; 250 API posts and 1000 replies per 24 hours; cost: none named (not found); an app review duty: the overview page names none (not found)"
+    read_api: "insights through the Threads API; cost: none named (not found)"
+    automation: {rule: "not checked; the Meta terms of the family hold only as inferred; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Do you post on Threads beside Instagram, or on its own?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07
+    source: "https://developers.facebook.com/docs/threads/overview"
+
+  - id: whatsapp-channels
+    form: "not checked"
+    write_api: "the official way: drafts as files, the human posts in the app; an official write API: not found; third-party gateways post through a phone paired by QR code: unofficial, an account ban is possible (secondary): never propose them"
+    read_api: "the official way first: Meta's Content Library API reads the channel updates of the last 30 days (source read through a search hit); who may use it: not checked; for a single person without it, the browser machine"
+    automation: {rule: "third-party gateways are unofficial and risk a ban (secondary); WhatsApp's own terms: not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    via: browser-machine
+    question: "What goes into the channel, and how often?"
+    gates: [publish, login, message]
+    checked: 2026-12-07
+    source: "https://developers.facebook.com/docs/content-library-and-api/content-library-api/guides/wa-channel-update"

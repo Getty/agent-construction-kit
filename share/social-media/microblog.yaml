@@ -1,0 +1,62 @@
+# Social media catalog, group microblog: microblogs and the fediverse, the full rows of the
+# entries share/social-media/index.yaml lists. Plain data, read by the AI and by no program.
+# Rows checked 2026-12-07 against the pages in `source`; a row older than six months: read
+# the page first. Tool rows would be dated candidates: check age and licence at run time.
+#
+# form        length, media, tags, sizes in one line, as the pages gave them; "not checked"
+#             where they gave nothing (a family leaves it to its members)
+# write_api   who may write through the official interface, at what cost; the official way first
+# read_api    the same for reading (a member may leave both to its family)
+# automation  {rule, as_of}: the platform's automation or terms rule; as_of is the page's own
+#             date, or the read date 2026-12-07 when the page has none, and the rule says which
+# skill       {source: Getty/skills, name: <skill>} bound to this platform's agent, or none
+# via         browser-machine where no read API is open to a single person
+# question    the one deepening question for this platform
+# gates       what only the human does
+# checked     the date the row was checked
+# source      the page the row was read from
+# Labels in the text: secondary (press, blog or a search summary, not the vendor's page),
+# inferred (concluded, not read), not checked / not found (the read gave nothing).
+
+entries:
+  - id: x
+    form: "280 characters standard (inferred, not re-read: check before use), threads, media, hashtags"
+    write_api: "pay-per-use, no tiers: creating a post 0.015 USD, a post with a URL 0.20 USD; POST /2/tweets 100 per 15 minutes per user, 10000 per 24 hours per app; prices may change (page undated)"
+    read_api: "pay-per-use: 0.005 USD per post read, own data 0.001 USD per resource, a cap of 3 million reads per cycle; read numbers only on the user's explicit yes, for the cost"
+    automation: {rule: "automated accounts carry a label and hang on a human's account (secondary: the help page was not readable); the developer policy asks consent to republish content accessed by means other than the X API and forbids circumventing rate limits; the terms of service: not checked; as_of is the read date, the pages are undated", as_of: 2026-12-07}
+    skill: none
+    question: "Shall the agent only draft, or also read your numbers? Each read costs money."
+    gates: [publish, login, payment, comment, message]
+    checked: 2026-12-07
+    source: "https://docs.x.com/x-api/getting-started/pricing"
+
+  - id: fediverse
+    write_api: "per member: the Mastodon API (see mastodon); Pixelfed and Lemmy share ActivityPub or the Mastodon API (inferred; Pixelfed and Lemmy not checked)"
+    read_api: "per member: the Mastodon API, free (see mastodon); Pixelfed and Lemmy not checked"
+    automation: {rule: "rules per instance (inferred, not read); a bot flag on the account; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Which fediverse services do you post on beside Mastodon?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07
+
+  - id: mastodon
+    form: "length per instance (GET /api/v2/instance, configuration.statuses.max_characters); the docs show 500 characters, 4 media and polls of 4 options as one instance's example values, not defaults; content warning (spoiler_text), language (ISO 639-1)"
+    write_api: "the Mastodon API with the user's token, no cost; scheduling with scheduled_at at least 5 minutes ahead, an Idempotency-Key; 300 calls per 5 minutes per account, media uploads 30 per 30 minutes"
+    read_api: "the Mastodon API with the user's token, no cost, the same limits"
+    automation: {rule: "rules per instance (inferred, not read); a bot flag on the account; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "On which instance, and in which language?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07
+    source: "https://docs.joinmastodon.org/methods/statuses/"
+
+  - id: bluesky
+    form: "length and number of images not checked (the docs pages read gave no value)"
+    write_api: "the open AT Protocol, sign-in with an app password the user creates; 5000 points per hour and 35000 per day, a new record costs 3 points; no fee named"
+    read_api: "the AT Protocol, the same limits; no fee named"
+    automation: {rule: "a self-label 'bot' in the profile is recommended (secondary; the developer guidelines not read); a blog names an automation label from 2026-03 (secondary, not confirmed); as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Single posts or threads, and with pictures?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07
+    source: "https://raw.githubusercontent.com/bluesky-social/bsky-docs/main/docs/advanced-guides/rate-limits.md"

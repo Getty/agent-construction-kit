@@ -1,6 +1,22 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - The homelab and social media topics get catalogs the AI reads:
+    share/<topic>/index.yaml, one line per entry, loaded once the topic
+    is confirmed, and one file per group with the full rows, loaded only
+    for confirmed entries. Homelab: 105 systems in 14 groups, each with
+    its usual access, read-only access (documented, unverified or none,
+    and what to do when there is none), damage, one reading probe that
+    never carries a secret in its arguments, the ask patterns for what
+    destroys it (Bash, or PowerShell for Windows cmdlets), tools as dated
+    candidates (a third party's read-only switch is a guard rail, never
+    the vendor's role), and how it is cut. Social media: platforms and
+    families, form, read and write API, automation rules with their date,
+    tasks with the threshold at which they become an agent, the skills
+    linkedin and twitch, AI labelling once through eu-ai-act, and the
+    browser machine as an option (skill browser-machine). No star counts;
+    systems the research did not cover are named as not in the catalog
+    yet.
   - ack-team check's guard line no longer counts a Read rule on a single
     file below .ssh (Read(~/.ssh/id_rsa)) as the folder rule; only .ssh,
     .ssh*, .ssh/, .ssh/* and .ssh/** count, rarer glob forms still warn.

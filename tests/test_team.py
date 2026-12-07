@@ -1435,10 +1435,12 @@ class TeamTest(TeamBase):
             self.assertFalse(py.search(fine), fine)
         # share/signals.yaml is data, not a script: it names languages (python) as tags
         # (share/activities.yaml likewise: topic data whose signals name the same tags)
+        # (share/homelab/*.yaml and share/social-media/*.yaml likewise: catalog data)
         data = (ROOT / "share" / "signals.yaml", ROOT / "share" / "activities.yaml")
+        catalogs = tuple((ROOT / "share" / t).resolve() for t in ("homelab", "social-media"))
         outside = []
         for p in files:
-            if p in data:
+            if p in data or (p.suffix == ".yaml" and p.parent.resolve() in catalogs):
                 continue
             for n, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
                 code = line.strip()

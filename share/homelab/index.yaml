@@ -1,0 +1,163 @@
+# The homelab catalog index: one line per system a home lab may run, to recognise what the
+# user names and to sort it into agents. Plain data, read by the AI and by no program, except
+# that `ack-team check` reads the ids below as text (a lab agent named after one is a leaf).
+# The AI loads this file once the topic `homelab` is confirmed, and a group file
+# (<group>.yaml beside it, the full rows) only for the systems the user confirmed. The index
+# is a memory aid for the talk, not a list to ask through: name the groups, never all systems.
+# Checked 2026-12-07 against the vendors' documentation; a list of checked candidates at a
+# date, never a promise. The tool rows of the group files are dated candidates: check age and
+# licence at the source at run time before proposing one.
+# Not in the catalog yet (not researched): VMware Workstation and Fusion, Cockpit, virt-manager, QNAP, Supermicro BMC, JetKVM, Seafile, ownCloud, Ceph, Samba and NFS shares, smartmontools, Veeam, Kopia, Duplicati, rclone, Mailu, mail-in-a-box, Postfix and Dovecot, ioBroker, FHEM, Domoticz, Blue Iris, Scrypted, Shinobi, ZoneMinder, AMP, Crafty, SteamCMD, SNMP switches, Coolify, Dokku, CapRover, Rancher, act_runner, Nexus, Artifactory, k9s, Komodo.
+# Not in the catalog yet (looked at, too little to fill a row: no damage, no sourced access): Stalwart, Homebridge, Uptime Kuma.
+#
+# groups    one per group file: {id, name}; the full rows of a group are in <id>.yaml
+# entries   one per system:
+#   id        short, lower case, stable; unique here; the row in the group file has the same id
+#   name      the system as its vendor calls it (several names: one family the catalog treats as one)
+#   group     the id of its group
+#   words     what a user says for it, short forms too (lower case); a match is a hint, not a verdict
+#   home      paths below the home folder the scan sees by name, forward slashes on every platform
+#   home_win  Windows-only paths relative to %USERPROFILE%, only where the vendor names one
+#   cmd       {unix: [...], win: [...]}: command names that may sit on the user's machine
+#   platform  windows | macos, only for a system bound to one platform
+#   with      the id of the system whose agent this one shares (same access, same damage, same
+#             tool); its `agent` is then that system's agent too; a full row's `cut` names the
+#             look-alikes that keep an agent of their own
+#   agent     the agent suffix when it is not the id: the agent is <lab>-<agent or id>, unless
+#             the user's words name it (<lab>-truenas)
+
+groups:
+  - {id: virt, name: "Virtualisation"}
+  - {id: containers, name: "Containers and orchestration"}
+  - {id: config, name: "Configuration as code"}
+  - {id: forge-ci, name: "Git hosting and CI"}
+  - {id: storage, name: "Storage and NAS"}
+  - {id: backup, name: "Backup"}
+  - {id: power-bmc, name: "Power (UPS) and server management (BMC, KVM)"}
+  - {id: files-secrets-mail, name: "Files, passwords, mail and documents"}
+  - {id: network, name: "Router, firewall and Wi-Fi"}
+  - {id: vpn-dns-proxy, name: "VPN, DNS, reverse proxy and certificates"}
+  - {id: identity, name: "Identity and directory"}
+  - {id: monitoring, name: "Monitoring, logs and alerts"}
+  - {id: home, name: "Home automation"}
+  - {id: media-cameras-games, name: "Media, cameras and game servers"}
+
+entries:
+  - {id: proxmox, name: "Proxmox VE", group: virt, words: [proxmox, pve, pvesh, proxmox ve]}
+  - {id: vsphere, name: "VMware vSphere (ESXi, vCenter)", group: virt, words: [vsphere, vmware, esxi, vcenter, govc, powercli], cmd: {unix: [govc]}}
+  - {id: hyperv, name: "Hyper-V", group: virt, words: [hyper-v, hyperv, get-vm], cmd: {win: [Get-VM]}, platform: windows, agent: windows-host}
+  - {id: xcp-ng, name: "XCP-ng / Xen Orchestra", group: virt, words: [xcp-ng, xcpng, xen orchestra, xen, xo-cli], cmd: {unix: [xe, xo-cli]}}
+  - {id: libvirt, name: "KVM / libvirt", group: virt, words: [kvm, libvirt, virsh, qemu+ssh], cmd: {unix: [virsh]}}
+  - {id: qemu, name: "QEMU (run directly)", group: virt, words: [qemu, qmp, qemu-img], cmd: {unix: [qemu-img]}}
+  - {id: virtualbox, name: "VirtualBox", group: virt, words: [virtualbox, vbox, vboxmanage], home: ["VirtualBox VMs", .config/VirtualBox], cmd: {unix: [VBoxManage], win: [VBoxManage.exe]}}
+  - {id: vagrant, name: "Vagrant", group: virt, words: [vagrant, vagrantfile], home: [.vagrant.d], cmd: {unix: [vagrant]}}
+  - {id: unraid, name: "Unraid", group: virt, words: [unraid, nas, unraid-api]}
+  - {id: apple-container, name: "Apple container (Containerization, Virtualization.framework)", group: virt, words: [apple container, containerization], home: ["Library/Application Support/com.apple.container"], cmd: {unix: [container]}, platform: macos}
+  - {id: utm, name: "UTM", group: virt, words: [utm, utmctl], cmd: {unix: [utmctl]}, platform: macos}
+  - {id: parallels, name: "Parallels Desktop", group: virt, words: [parallels, prlctl], cmd: {unix: [prlctl]}, platform: macos}
+  - {id: orbstack, name: "OrbStack", group: virt, words: [orbstack, orb], home: [OrbStack], cmd: {unix: [orb]}, platform: macos, with: lima, agent: mac-containers}
+  - {id: lima, name: "Lima", group: virt, words: [lima, limactl], home: [.lima], cmd: {unix: [limactl]}, agent: mac-containers}
+  - {id: colima, name: "Colima", group: virt, words: [colima], cmd: {unix: [colima]}, with: lima, agent: mac-containers}
+  - {id: multipass, name: "Multipass", group: virt, words: [multipass], cmd: {unix: [multipass], win: [multipass]}}
+  - {id: wsl, name: "WSL2 / Windows Sandbox", group: virt, words: [wsl, wsl2, windows sandbox], cmd: {win: [wsl.exe]}, platform: windows, with: hyperv, agent: windows-host}
+
+  - {id: docker, name: "Docker (Engine, Compose, Desktop)", group: containers, words: [docker, compose, docker compose, docker desktop], home: [.docker], cmd: {unix: [docker], win: [docker.exe]}, agent: containers}
+  - {id: podman, name: "Podman", group: containers, words: [podman, podman machine], cmd: {unix: [podman]}, agent: containers}
+  - {id: kubernetes, name: "Kubernetes (k3s, MicroK8s, kind)", group: containers, words: [kubernetes, k8s, k3s, microk8s, kind, kubectl], home: [.kube], cmd: {unix: [kubectl, kind, microk8s, k3s], win: [kubectl.exe]}}
+  - {id: talos, name: "Talos Linux", group: containers, words: [talos, talosctl], home: [.talos/config], cmd: {unix: [talosctl]}, with: kubernetes, agent: kubernetes}
+  - {id: incus, name: "Incus / LXD / LXC", group: containers, words: [incus, lxd, lxc], cmd: {unix: [incus, lxc]}}
+  - {id: portainer, name: "Portainer", group: containers, words: [portainer], with: docker, agent: containers}
+  - {id: nomad, name: "Nomad", group: containers, words: [nomad], cmd: {unix: [nomad]}}
+  - {id: swarm, name: "Docker Swarm", group: containers, words: [swarm, docker swarm, docker stack], cmd: {unix: [docker], win: [docker.exe]}, with: docker, agent: containers}
+  - {id: registry, name: "Container registry (distribution, Harbor)", group: containers, words: [registry, docker registry, harbor, distribution], with: docker, agent: containers}
+  - {id: gitops, name: "Argo CD / Flux", group: containers, words: [argocd, argo cd, argo, flux, fluxcd, gitops], cmd: {unix: [argocd, flux]}, with: kubernetes, agent: kubernetes}
+  - {id: helm, name: "Helm", group: containers, words: [helm, helm chart], cmd: {unix: [helm]}, with: kubernetes, agent: kubernetes}
+
+  - {id: ansible, name: "Ansible", group: config, words: [ansible, playbook, ansible-playbook], home: [.ansible.cfg, .ansible], cmd: {unix: [ansible, ansible-playbook]}}
+  - {id: terraform, name: "Terraform / OpenTofu", group: config, words: [terraform, opentofu, tofu], home: [.terraformrc], home_win: [AppData/Roaming/terraform.rc], cmd: {unix: [terraform, tofu], win: [terraform.exe, tofu.exe]}}
+  - {id: nixos, name: "NixOS", group: config, words: [nixos, nix, flake, nixos-rebuild], cmd: {unix: [nixos-rebuild, nix]}}
+
+  - {id: gitea, name: "Gitea / Forgejo", group: forge-ci, words: [gitea, forgejo], agent: forge}
+  - {id: gitlab, name: "GitLab (self-hosted)", group: forge-ci, words: [gitlab, glab]}
+  - {id: jenkins, name: "Jenkins", group: forge-ci, words: [jenkins]}
+  - {id: woodpecker, name: "Woodpecker / Drone", group: forge-ci, words: [woodpecker, drone, woodpecker-cli], cmd: {unix: [woodpecker-cli, drone]}, agent: ci}
+  - {id: gh-runner, name: "GitHub Actions runner (self-hosted)", group: forge-ci, words: [actions runner, github runner, self-hosted runner, gh runner], home: [actions-runner]}
+
+  - {id: truenas, name: "TrueNAS (SCALE, CORE)", group: storage, words: [truenas, truenas scale, truenas core, nas, midclt], home: [.config/truenas-mcp]}
+  - {id: synology, name: "Synology DSM", group: storage, words: [synology, dsm, diskstation, nas]}
+  - {id: openmediavault, name: "OpenMediaVault", group: storage, words: [openmediavault, omv, nas]}
+  - {id: zfs, name: "ZFS (zpool, zfs)", group: storage, words: [zfs, zpool, zfs pool, zfs dataset], cmd: {unix: [zfs, zpool]}}
+  - {id: minio, name: "MinIO / S3", group: storage, words: [minio, s3, object storage], cmd: {unix: [mc]}}
+
+  - {id: pbs, name: "Proxmox Backup Server", group: backup, words: [proxmox backup server, pbs, proxmox-backup-client], cmd: {unix: [proxmox-backup-client]}, agent: backup}
+  - {id: restic, name: "restic", group: backup, words: [restic, rest-server], cmd: {unix: [restic]}}
+  - {id: borg, name: "BorgBackup", group: backup, words: [borg, borgbackup, borgmatic], cmd: {unix: [borg]}}
+
+  - {id: nut, name: "NUT (Network UPS Tools)", group: power-bmc, words: [nut, ups, upsc, network ups tools], cmd: {unix: [upsc]}, agent: ups}
+  - {id: apcupsd, name: "apcupsd", group: power-bmc, words: [apcupsd, apc, apcaccess], cmd: {unix: [apcaccess]}, with: nut, agent: ups}
+  - {id: redfish, name: "Redfish / IPMI", group: power-bmc, words: [redfish, ipmi, bmc, ipmitool], cmd: {unix: [ipmitool]}}
+  - {id: idrac, name: "Dell iDRAC", group: power-bmc, words: [idrac, racadm, dell bmc], cmd: {unix: [racadm]}}
+  - {id: ilo, name: "HPE iLO", group: power-bmc, words: [ilo, hpe ilo]}
+  - {id: pikvm, name: "PiKVM", group: power-bmc, words: [pikvm, pi-kvm, kvmd, kvm over ip]}
+
+  - {id: nextcloud, name: "Nextcloud", group: files-secrets-mail, words: [nextcloud, webdav]}
+  - {id: syncthing, name: "Syncthing", group: files-secrets-mail, words: [syncthing]}
+  - {id: vaultwarden, name: "Vaultwarden / Bitwarden", group: files-secrets-mail, words: [vaultwarden, bitwarden, bw, password manager], cmd: {unix: [bw]}}
+  - {id: keepassxc, name: "KeePassXC / Passbolt", group: files-secrets-mail, words: [keepassxc, keepass, kdbx, passbolt], cmd: {unix: [keepassxc-cli]}}
+  - {id: mailcow, name: "Mailcow", group: files-secrets-mail, words: [mailcow, mail server, mail]}
+  - {id: paperless, name: "Paperless-ngx", group: files-secrets-mail, words: [paperless, paperless-ngx]}
+
+  - {id: opnsense, name: "OPNsense", group: network, words: [opnsense, firewall, router]}
+  - {id: pfsense, name: "pfSense", group: network, words: [pfsense, firewall, router]}
+  - {id: openwrt, name: "OpenWrt", group: network, words: [openwrt, luci, uci, router]}
+  - {id: mikrotik, name: "MikroTik RouterOS", group: network, words: [mikrotik, routeros, winbox, router], cmd: {win: [winbox]}}
+  - {id: unifi, name: "UniFi (Network, Protect)", group: network, words: [unifi, ubiquiti, unifi network, unifi protect]}
+  - {id: omada, name: "TP-Link Omada", group: network, words: [omada, tp-link]}
+  - {id: fritzbox, name: "AVM Fritz!Box", group: network, words: [fritzbox, fritz!box, fritz, avm, router]}
+  - {id: vyos, name: "VyOS / EdgeOS", group: network, words: [vyos, edgeos, edgerouter]}
+
+  - {id: tailscale, name: "Tailscale", group: vpn-dns-proxy, words: [tailscale, tailnet], home: [.config/tailscale, .tailscale], cmd: {unix: [tailscale], win: [tailscale.exe]}, agent: vpn}
+  - {id: headscale, name: "Headscale / NetBird / ZeroTier", group: vpn-dns-proxy, words: [headscale, netbird, zerotier], cmd: {unix: [headscale, netbird, zerotier-cli]}, agent: vpn}
+  - {id: wireguard, name: "WireGuard / OpenVPN", group: vpn-dns-proxy, words: [wireguard, wg, wg-quick, openvpn, vpn], cmd: {unix: [wg, wg-quick, openvpn]}}
+  - {id: pihole, name: "Pi-hole", group: vpn-dns-proxy, words: [pi-hole, pihole, dns filter, ad blocker], cmd: {unix: [pihole]}, agent: dns}
+  - {id: adguard, name: "AdGuard Home / Technitium DNS", group: vpn-dns-proxy, words: [adguard, adguard home, technitium]}
+  - {id: dns-servers, name: "Unbound / BIND / CoreDNS / dnsmasq / Kea", group: vpn-dns-proxy, words: [unbound, bind, named, coredns, dnsmasq, kea, dhcp, dns], cmd: {unix: [unbound-control, rndc]}}
+  - {id: traefik, name: "Traefik", group: vpn-dns-proxy, words: [traefik, reverse proxy]}
+  - {id: caddy, name: "Caddy", group: vpn-dns-proxy, words: [caddy, caddyfile, reverse proxy], cmd: {unix: [caddy]}}
+  - {id: nginx, name: "nginx / Nginx Proxy Manager / HAProxy", group: vpn-dns-proxy, words: [nginx, nginx proxy manager, haproxy, reverse proxy], cmd: {unix: [nginx]}}
+  - {id: certbot, name: "certbot / acme.sh / step-ca", group: vpn-dns-proxy, words: [certbot, acme.sh, step-ca, letsencrypt, "let's encrypt", certificates], cmd: {unix: [certbot, acme.sh, step]}}
+
+  - {id: authentik, name: "authentik", group: identity, words: [authentik, sso, idp]}
+  - {id: keycloak, name: "Keycloak", group: identity, words: [keycloak, sso, idp]}
+  - {id: lldap, name: "LLDAP", group: identity, words: [lldap, ldap]}
+  - {id: freeipa, name: "FreeIPA", group: identity, words: [freeipa, ipa], cmd: {unix: [ipa]}}
+  - {id: active-directory, name: "Active Directory (Windows Server, Samba AD)", group: identity, words: [active directory, domain controller, rsat, samba ad], cmd: {unix: [ldapsearch, samba-tool], win: [Get-ADUser]}}
+  - {id: authelia, name: "Authelia", group: identity, words: [authelia]}
+
+  - {id: prometheus, name: "Prometheus", group: monitoring, words: [prometheus, alertmanager, exporter], agent: monitoring}
+  - {id: grafana, name: "Grafana / Loki", group: monitoring, words: [grafana, loki, dashboards], with: prometheus, agent: monitoring}
+  - {id: zabbix, name: "Zabbix", group: monitoring, words: [zabbix]}
+  - {id: checkmk, name: "Checkmk", group: monitoring, words: [checkmk, check_mk]}
+  - {id: netdata, name: "Netdata", group: monitoring, words: [netdata]}
+  - {id: graylog, name: "Graylog", group: monitoring, words: [graylog]}
+  - {id: ntfy, name: "ntfy", group: monitoring, words: [ntfy, push notifications], cmd: {unix: [ntfy]}}
+  - {id: crowdsec, name: "CrowdSec", group: monitoring, words: [crowdsec, cscli, bouncer], cmd: {unix: [cscli]}}
+
+  - {id: home-assistant, name: "Home Assistant", group: home, words: [home assistant, homeassistant, hass, ha, smart home], cmd: {unix: [hass, ha]}, agent: home}
+  - {id: openhab, name: "openHAB", group: home, words: [openhab]}
+  - {id: node-red, name: "Node-RED", group: home, words: [node-red, nodered], with: home-assistant, agent: home}
+  - {id: zigbee2mqtt, name: "Zigbee2MQTT / ZHA", group: home, words: [zigbee2mqtt, z2m, zigbee, zha], with: home-assistant, agent: home}
+  - {id: mosquitto, name: "MQTT broker (Mosquitto)", group: home, words: [mosquitto, mqtt, mqtt broker], cmd: {unix: [mosquitto_sub, mosquitto_pub]}, with: home-assistant, agent: home}
+  - {id: esphome, name: "ESPHome", group: home, words: [esphome, esp32, esp8266], cmd: {unix: [esphome]}, with: home-assistant, agent: home}
+
+  - {id: jellyfin, name: "Jellyfin / Emby", group: media-cameras-games, words: [jellyfin, emby, media server], home: [.config/jellyfin], home_win: [AppData/Local/jellyfin], agent: media}
+  - {id: plex, name: "Plex Media Server", group: media-cameras-games, words: [plex, media server], with: jellyfin, agent: media}
+  - {id: arr, name: "The *arr family (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Jellyseerr, Overseerr)", group: media-cameras-games, words: [arr, sonarr, radarr, lidarr, prowlarr, bazarr, jellyseerr, overseerr]}
+  - {id: download-clients, name: "Download clients (qBittorrent, SABnzbd, Transmission)", group: media-cameras-games, words: [qbittorrent, sabnzbd, transmission, torrent, usenet], with: arr, agent: arr}
+  - {id: immich, name: "Immich", group: media-cameras-games, words: [immich, photos], home: [.config/immich], cmd: {unix: [immich]}}
+  - {id: audiobookshelf, name: "Audiobookshelf", group: media-cameras-games, words: [audiobookshelf, audiobooks]}
+  - {id: navidrome, name: "Navidrome", group: media-cameras-games, words: [navidrome, subsonic, music server]}
+  - {id: frigate, name: "Frigate", group: media-cameras-games, words: [frigate, nvr, cameras]}
+  - {id: pterodactyl, name: "Pterodactyl (panel and Wings)", group: media-cameras-games, words: [pterodactyl, wings, game panel], agent: games}
+  - {id: linuxgsm, name: "LinuxGSM", group: media-cameras-games, words: [linuxgsm, lgsm, game server]}
+  - {id: minecraft, name: "Minecraft server (RCON)", group: media-cameras-games, words: [minecraft, rcon, minecraft server]}

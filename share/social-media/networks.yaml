@@ -1,0 +1,76 @@
+# Social media catalog, group networks: networks, forums and chat, the full rows of the
+# entries share/social-media/index.yaml lists. Plain data, read by the AI and by no program.
+# Rows checked 2026-12-07 against the pages in `source`; a row older than six months: read
+# the page first. Tool rows would be dated candidates: check age and licence at run time.
+#
+# form        length, media, tags, sizes in one line, as the pages gave them; "not checked"
+#             where they gave nothing (a family leaves it to its members)
+# write_api   who may write through the official interface, at what cost; the official way first
+# read_api    the same for reading (a member may leave both to its family)
+# automation  {rule, as_of}: the platform's automation or terms rule; as_of is the page's own
+#             date, or the read date 2026-12-07 when the page has none, and the rule says which
+# skill       {source: Getty/skills, name: <skill>} bound to this platform's agent, or none
+# via         browser-machine where no read API is open to a single person
+# question    the one deepening question for this platform
+# gates       what only the human does
+# checked     the date the row was checked
+# source      the page the row was read from
+# Labels in the text: secondary (press, blog or a search summary, not the vendor's page),
+# inferred (concluded, not read), not checked / not found (the read gave nothing).
+
+entries:
+  - id: linkedin
+    form: "text, image, video, document, article, multi-image, poll; no organic carousel; lengths and limits in the skill linkedin"
+    write_api: "the Posts API (/rest/posts): w_member_social lets every member post as themselves; organisation rights only for page admins (docs as of 2026-05-13)"
+    read_api: "the official way first: r_member_social only for approved users, so reading one's own post numbers needs that approval; else the platform's own export or analytics page (inferred), and only then the browser machine"
+    automation: {rule: "the user agreement (8.2) forbids software, scripts, robots or other means (crawlers, browser plugins and add-ons) to scrape or copy the services, and bots or other unauthorised automated methods to access them; as_of is the page's date", as_of: 2025-11-03}
+    skill: {source: Getty/skills, name: linkedin}
+    via: browser-machine
+    question: "Do you post as a person, for a company page, or both?"
+    gates: [publish, login, payment, comment, message]
+    checked: 2026-12-07
+    source: "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api"
+
+  - id: reddit
+    form: "the rules of each subreddit are the real limit (inferred)"
+    write_api: "a free tier only for non-commercial use with OAuth, about 100 requests per minute; commercial use negotiated (secondary: blogs contradict each other on the numbers, the official wiki was not readable)"
+    read_api: "the same tier and limits (secondary)"
+    automation: {rule: "the user agreement: not checked (not readable); as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "In which subreddits, and do you know their rules?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07
+    source: "https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki"
+
+  - id: discord
+    form: "not checked; Discord is a community place more than a way to publish"
+    write_api: "bots up to 50 requests per second globally, webhooks with route limits of their own; no cost; a webhook posts without a bot (inferred)"
+    read_api: "the bot API, the same limits, no cost"
+    automation: {rule: "not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Do you run a server of your own, or post in others'?"
+    gates: [publish, login, message]
+    checked: 2026-12-07
+    source: "https://docs.discord.com/developers/topics/rate-limits"
+
+  - id: telegram
+    form: "uploads up to 50 MB, downloads up to 20 MB through getFile; character limits not checked"
+    write_api: "the Bot API, free; groups at most 20 messages per minute, bulk sending about 30 per second; that a bot may post to a channel as its admin: not found on the page (inferred from practice)"
+    read_api: "the Bot API, free"
+    automation: {rule: "not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "A channel, a group, or both?"
+    gates: [publish, login, message]
+    checked: 2026-12-07
+    source: "https://core.telegram.org/bots/faq"
+
+  - id: pinterest
+    form: "not checked"
+    write_api: "trial access: pins and boards visible only to their creator; standard access needs a demo video of the OAuth flow and a privacy page; trial 1000 requests per day, standard 100 per second per user (the rate limits secondary)"
+    read_api: "the same access tiers"
+    automation: {rule: "not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Which boards, and do you pin your own pictures?"
+    gates: [publish, login]
+    checked: 2026-12-07
+    source: "https://developers.pinterest.com/docs/key-concepts/access-tiers/"

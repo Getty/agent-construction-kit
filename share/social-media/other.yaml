@@ -1,0 +1,27 @@
+# Social media catalog, group other: a regional or unknown platform, the full row of the
+# entry share/social-media/index.yaml lists. Plain data, read by the AI and by no program.
+# Checked 2026-12-07 by a search only (secondary, no vendor page read); a row older than six
+# months: search again. Tool rows would be dated candidates: check age and licence at run time.
+#
+# form        length, media, tags, sizes in one line; here: what to ask the user for
+# write_api   who may write through the official interface, at what cost; the official way first
+# read_api    the same for reading
+# automation  {rule, as_of}: the platform's automation or terms rule; as_of is the page's own
+#             date, or the read date 2026-12-07 when the page has none, and the rule says which
+# skill       {source: Getty/skills, name: <skill>} bound to this platform's agent, or none
+# question    the one deepening question for this platform
+# gates       what only the human does
+# checked     the date the row was checked
+# Labels in the text: secondary (press, blog or a search summary, not the vendor's page),
+# inferred (concluded, not read), not checked / not found (the read gave nothing).
+
+entries:
+  - id: other
+    form: "ask the user and build only the form grid: length, media, tags"
+    write_api: "found by a search (secondary, no vendor page read): VK wall posts through the API (says a third-party module), LINE Messaging API (messages, no feed posts), Kakao and Naver (login and sharing), Weibo and WeChat (no docs found); outside the EU and the USA a draft as a file that the human publishes is almost always the only dependable way (inferred)"
+    read_api: "not checked"
+    automation: {rule: "not checked: read the platform's terms page before any automation; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Which platform is it, and what does a post there look like: length, media, tags?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07

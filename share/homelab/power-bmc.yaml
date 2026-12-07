@@ -1,0 +1,108 @@
+# The homelab catalog, group power-bmc: Power (UPS) and server management (BMC, KVM). The full rows of this group's systems, one per
+# entry of share/homelab/index.yaml with this group. Plain data, read by the AI and by no
+# program; the AI loads this file only for the systems the user confirmed.
+# Rows checked 2026-12-07 against the vendors' documentation. The tool rows are dated
+# candidates, never a promise: check age and licence at the source at run time, before
+# proposing one, and name the one that fits; never install from here without the user's yes.
+#
+# id        as in the index
+# reach     the usual way in (api | cli | ssh | web) and what keeps it safe, one line
+# readonly  {state, name, how}
+#   state   documented: the vendor's documentation names it | unverified: a search summary,
+#           contradicting pages or an inference: check it on the system before relying on
+#           it | none: none was found; never offer a read-only access a row does not have
+#   name    the vendor's role, scope or token name ("" for none)
+#   how     what to do where there is none, or what to know about the one there is
+#           (a socket proxy, a dry run, read-only commands by rule, a role the user makes)
+# damage    what a wrong move breaks, one sentence
+# probe     {unix, win}: the one reading command for the second look after the user's yes
+#           for that host; it lists names or a version, never a config or a secret; $NAME
+#           is an environment variable the user fills, never a value written here; no
+#           secret stands in argv: curl reads it from the config file the user names in
+#           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
+#           from their own file; never -k beside a credential, --cacert <file> instead
+# ask       permission patterns for what destroys the system ("Systems the agents reach" in
+#           more/team-guard.md); empty where the system is reached by its API only; the
+#           door Bash(ssh *) is once per lab, never in a row
+# tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
+#           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
+#           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
+#           which is the identity's role and the real boundary
+# cut       {apart, note}: look-alikes that keep their own agent, and when systems part
+# source    the vendor page the row was read from
+
+entries:
+  - id: nut
+    reach: "cli: upsc <ups>[@host[:port]] (also -l, -j); upsd with its users in upsd.users; beside one host (a Proxmox node) part of that host's agent, its own agent (<lab>-ups) only with several UPSs"
+    readonly:
+      state: documented
+      name: "no credentials needed: upsc reads without them"
+      how: "writing needs a user with actions (SET, FSD) or instcmds in upsd.users: the agent gets none"
+    damage: "FSD or upscmd shuts the attached machines down"
+    probe: {unix: "upsc -l"}
+    ask: ["Bash(upscmd *)", "Bash(upsrw *)", "Bash(upsmon -c fsd*)"]
+    tools: []
+    source: "https://networkupstools.org/docs/man/upsc.html"
+
+  - id: apcupsd
+    reach: "cli: apcaccess status (inferred)"
+    readonly:
+      state: none
+      name: ""
+      how: "apcaccess status reads (inferred): reading commands by rule"
+    damage: "a wrong configuration fires the shutdown scripts"
+    probe: {unix: "apcaccess status"}
+    ask: []
+    tools: []
+
+  - id: redfish
+    reach: "api: Redfish over HTTPS (/redfish/v1); IPMI over UDP 623 (inferred); the DMTF Redfish utilities"
+    readonly:
+      state: unverified
+      name: "ReadOnly (Redfish role); IPMI privilege level USER"
+      how: "inferred, the DMTF page could not be read: check on the BMC"
+    damage: "power reset or off, a BIOS setting changed, a user deleted"
+    probe: {unix: "curl -sk https://host-a/redfish/v1/"}
+    ask: ["Bash(ipmitool *)"]
+    tools:
+      - {kind: cli, source: "https://github.com/DMTF/Redfish-Tacklebox", by: vendor, checked: "2026-12-07", note: "scripts"}
+      - {kind: mcp, source: "https://github.com/Dordouille/ipmi-mcp", by: third, checked: "2026-12-07"}
+    source: "https://github.com/DMTF/Redfish-Tacklebox"
+
+  - id: idrac
+    reach: "Redfish, IPMI, ssh with racadm, web (inferred)"
+    readonly:
+      state: unverified
+      name: "Read Only"
+      how: "expected (inferred); Dell's role page could not be reached: check on the iDRAC"
+    damage: "a reset or power off, a BIOS setting changed"
+    probe: {unix: "racadm getversion"}
+    ask: ["Bash(racadm serveraction *)", "Bash(racadm set *)", "Bash(racadm racreset*)"]
+    tools:
+      - {kind: mcp, source: "https://github.com/dell/iDRAC-MCP-Reference-Server-and-Tools", by: vendor, checked: "2026-12-07", note: "beta, no authentication in its first version, has reset_system and delete_user_account, no read-only mode: never on an open network"}
+    source: "https://github.com/dell/iDRAC-MCP-Reference-Server-and-Tools"
+
+  - id: ilo
+    reach: "api: Redfish; web; ssh (inferred)"
+    readonly:
+      state: none
+      name: ""
+      how: "no named role found; the Redfish account privileges are LoginPriv, RemoteConsolePriv, VirtualPowerAndResetPriv, iLOConfigPriv, UserConfigPriv and more: an account with LoginPriv only (inferred)"
+    damage: "power reset or off, a BIOS setting changed, a user deleted"
+    probe: {unix: "curl -sk https://host-a/redfish/v1/"}
+    ask: []
+    tools: []
+    source: "https://servermanagementportal.ext.hpe.com/docs/redfishservices/ilos/supplementdocuments/securityservice/"
+
+  - id: pikvm
+    reach: "api: the kvmd HTTP API with the headers X-KVMD-User and X-KVMD-Passwd, its self-signed certificate trusted with --cacert <file>, never -k; web"
+    readonly:
+      state: none
+      name: ""
+      how: "only the admin user, no read role: reading API calls by rule"
+    damage: "keyboard and power of the attached computer in the wrong hands"
+    probe: {unix: 'curl -s -K "$KVMD_CURL_CONFIG" https://host-a/api/info'}
+    ask: []
+    tools:
+      - {kind: mcp, source: "https://github.com/KultivatorConsulting/pikvm_mcp_server", by: third, checked: "2026-12-07"}
+    source: "https://docs.pikvm.org/api/"

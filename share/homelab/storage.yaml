@@ -1,0 +1,95 @@
+# The homelab catalog, group storage: Storage and NAS. The full rows of this group's systems, one per
+# entry of share/homelab/index.yaml with this group. Plain data, read by the AI and by no
+# program; the AI loads this file only for the systems the user confirmed.
+# Rows checked 2026-12-07 against the vendors' documentation. The tool rows are dated
+# candidates, never a promise: check age and licence at the source at run time, before
+# proposing one, and name the one that fits; never install from here without the user's yes.
+#
+# id        as in the index
+# reach     the usual way in (api | cli | ssh | web) and what keeps it safe, one line
+# readonly  {state, name, how}
+#   state   documented: the vendor's documentation names it | unverified: a search summary,
+#           contradicting pages or an inference: check it on the system before relying on
+#           it | none: none was found; never offer a read-only access a row does not have
+#   name    the vendor's role, scope or token name ("" for none)
+#   how     what to do where there is none, or what to know about the one there is
+#           (a socket proxy, a dry run, read-only commands by rule, a role the user makes)
+# damage    what a wrong move breaks, one sentence
+# probe     {unix, win}: the one reading command for the second look after the user's yes
+#           for that host; it lists names or a version, never a config or a secret; $NAME
+#           is an environment variable the user fills, never a value written here; no
+#           secret stands in argv: curl reads it from the config file the user names in
+#           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
+#           from their own file; never -k beside a credential, --cacert <file> instead
+# ask       permission patterns for what destroys the system ("Systems the agents reach" in
+#           more/team-guard.md); empty where the system is reached by its API only; the
+#           door Bash(ssh *) is once per lab, never in a row
+# tools     candidates: {kind: cli | mcp | skill, source, by: vendor | third | "getty",
+#           checked, readonly_switch, note}; a skill names its `name` in Getty/skills;
+#           readonly_switch is the tool's own guard rail, never a substitute for `readonly`,
+#           which is the identity's role and the real boundary
+# cut       {apart, note}: look-alikes that keep their own agent, and when systems part
+# source    the vendor page the row was read from
+
+entries:
+  - id: truenas
+    reach: "api: the middleware API (JSON-RPC over WebSocket) with an API key; midclt on the system; web; ssh"
+    readonly:
+      state: unverified
+      name: "READONLY_ADMIN (role)"
+      how: "the role exists, but the API key page does not say whether a key can be bound to it: check on the system"
+    damage: "a pool, dataset or snapshot deleted: data lost"
+    probe: {unix: "midclt call system.version"}
+    ask: ["Bash(zfs destroy *)", "Bash(zpool destroy *)", "Bash(midclt call pool.dataset.delete *)"]
+    tools:
+      - {kind: mcp, source: "https://github.com/truenas/mcp", by: vendor, checked: "2026-12-07", note: "plan and confirm; no release yet; the older truenas/truenas-mcp is archived"}
+      - {kind: skill, source: Getty/skills, name: storage-engineering, by: "getty", checked: "2026-12-07"}
+    source: "https://api.truenas.com/v25.10/api_methods_api_key.create.html"
+
+  - id: synology
+    reach: "web and api: the DSM Web API with a session; ssh once turned on"
+    readonly:
+      state: none
+      name: ""
+      how: "no read-only role found; an own account with few rights (the advice of an MCP author), though some tools need the admin group"
+    damage: "a package, container or shared folder deleted, or a reboot"
+    probe: {unix: "cat /etc.defaults/VERSION"}
+    ask: ["Bash(synopkg uninstall *)", "Bash(synoshare --del *)", "Bash(reboot*)"]
+    tools:
+      - {kind: mcp, source: "https://github.com/rafalr100/synology-mcp", by: third, checked: "2026-12-07", note: "writing tools tagged control; only power control can be switched off (SYNOLOGY_ENABLE_POWER_CONTROL), no global read-only mode"}
+
+  - id: openmediavault
+    reach: "web and JSON-RPC; ssh"
+    readonly:
+      state: none
+      name: ""
+      how: "none found: reading commands by rule; the vendor MCP has no authentication yet: never on an open network"
+    damage: "a file system or shared folder deleted"
+    probe: {unix: "dpkg-query -W openmediavault"}
+    ask: ["Bash(omv-rpc *)"]
+    tools:
+      - {kind: mcp, source: "https://github.com/openmediavault/openmediavault-mcp", by: vendor, checked: "2026-12-07", note: "listens on :8511/mcp; authentication is on its to-do list"}
+    source: "https://github.com/openmediavault/openmediavault-mcp"
+
+  - id: zfs
+    reach: "cli on the host, over ssh (inferred)"
+    readonly:
+      state: none
+      name: ""
+      how: "no named role; zpool status and list, zfs list and get read (inferred): reading commands by rule; delegation (zfs allow) not read"
+    damage: "a dataset, snapshot or pool destroyed: data lost"
+    probe: {unix: "zpool list -H -o name"}
+    ask: ["Bash(zfs destroy *)", "Bash(zpool destroy *)", "Bash(zfs rollback *)"]
+    tools: []
+
+  - id: minio
+    reach: "api: the S3 API, or mc"
+    readonly:
+      state: documented
+      name: "readonly (policy)"
+      how: "GetObject and GetBucketLocation only, no listing"
+    damage: "a bucket or objects deleted"
+    probe: {unix: "mc ls <alias>"}
+    ask: ["Bash(mc rb *)", "Bash(mc rm *)"]
+    tools: []
+    source: "https://docs.min.io/enterprise/aistor-object-store/administration/iam/access/"

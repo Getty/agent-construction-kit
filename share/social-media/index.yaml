@@ -1,0 +1,81 @@
+# The social media catalog: platforms, platform families, tasks beside the platforms and the
+# browser machine. Plain data, read by the AI and by no program. The AI loads this index once
+# the user confirmed the topic social-media (share/activities.yaml), proposes only the entries
+# the user names, and loads the full row from the group file <group>.yaml for those only.
+# Rows were checked 2026-12-07 against the platforms' pages; a row older than six months:
+# read the platform's page first. Values the pages did not give say "not checked".
+#
+# The cut: one agent per account world (own login, own form, own rules). The members of a
+# family share one agent; a member that needs tools of its own gets its own agent. A task
+# becomes an agent of its own only from its threshold; below it the platform agent does it.
+# Every platform is a building block: one agent file, one drafts folder, one line in the
+# ACK file; adding or dropping one changes no other agent, and a dropped one leaves its
+# drafts folder to the user.
+#
+# AI labelling stands in no row: the law comes through the skill
+# {source: Getty/skills, name: eu-ai-act} (group compliance-and-governance); a platform's own
+# label rules are read on the platform's page before a draft that needs them.
+#
+# groups      one entry per group: {id, name}; the group file is <id>.yaml
+# entries     one line per entry:
+#   id        lower case, [a-z0-9-]+, unique here; the agent is <prefix>-<id> (a member's
+#             is its family's)
+#   name      what the user reads
+#   group     an id of groups
+#   words     what a user says for it, lower case, short forms too
+#   kind      platform | family | task | access
+#   family    (platform) the id of the family entry it belongs to
+#   members   (family) the ids of its platforms; both lists agree
+#
+# The full rows (<group>.yaml):
+#   platform and family rows: form, write_api, read_api, automation {rule, as_of}, skill,
+#     via, question, gates, tools, checked, source (see the group files' headers)
+#   task rows: threshold, does, reads, writes, gates
+#   access row: skill, does, rules, gates, checked
+#   gates     what only the human does: publish, login, payment (share/activities.yaml),
+#             plus comment and message where they apply
+#   tools     dated candidates {kind, source, by, checked}: check age and licence at run
+#             time. None are listed: propose no MCP server from a directory and no scheduler
+#             service; drafts need neither.
+
+groups:
+  - {id: microblog, name: "Microblogs and the fediverse"}
+  - {id: meta, name: "Meta and WhatsApp channels"}
+  - {id: video, name: "Video and live"}
+  - {id: networks, name: "Networks, forums and chat"}
+  - {id: newsletter-blog, name: "Newsletter, blog and podcast"}
+  - {id: other, name: "Other platforms"}
+  - {id: tasks, name: "Tasks beside the platforms"}
+  - {id: access, name: "Access to signed-in pages"}
+
+entries:
+  - {id: x, name: "X", group: microblog, kind: platform, words: [x, twitter, tweet, tweets]}
+  - {id: fediverse, name: "Fediverse", group: microblog, kind: family, members: [mastodon], words: [fediverse, activitypub, pixelfed, lemmy]}
+  - {id: mastodon, name: "Mastodon", group: microblog, kind: platform, family: fediverse, words: [mastodon, toot, toots]}
+  - {id: bluesky, name: "Bluesky", group: microblog, kind: platform, words: [bluesky, bsky, at protocol]}
+  - {id: meta, name: "Meta (Facebook, Instagram, Threads)", group: meta, kind: family, members: [instagram, facebook, threads], words: [meta, meta business suite]}
+  - {id: instagram, name: "Instagram", group: meta, kind: platform, family: meta, words: [instagram, insta, ig, reels, stories]}
+  - {id: facebook, name: "Facebook pages", group: meta, kind: platform, family: meta, words: [facebook, fb, facebook page]}
+  - {id: threads, name: "Threads", group: meta, kind: platform, family: meta, words: [threads]}
+  - {id: whatsapp-channels, name: "WhatsApp channels", group: meta, kind: platform, words: [whatsapp channel, whatsapp channels, whatsapp]}
+  - {id: youtube, name: "YouTube", group: video, kind: family, members: [youtube-long, youtube-shorts], words: [youtube, yt]}
+  - {id: youtube-long, name: "YouTube videos", group: video, kind: platform, family: youtube, words: [youtube video, long video, long videos]}
+  - {id: youtube-shorts, name: "YouTube Shorts", group: video, kind: platform, family: youtube, words: [shorts, youtube shorts]}
+  - {id: tiktok, name: "TikTok", group: video, kind: platform, words: [tiktok]}
+  - {id: twitch, name: "Twitch", group: video, kind: platform, words: [twitch, stream, streaming, live stream]}
+  - {id: linkedin, name: "LinkedIn", group: networks, kind: platform, words: [linkedin]}
+  - {id: reddit, name: "Reddit", group: networks, kind: platform, words: [reddit, subreddit]}
+  - {id: discord, name: "Discord", group: networks, kind: platform, words: [discord]}
+  - {id: telegram, name: "Telegram", group: networks, kind: platform, words: [telegram, telegram channel]}
+  - {id: pinterest, name: "Pinterest", group: networks, kind: platform, words: [pinterest, pins]}
+  - {id: substack, name: "Substack", group: newsletter-blog, kind: platform, words: [substack]}
+  - {id: ghost, name: "Ghost", group: newsletter-blog, kind: platform, words: [ghost]}
+  - {id: newsletter, name: "Newsletter", group: newsletter-blog, kind: platform, words: [newsletter, mailchimp, mailing list]}
+  - {id: blog, name: "Blog", group: newsletter-blog, kind: platform, words: [blog, blog post, wordpress]}
+  - {id: podcast, name: "Podcast", group: newsletter-blog, kind: platform, words: [podcast, episode, episodes]}
+  - {id: other, name: "Another platform (regional or unknown)", group: other, kind: platform, words: [other platform, regional, vk, line, kakao, naver, weibo, wechat]}
+  - {id: calendar, name: "Content calendar", group: tasks, kind: task, words: [content calendar, editorial calendar, editorial plan, posting plan]}
+  - {id: repurpose, name: "Repurposing and cutting", group: tasks, kind: task, words: [repurpose, repurposing, clips, cut, video cut]}
+  - {id: numbers, name: "Reading the numbers", group: tasks, kind: task, words: [numbers, analytics, insights, stats, reach]}
+  - {id: legal-check, name: "Legal check", group: tasks, kind: task, words: [legal check, impressum, imprint, ad label, advertising label]}
+  - {id: browser-machine, name: "Browser machine", group: access, kind: access, words: [browser machine, browser vm, signed-in browser, remote debugging]}

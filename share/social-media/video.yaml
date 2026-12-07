@@ -1,0 +1,69 @@
+# Social media catalog, group video: the YouTube family, TikTok and Twitch, the full rows of
+# the entries share/social-media/index.yaml lists. Plain data, read by the AI and by no program.
+# Rows checked 2026-12-07 against the pages in `source`; a row older than six months: read
+# the page first. Tool rows would be dated candidates: check age and licence at run time.
+#
+# form        length, media, tags, sizes in one line, as the pages gave them; "not checked"
+#             where they gave nothing (a family leaves it to its members)
+# write_api   who may write through the official interface, at what cost; the official way first
+# read_api    the same for reading (a member may leave both to its family)
+# automation  {rule, as_of}: the platform's automation or terms rule; as_of is the page's own
+#             date, or the read date 2026-12-07 when the page has none, and the rule says which
+# skill       {source: Getty/skills, name: <skill>} bound to this platform's agent, or none
+# via         browser-machine where no read API is open to a single person
+# question    the one deepening question for this platform
+# gates       what only the human does
+# checked     the date the row was checked
+# source      the page the row was read from
+# Labels in the text: secondary (press, blog or a search summary, not the vendor's page),
+# inferred (concluded, not read), not checked / not found (the read gave nothing).
+
+entries:
+  - id: youtube
+    write_api: "the YouTube Data API, a quota of 10000 units per day; videos.insert 100 per day in its own pot; uploads up to 256 GiB; every API project needs a compliance audit, without it uploads stay private"
+    read_api: "the same quota; search.list 100 per day in its own pot; reading a comment costs 1 unit, comments.insert 50"
+    automation: {rule: "the terms forbid access by automated means (robots, botnets, scrapers); exceptions: search engines following robots.txt, permission in writing; as_of is the page's date", as_of: 2022-01-05}
+    skill: none
+    question: "Long videos, Shorts or both?"
+    gates: [publish, login, comment]
+    checked: 2026-12-07
+    source: "https://developers.google.com/youtube/v3/determine_quota_cost"
+
+  - id: youtube-long
+    form: "uploads up to 256 GiB; other length and format limits not checked"
+    automation: {rule: "as the family youtube: the terms forbid access by automated means; as_of is the page's date", as_of: 2022-01-05}
+    skill: none
+    question: "Titles, descriptions and chapters only, or the script too?"
+    gates: [publish, login, comment]
+    checked: 2026-12-07
+    source: "https://developers.google.com/youtube/v3/docs/videos/insert"
+
+  - id: youtube-shorts
+    form: "the same upload as long videos; Shorts length and format limits not checked"
+    automation: {rule: "as the family youtube: the terms forbid access by automated means; as_of is the page's date", as_of: 2022-01-05}
+    skill: none
+    question: "Are your Shorts cut from long videos or made on their own?"
+    gates: [publish, login, comment]
+    checked: 2026-12-07
+
+  - id: tiktok
+    form: "maximum video length differs per creator; photos only from verified domains; media limits not checked"
+    write_api: "the Content Posting API, Direct Post through video.publish; all content of unaudited clients is restricted to private; an upload as a draft: not found on that page"
+    read_api: "not checked"
+    automation: {rule: "the terms (4.5) forbid taking data or content with any automated system or software not provided or authorised in writing by TikTok; the page says last updated July 2026 (no day), so as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Do you film for TikTok itself, or cut from longer videos?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07
+    source: "https://developers.tiktok.com/doc/content-posting-api-get-started"
+
+  - id: twitch
+    form: "live streams, chat, clips; formats not checked here: the skill twitch covers the channel"
+    write_api: "the Helix REST API with OAuth: channel, chat, clips, streams; EventSub instead of polling; no video upload named (not confirmed)"
+    read_api: "the Helix REST API with OAuth, EventSub for events"
+    automation: {rule: "not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: {source: Getty/skills, name: twitch}
+    question: "Shall the agent prepare the streams (checklist, run of show) or the community around them?"
+    gates: [publish, login, comment, message]
+    checked: 2026-12-07
+    source: "https://dev.twitch.tv/docs/api/"

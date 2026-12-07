@@ -1,0 +1,74 @@
+# Social media catalog, group newsletter-blog: newsletter, blog and podcast, the full rows of
+# the entries share/social-media/index.yaml lists. Plain data, read by the AI and by no program.
+# Rows checked 2026-12-07 against the pages in `source`; a row older than six months: read
+# the page first. Tool rows would be dated candidates: check age and licence at run time.
+#
+# form        length, media, tags, sizes in one line, as the pages gave them; "not checked"
+#             where they gave nothing (a family leaves it to its members)
+# write_api   who may write through the official interface, at what cost; the official way first
+# read_api    the same for reading (a member may leave both to its family)
+# automation  {rule, as_of}: the platform's automation or terms rule; as_of is the page's own
+#             date, or the read date 2026-12-07 when the page has none, and the rule says which
+# skill       {source: Getty/skills, name: <skill>} bound to this platform's agent, or none
+# via         browser-machine where no read API is open to a single person
+# question    the one deepening question for this platform
+# gates       what only the human does
+# checked     the date the row was checked
+# source      the page the row was read from
+# Labels in the text: secondary (press, blog or a search summary, not the vendor's page),
+# inferred (concluded, not read), not checked / not found (the read gave nothing).
+
+entries:
+  - id: substack
+    form: "not checked; drafts are Markdown files"
+    write_api: "the official way: drafts as Markdown files, the human publishes; no public write API; unofficial tools use internal endpoints with a session cookie and break easily: propose no cookie access"
+    read_api: "the official way first: Substack's own MCP server, read-only and only for bestseller publications with admin access, since 2026-07-06 (help page as of 2026-11-29, secondary: the page itself was not readable); else the browser machine"
+    automation: {rule: "Substack's terms: not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    via: browser-machine
+    question: "Free, paid or both, and how often does an issue go out?"
+    gates: [publish, login, comment]
+    checked: 2026-12-07
+    source: "https://support.substack.com/hc/en-us/articles/50834026608916-How-do-I-connect-my-Substack-to-an-AI-Assistant"
+
+  - id: ghost
+    form: "not checked"
+    write_api: "the Admin API does what the interface does (create, change, delete posts and pages) with an integration key or a staff token; creating a draft is not described in so many words (inferred); the key stays in the user's environment"
+    read_api: "the Admin API, the same key"
+    automation: {rule: "not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Posts, pages or both?"
+    gates: [publish, login]
+    checked: 2026-12-07
+    source: "https://docs.ghost.org/admin-api/"
+
+  - id: newsletter
+    form: "not checked"
+    write_api: "Mailchimp's Marketing API: 10 concurrent connections per user, a 120 second timeout (read through a search hit); creating a campaign without sending it: not checked; other services not checked"
+    read_api: "the same API and limits"
+    automation: {rule: "newsletter advertising falls under section 6(2) DDG (no disguised sender or subject line); consent with double opt-in (inferred, not read); the provider's own rules: not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Which newsletter service do you use, and how do readers subscribe?"
+    gates: [publish, login]
+    checked: 2026-12-07
+    source: "https://mailchimp.com/developer/marketing/api-concepts/rate-limits-and-timeouts"
+
+  - id: blog
+    form: "not checked; files in the user's repository are the easiest case, and the software card applies"
+    write_api: "files in the user's repository (Ghost: see ghost; WordPress and static sites: not checked)"
+    read_api: "the user's own files"
+    automation: {rule: "not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Where does the blog live: files in a repository, or a system like WordPress?"
+    gates: [publish]
+    checked: 2026-12-07
+
+  - id: podcast
+    form: "RSS plus audio editing; lengths and formats not checked"
+    write_api: "podcast hosts and their APIs: not checked"
+    read_api: "not checked"
+    automation: {rule: "not checked; as_of is the read date", as_of: 2026-12-07}
+    skill: none
+    question: "Which podcast host do you use, and do you edit the audio yourself?"
+    gates: [publish, login]
+    checked: 2026-12-07
