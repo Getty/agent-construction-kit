@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+
+0.11.1    2026-12-07 03:56:14Z
   - Several admins stand side by side as equals, each with its own AREAS;
     an area has exactly one admin. /agent-setup in the home folder lists
     every hub line and asks: continue in one admin, or build a new one
