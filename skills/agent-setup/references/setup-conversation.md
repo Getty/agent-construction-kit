@@ -144,9 +144,10 @@ not follow. Do not copy its text. Give it the confirmed picture, the allowed sca
 confirmed topics' cards and these rules (from how teams work, not yet measured). Its result is
 the list of [agents-to-pick.md](agents-to-pick.md), then the plan.
 
-1. One agent per separate, recurring thing the user does; none without a job of its own; no
-   upper limit. For code the core is a worker and a reviewer; every other agent is said in
-   one sentence: a thing the user does, a system they run.
+1. One agent per separate, recurring thing the user does; none without a job of its own; beyond
+   about five, each with its reason (a hint, never a limit). For code the core is a worker and
+   a reviewer; every other agent is said in one sentence: a thing the user does, a system they
+   run.
 2. Split only at a boundary that helps: other context, other access or authority, or real
    parallelism; never by phase (planner, coder, tester), never a catch-all agent. Parts that
    always change together stay with one agent.

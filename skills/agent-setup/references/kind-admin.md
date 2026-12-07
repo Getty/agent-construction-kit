@@ -40,8 +40,7 @@ change to a system only on the user's yes.
   a session in their own folder, with that folder's rules and skills.
 - It never edits, commits or pushes in an area's folder, so that the area's team and its `OWNERS`
   decide there: it writes there only a card (way 1), or edits and commits in a bulk job (way 4).
-- Its cards carry no customer data: "work on X" and the folder. The admin is where its areas meet;
-  the details stay on the area's board.
+- Its cards carry no customer data: "work on X" and the folder; details stay on the area's board.
 
 ## The rules header, the rules and `CLAUDE.md`
 
@@ -156,7 +155,7 @@ skill. No agent edits an area's repository. Committer: the main agent. With karr
 name: <prefix>-scout
 description: "Reads AREAS and each steered area's board and last commits (a private area only counted), and reports their state, with folder and file. Changes nothing."
 model: haiku
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent
 skills:
   - <prefix>-hub
 ---
@@ -175,13 +174,14 @@ here or in an area, through any tool, shell and MCP included. Apply the skills a
    `kanban-issues-karr-coordination`), else a row under `Todo` in its `BOARD.md`, committed with the
    area's next commit. The card names no admin; the admin's own card notes
    `handed to <folder> c<M>`. The user starts there: `/exit`, `cd "<folder>"`, the start command.
-2. **A card and a running session.** Only when the admin's session has Claude Code's own tools for
-   local sessions (list them, send one a message); the kit installs none. If one runs in that area's
-   folder: send it the card, wait for its report, then accept the result from the area's board and
-   its commit. Else way 1.
+2. **A card and a running session.** Only when this session has Claude Code's own tools for local
+   sessions (list them, send one a message); the kit installs none. If one runs in that folder:
+   send it the card, wait for its report, then check the area's board and commit. Else way 1.
 3. **A headless run** in the area's folder through the skill `claude-headless`, only after the
-   user's yes for this run, naming the folder, the permission mode and that the run costs. It works
-   the card with the area's own team; the admin reads the result from its board and commit.
+   user's yes for this run, naming the folder, the permission mode and that the run costs. It is its
+   own session, in the mode named in the yes (not the admin's), on its own quota, with the area's
+   team; the admin reads the result from the area's board and commit: the run's report is its own
+   account, not the check.
 4. **The bulk job** ([more/admin-bulk-job.md](more/admin-bulk-job.md)): the same change in several
    areas under one yes for its scope, the one exception to the folder rule; never a push or tag.
 

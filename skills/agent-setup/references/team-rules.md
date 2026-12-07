@@ -96,28 +96,24 @@ wired to the AI, the user brings single entries in as cards (`publish-gate`).
 
 Fill it like this:
 
-- **Lanes**: one row per selected agent, describing responsibility and incoming routing, never
-  paths. `OWNERS` is the authoritative path map. A selected committer gets its own row only
-  when it is an agent.
+- **Lanes**: one row per selected agent, describing responsibility and incoming routing, never paths. `OWNERS`
+  is the authoritative path map. A selected committer gets its own row only when it is an agent.
 - **Committer line**: the plan's explicit choice. A selected `release-manager` writes every
   commit and marks cards done; `main` commits exactly the checked state; `user` alone commits,
   the main agent proposes the message and moves the card. No committer role is always required.
-- **A copy on a drive** (`ack-repo disk-remote`), when the user allowed its updates, into "Check
-  and commits" (two lines): "After each commit <who pushes> runs `git push <name>` (the copy on
-  <drive>, allowed in advance); drive not plugged in: one line saying so, the next push catches
-  up." It is the go-ahead `publish-gate` asks for. `<who pushes>`: `<prefix>-release-manager` (its
-  body carries the same sentence, in "you" form: [team-agents.md](team-agents.md)); with
+- **A copy on a drive** (`ack-repo disk-remote`), when the user allowed its updates, into "Check and commits" (two
+  lines): "After each commit <who pushes> runs `git push <name>` (the copy on <drive>, allowed in advance); drive not
+  plugged in: one line saying so, the next push catches up." It is the go-ahead `publish-gate` asks for. `<who pushes>`:
+  `<prefix>-release-manager` (its body carries the same sentence, in "you" form: [team-agents.md](team-agents.md)); with
   `committer` `main` or `user` the main agent, after the commit.
 - **Outside input**: with `outside_input` `off` leave the section out; the user was told.
-- **Hazards**: what the agents would trip over, found while reading: a test that needs the network
-  or a real account, a generated file nobody edits by hand, a folder never to touch, a slow suite
-  and its quick part; CI on platforms this machine lacks: "Every report names the platforms that
-  ran." A rule of an existing `CLAUDE.md` that is such a hazard moves here and leaves one line in
-  `CLAUDE.md` pointing to the rules file. Accounts, portals or personal documents here: always
-  the secrets hazard of [team-without-code.md](team-without-code.md). How to word one:
+- **Hazards**: what the agents would trip over, found while reading: a test that needs the network or a real account, a
+  generated file nobody edits by hand, a folder never to touch, a slow suite and its quick part; CI on platforms this
+  machine lacks: "Every report names the platforms that ran." A rule of an existing `CLAUDE.md` that is such a hazard
+  moves here and leaves one line in `CLAUDE.md` pointing to the rules file. Accounts, portals or personal documents
+  here: always the secrets hazard of [team-without-code.md](team-without-code.md). How to word one:
   [more/team-practice.md](more/team-practice.md). None found: no section.
-- `headless` `on`: one line "Starting sessions from a session: skills `claude-headless`
-  and `model-routing`."
+- `headless` `on`: one line "Starting sessions from a session: skills `claude-headless` and `model-routing`."
 
 ## `.claude/settings.json`
 
@@ -144,11 +140,14 @@ as written); none yet: create it. `<marketplace>` is the name in `ack-doctor`'s 
 Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directory`) needs its marketplace in
 `extraKnownMarketplaces`; `claude-plugins-official` is not built in. A plugin whose skills an agent names goes into
 `enabledPlugins`: so Claude Code offers superpowers itself once the folder is trusted. superpowers already active from
-another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently. No
-`permissions` lists: they make Claude ask at every other step; keep the user's. One named exception: where agents reach
-other systems (a homelab, a server's admin), a short `ask` list, named in the plan, so these always wait for the user's
-click: `"permissions": { "ask": ["Bash(ssh:*)", "Bash(docker:*)", "Bash(reboot:*)", "Bash(systemctl:*)", "Bash(qm:*)",
-"Bash(pct:*)"] }`. `disallowedTools` in an agent takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
+another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently. Every team
+gets two short `permissions` lists, merged in and named in the plan: `deny` for reading secrets (it blocks in every
+mode) and `ask` for destroying and publishing commands (each asks in every mode, `bypassPermissions` included, and is
+refused where nobody can answer: a headless run, `dontAsk`), plus, where agents reach other systems, per system what
+destroys it: [more/team-guard.md](more/team-guard.md) (and their limits). Keep the user's own `allow`, `ask` and `deny`
+entries; no other list: more `ask` lines make Claude ask at every other step. No hook by default: a PreToolUse hook that
+reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a team that
+needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
 
 ## The section in `CLAUDE.md`
 
@@ -168,19 +167,18 @@ Start Claude in this folder. The session you talk to hands the work to the right
 unless the project rules allow it.
 ```
 
-Then name what they allow: "… allow it: the copy on <drive>, which you allowed." With
-karr: "Work is tracked with karr (`karr board`)"; with a remote `origin` also "… allow it:
-the karr board, which goes to `origin` with every change" (without one karr sends nothing).
-For a selected agent committer, say it commits reviewed work; with `main` or `user`, say who
-commits. Include a changelog or release check only when the selected responsibilities need it.
+Then name what they allow: "… allow it: the copy on <drive>, which you allowed." With karr: "Work is tracked with karr
+(`karr board`)"; with a remote `origin` also "… allow it: the karr board, which goes to `origin` with every change"
+(without one karr sends nothing). For a selected agent committer, say it commits reviewed work; with `main` or `user`,
+say who commits. Include a changelog or release check only when the selected responsibilities need it.
 
 ## Verification
 
 Run `ack-team check` in the project folder; it only reads. One line per finding:
-`<what><TAB><status><TAB><file or name><TAB><text>`, status `ok`, `missing` or `warn`. Exit 0:
-no line is `missing`; 1: at least one is; 2: usage error or unusable folder. Fix and run again
-until none is. A line that needs more than the plan holds, or is still `missing` after two
-fixes: stop that part and report it, hand nothing over as checked. Each `warn`: one sentence to the user.
+`<what><TAB><status><TAB><file or name><TAB><text>`, status `ok`, `missing` or `warn`. Exit 0: no line is `missing`;
+1: at least one is; 2: usage error or unusable folder. Fix and run again until none is. A line that needs more than the
+plan holds, or is still `missing` after two fixes: stop that part and report it, hand nothing over as checked. Each
+`warn`: one sentence to the user.
 
 | What | Checks | On `missing` or `warn` |
 |---|---|---|
@@ -189,8 +187,10 @@ fixes: stop that part and report it, hand nothing over as checked. Each `warn`: 
 | `owners` | root `OWNERS` is a valid map, by the rules in [team-ownership.md](team-ownership.md) | `missing`: fix the map ([team-ownership.md](team-ownership.md)); `warn`: no `OWNERS`, as in a team made before the map; it does not fail the check: tell the user and propose the map |
 | `areas` | in an admin folder: each `AREAS` row's folder exists, is a repository, has agents and the board the row names; and no other admin, named in the area's `.local.admin.md`, lists it in its `AREAS` too | fix the row or build the team; `warn`: no row yet; `warn` on a folder: the text names the other admin, ask the user which one keeps the area ("An area under an admin" in [team-home.md](team-home.md)) |
 | `readonly` | agents ending in `-scout`, `-reviewer`, `-checker`, `-coordinator` carry `disallowedTools` naming Edit and Write | add the line |
+| `leaf` | agents ending in `-scout`, `-researcher`, `-reviewer`, `-test-writer`, `-doc-writer`, `-adr-auditor`, `-release-manager` carry `Agent` in `disallowedTools` | `warn` only: add it ([team-agents.md](team-agents.md)) |
 | `rules` | a file in `.claude/rules/` | write the project rules |
 | `settings` | `.claude/settings.json` (and `settings.local.json` when it exists) enables no plugin the team no longer uses | merge as above |
+| `guard` | `.claude/settings.json` (and `settings.local.json`) has no `bypassPermissions` and no `"Bash(*)"`, and a `deny` rule for reading `.env` and `~/.ssh` | `warn` only: tell the user and propose the lists ([more/team-guard.md](more/team-guard.md)) |
 | `board` | karr refs, or `BOARD.md` with the four headings | add what the text names |
 | `claude-md` | `CLAUDE.md` names every agent | add the name to the section |
 | `ack` | the ACK file ([ack-file.md](ack-file.md)): the one that counts, readable, nothing in it that looks like a key; `warn` when there is none (its file is `.ack.md`, the one to write), several, or a key-like line (its number, never the value) | write it at build item 6; several: ask which counts; a key-like line: take it out, and tell the user to replace that key at its provider |

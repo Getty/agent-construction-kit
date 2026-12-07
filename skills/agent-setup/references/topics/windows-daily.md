@@ -16,17 +16,17 @@ problem ("Structure").
 The Windows team is one team in a folder of its own, like any area: a main agent that
 coordinates and commits, and one helper per recurring problem the user names, each a subagent
 of that team, never an area of its own; changes to the machine only through the helpers. One
-helper per separate, recurring problem, none without a job of its own, no upper limit.
-Examples: updates and drivers, backup, WSL, disk space and clean-up, PATH and Git for
-Windows, printer, office, browser, text from images, dictation; problems not named stay
-out. A problem that comes once (a printer that never worked) gets no helper: a card, or it
-is solved now, in this talk. With an admin, the card for this computer of
-[kind-admin.md](../kind-admin.md) is this topic: the Windows team is built from that card
-later, when the user wants it; the assistant only points to it. The kit ships no skill of
-verified facts for any of them: each helper starts with the card "collect and verify the
-facts for <problem>", and its skill is written from that finding. A scheduled watcher is a
-later card, only on request; the Start-menu entry that opens the team comes with the
-hand-over. Results go to a fixed folder.
+helper per separate, recurring problem, none without a job of its own, beyond about five each
+with its reason (a hint, never a limit). Examples: updates and drivers, backup, WSL, disk
+space and clean-up, PATH and Git for Windows, printer, office, browser, text from images,
+dictation; problems not named stay out. A problem that comes once (a printer that never
+worked) gets no helper: a card, or it is solved now, in this talk. With an admin, the card
+for this computer of [kind-admin.md](../kind-admin.md) is this topic: the Windows team is
+built from that card later, when the user wants it; the assistant only points to it. The kit
+ships no skill of verified facts for any of them: each helper starts with the card "collect
+and verify the facts for <problem>", and its skill is written from that finding. A scheduled
+watcher is a later card, only on request; the Start-menu entry that opens the team comes with
+the hand-over. Results go to a fixed folder.
 
 ## Rules to carry
 

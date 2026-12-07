@@ -17,6 +17,9 @@ RUN_LIMIT = 90
 
 ROLES = ("scout", "worker", "test-writer", "reviewer")
 READONLY = ("scout", "reviewer")
+LEAF = ("scout", "reviewer", "test-writer")
+# A settings file that denies reading secrets: the guard line is ok with it.
+GUARD_OK_SETTINGS = '{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"]}}\n'
 
 
 def rmtree_force(path):
@@ -107,8 +110,11 @@ class TeamBase(Sandbox):
 
     def agent(self, d, role, **kw):
         name = "harbor-" + role
-        if role in READONLY and "tools" not in kw:
-            kw["tools"] = "Edit, Write"
+        if "tools" not in kw:
+            if role in READONLY:
+                kw["tools"] = "Edit, Write, Agent"
+            elif role in LEAF:
+                kw["tools"] = "Agent"
         return self.put(d, ".claude/agents/%s.md" % name, agent_text(name, **kw))
 
     def team(self, name="harbor", remote=True, board="file"):
@@ -122,6 +128,7 @@ class TeamBase(Sandbox):
         self.put(d, ".claude/skills/harbor-core/SKILL.md",
                  "---\nname: harbor-core\ndescription: Use for harbor.\n---\n\nBody.\n")
         self.put(d, ".claude/rules/harbor.md", "Be careful.\n")
+        self.put(d, ".claude/settings.json", GUARD_OK_SETTINGS)
         if board == "file":
             self.put(d, "BOARD.md", "# Board\n\n## Todo\n\n## In progress\n\n## Review\n\n## Done\n")
         names = ", ".join("harbor-" + r for r in ROLES)
@@ -196,6 +203,10 @@ class TeamTest(TeamBase):
         self.assertEqual(self.rows(r), TEAM_GOOD + [
             ["readonly", "ok", "harbor-reviewer.md", ""],
             ["readonly", "ok", "harbor-scout.md", ""],
+            ["leaf", "ok", "harbor-reviewer.md", ""],
+            ["leaf", "ok", "harbor-scout.md", ""],
+            ["leaf", "ok", "harbor-test-writer.md", ""],
+            ["guard", "ok", ".claude/settings.json", ""],
             ["rules", "ok", ".claude/rules", ""],
             ["board", "ok", "BOARD.md", ""],
             ["claude-md", "ok", "CLAUDE.md", ""],
@@ -209,7 +220,7 @@ class TeamTest(TeamBase):
         r = self.at("check", str(d), cwd=self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual([x for x in self.rows(r) if x[1] != "ok"], [])
-        self.assertEqual(len(self.rows(r)), len(TEAM_GOOD) + 8)
+        self.assertEqual(len(self.rows(r)), len(TEAM_GOOD) + 12)
 
     def test_the_ack_file_counts_in_the_order_ack_md_dot_ack_md_claude_ack_md(self):
         # crosscheck round 2, S4: one line; none is a warning, several name the others
@@ -524,6 +535,140 @@ class TeamTest(TeamBase):
         r = self.at("check", cwd=d)
         self.one(r, "readonly", "warn", "harbor-checker.md")
         self.one(r, "readonly", "warn", "harbor-coordinator.md")
+
+    # ---- the leaf line (c77)
+
+    def test_leaf_ok_when_disallowed_tools_name_agent(self):
+        d = self.team()
+        r = self.at("check", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        for f in ("harbor-reviewer.md", "harbor-scout.md", "harbor-test-writer.md"):
+            self.assertEqual(self.one(r, "leaf", "ok", f), ["leaf", "ok", f, ""])
+        self.assertEqual(len(self.of(r, "leaf")), 3, r.stdout)
+
+    def test_leaf_warns_without_agent_in_disallowed_tools(self):
+        d = self.team()
+        self.agent(d, "scout", tools="Edit, Write")
+        r = self.at("check", cwd=d)
+        row = self.one(r, "leaf", "warn", "harbor-scout.md")
+        self.assertIn("Agent", row[3])
+        self.assertIn("disallowedTools", row[3])
+        self.assertEqual(len(self.sentences(row[3])), 2, row[3])
+        self.one(r, "leaf", "ok", "harbor-reviewer.md")
+        self.none(r, "leaf", "missing")
+
+    def test_leaf_warns_without_any_disallowed_tools(self):
+        d = self.team()
+        self.put(d, ".claude/agents/harbor-test-writer.md", agent_text("harbor-test-writer"))
+        r = self.at("check", cwd=d)
+        self.one(r, "leaf", "warn", "harbor-test-writer.md")
+
+    def test_leaf_reads_agent_in_a_block_list(self):
+        d = self.team()
+        self.put(d, ".claude/agents/harbor-reviewer.md",
+                 "---\nname: harbor-reviewer\ndescription: x\ndisallowedTools:\n  - Edit\n"
+                 "  - Write\n  - Agent\nskills:\n  - harbor-core\n---\n")
+        r = self.at("check", cwd=d)
+        self.one(r, "leaf", "ok", "harbor-reviewer.md")
+        self.put(d, ".claude/agents/harbor-reviewer.md",
+                 "---\nname: harbor-reviewer\ndescription: x\ndisallowedTools:\n  - Edit\n"
+                 "  - Write\nskills:\n  - harbor-core\n---\n")
+        r = self.at("check", cwd=d)
+        self.one(r, "leaf", "warn", "harbor-reviewer.md")
+
+    def test_leaf_agent_must_be_a_word(self):
+        d = self.team()
+        self.agent(d, "scout", tools="Edit, Write, SubAgent")
+        r = self.at("check", cwd=d)
+        self.one(r, "leaf", "warn", "harbor-scout.md")
+
+    def test_leaf_covers_every_leaf_suffix(self):
+        d = self.team()
+        for role in ("researcher", "doc-writer", "adr-auditor", "release-manager"):
+            self.put(d, ".claude/agents/harbor-%s.md" % role, agent_text("harbor-" + role))
+        r = self.at("check", cwd=d)
+        for role in ("researcher", "doc-writer", "adr-auditor", "release-manager"):
+            self.one(r, "leaf", "warn", "harbor-%s.md" % role)
+
+    def test_worker_and_coordinator_and_checker_get_no_leaf_line(self):
+        d = self.team()
+        self.put(d, ".claude/agents/harbor-coordinator.md", agent_text("harbor-coordinator"))
+        self.put(d, ".claude/agents/harbor-checker.md", agent_text("harbor-checker"))
+        r = self.at("check", cwd=d)
+        self.assertEqual(sorted(x[2] for x in self.of(r, "leaf")),
+                         ["harbor-reviewer.md", "harbor-scout.md", "harbor-test-writer.md"])
+
+    def test_a_leaf_warn_alone_keeps_exit_zero(self):
+        d = self.complete_team()
+        self.agent(d, "reviewer", tools="Edit, Write")
+        r = self.at("check", cwd=d)
+        self.one(r, "leaf", "warn", "harbor-reviewer.md")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([x[0] for x in self.rows(r) if x[1] == "missing"], [])
+
+    # ---- the guard line (c79)
+
+    def guard_run(self, settings=None, local=None):
+        d = self.team()
+        for rel in (".claude/settings.json", ".claude/settings.local.json"):
+            if (d / rel).exists():
+                (d / rel).unlink()
+        if settings is not None:
+            self.put(d, ".claude/settings.json", settings)
+        if local is not None:
+            self.put(d, ".claude/settings.local.json", local)
+        r = self.at("check", cwd=d)
+        self.assertEqual(len(self.of(r, "guard")), 1, r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def test_guard_ok_with_a_deny_for_env_and_ssh(self):
+        r = self.guard_run(GUARD_OK_SETTINGS)
+        self.assertEqual(self.one(r, "guard"), ["guard", "ok", ".claude/settings.json", ""])
+
+    def test_guard_ok_when_the_deny_is_in_the_local_file(self):
+        r = self.guard_run("{}\n", GUARD_OK_SETTINGS)
+        self.one(r, "guard", "ok", ".claude/settings.json")
+
+    def test_guard_warns_without_any_settings_file(self):
+        r = self.guard_run()
+        row = self.one(r, "guard", "warn", ".claude/settings.json")
+        self.assertIn(".env", row[3])
+        self.assertIn(".ssh", row[3])
+
+    def test_guard_warns_for_bypass_permissions_in_the_local_file_only(self):
+        r = self.guard_run(GUARD_OK_SETTINGS,
+                           '{"permissions": {"defaultMode": "bypassPermissions"}}\n')
+        row = self.one(r, "guard", "warn", ".claude/settings.local.json")
+        self.assertIn("bypassPermissions", row[3])
+
+    def test_guard_warns_for_a_bash_wildcard(self):
+        r = self.guard_run('{"permissions": {"allow": ["Bash(*)"], "deny": '
+                           '["Read(.env)", "Read(~/.ssh/**)"]}}\n')
+        row = self.one(r, "guard", "warn", ".claude/settings.json")
+        self.assertIn("Bash(*)", row[3])
+
+    def test_guard_warns_when_only_env_is_denied(self):
+        r = self.guard_run('{"permissions": {"deny": ["Read(.env)"]}}\n')
+        row = self.one(r, "guard", "warn", ".claude/settings.json")
+        self.assertIn(".ssh", row[3])
+
+    def test_guard_warns_when_only_ssh_is_denied(self):
+        r = self.guard_run('{"permissions": {"deny": ["Read(~/.ssh/**)"]}}\n')
+        self.one(r, "guard", "warn", ".claude/settings.json")
+
+    def test_guard_warns_when_the_rules_are_allowed_not_denied(self):
+        r = self.guard_run('{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"]}}\n')
+        self.one(r, "guard", "warn", ".claude/settings.json")
+
+    def test_guard_prints_one_line_for_several_findings(self):
+        r = self.guard_run('{"permissions": {"allow": ["Bash(*)"]}}\n',
+                           '{"permissions": {"defaultMode": "bypassPermissions"}}\n')
+        row = self.one(r, "guard", "warn")
+        self.assertEqual(row[2], ".claude/settings.json")
+        for word in ("Bash(*)", "bypassPermissions", ".env"):
+            self.assertIn(word, row[3])
+        self.assertEqual(len(self.of(r, "guard")), 1)
 
     # ---- check and OWNERS (c18)
 
@@ -925,7 +1070,8 @@ class TeamTest(TeamBase):
         for line in lines:
             self.assertEqual(line.count(TAB), 3, repr(line))
         self.assertEqual([x[0] for x in self.rows(r)],
-                         ["agent"] * 4 + ["skill", "settings", "readonly", "readonly", "rules",
+                         ["agent"] * 4 + ["skill", "settings", "readonly", "readonly",
+                                          "leaf", "leaf", "leaf", "guard", "rules",
                                           "board", "claude-md", "ack", "git"] + ["owners"])
         self.assertEqual(lines[4], "skill\tok\tharbor-core\t")
 

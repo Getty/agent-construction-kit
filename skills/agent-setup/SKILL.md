@@ -7,9 +7,9 @@ disable-model-invocation: true
 # Agent setup
 
 End state: AI helpers that fit what the user does here: one agent per separate, recurring thing the user does, none without a job
-of its own, no upper limit; built only after a talk and a plan the user accepted ("Recognize" in setup-conversation.md gives the
-size per place). Read a file only at the stage that names it (table in Step 3), never ahead. Typed after the command ("I have a
-small shop website here", "I have a homelab and want to develop things"): $ARGUMENTS
+of its own, beyond about five a reason each; built only after a talk and a plan the user accepted ("Recognize" in
+setup-conversation.md gives the size per place). Read a file only at the stage that names it (table in Step 3), never ahead. Typed
+after the command ("I have a small shop website here", "I have a homelab and want to develop things"): $ARGUMENTS
 
 Not in this version: an issue tracker as the board; asked for, say so and build the team for this folder. Only the machine is
 wanted: that is `/agent-machine`; say so and stop. Presets: a skill this session lists whose description calls it a preset for

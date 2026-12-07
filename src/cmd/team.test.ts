@@ -2,7 +2,7 @@
 // it was before the port): the same folders go through both, stdout, stderr and the exit code
 // must be the same, byte for byte. Plus a few pinned answers, so a bug both share shows.
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { copyFileSync, mkdirSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { runTeam } from "./team.ts";
@@ -69,8 +69,9 @@ function same(args: string[], cwd: string, extra: Record<string, string> = {}): 
   if (!posix) return port(args, cwd, e);
   const b = bash(args, cwd, e);
   const p = port(args, cwd, e);
-  // the ack line (the project's ACK file) came after the port: the original has none
-  expect({ ...p, out: p.out.replace(/^ack\t[^\n]*\n/m, "") }).toEqual(b);
+  // the ack, leaf and guard lines (the project's ACK file, c77, c79) came after the port: the
+  // original has none
+  expect({ ...p, out: p.out.replace(/^(ack|leaf|guard)\t[^\n]*\n/gm, "") }).toEqual(b);
   return p;
 }
 
@@ -101,6 +102,14 @@ function agentText(name: string, o: { skills?: string[] | null; style?: string; 
   return l.join("\n");
 }
 
+const LEAF_WARN = "The role starts no agents, yet Agent is not in its disallowedTools. Add Agent to disallowedTools; a line in the body does not stop it.";
+const GUARD_BYPASS = "bypassPermissions turns off the permission prompts in this project. Take it out unless the user chose it.";
+const GUARD_BASH = "Bash(*) allows every command. List the commands the team needs instead.";
+const GUARD_SECRETS = "The project's settings deny no reading of .env and ~/.ssh. Add the deny list for secrets.";
+
+/** Settings that deny reading secrets: the guard line is ok with them. */
+const GUARD_OK = '{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"]}}\n';
+
 /** A good team in its own repository; `remote` adds a remote, `board` is "file" or "karr". */
 function team(o: { remote?: boolean; board?: "file" | "karr" | "none" } = {}): string {
   const d = join(sb.root, `work/t${++n}`);
@@ -109,8 +118,10 @@ function team(o: { remote?: boolean; board?: "file" | "karr" | "none" } = {}): s
   git(d, "symbolic-ref", "HEAD", "refs/heads/main");
   for (const r of ["scout", "worker", "test-writer", "reviewer"]) {
     const ro = r === "scout" || r === "reviewer";
-    put(d, `.claude/agents/harbor-${r}.md`, agentText(`harbor-${r}`, { tools: ro ? "Edit, Write" : undefined }));
+    const tools = ro ? "Edit, Write, Agent" : r === "test-writer" ? "Agent" : undefined;
+    put(d, `.claude/agents/harbor-${r}.md`, agentText(`harbor-${r}`, { tools }));
   }
+  put(d, ".claude/settings.json", GUARD_OK);
   put(d, ".claude/skills/harbor-core/SKILL.md", "---\nname: harbor-core\n---\n");
   put(d, ".claude/rules/harbor.md", "Be careful.\n");
   if ((o.board ?? "file") === "file") put(d, "BOARD.md", "# Board\n\n## Todo\n\n## In progress\n\n## Review\n\n## Done\n");
@@ -569,6 +580,70 @@ describe("pinned answers", () => {
       expect(a.code).toBe(1);
       expect(ackLine(d)).toEqual(["ack", "missing", ".ack.md", "cannot be read: check its permissions, then run ack-team check again."]);
       chmodSync(join(d, ".ack.md"), 0o644);
+    });
+  });
+
+  describe("leaf and guard (c77, c79)", () => {
+    const rows = (d: string, what: string): string[][] =>
+      port(["check"], d, env()).out.split("\n").filter((l) => l.startsWith(`${what}\t`)).map((l) => l.split("\t"));
+    const settings = (d: string, main: string | null, local: string | null): void => {
+      for (const [rel, text] of [[".claude/settings.json", main], [".claude/settings.local.json", local]] as const) {
+        if (text === null) rmSync(join(d, rel), { force: true });
+        else put(d, rel, text);
+      }
+    };
+
+    test("leaf: ok with Agent as a word in disallowedTools, warn without, no line for other roles", () => {
+      const d = team();
+      expect(rows(d, "leaf")).toEqual([
+        ["leaf", "ok", "harbor-reviewer.md", ""],
+        ["leaf", "ok", "harbor-scout.md", ""],
+        ["leaf", "ok", "harbor-test-writer.md", ""],
+      ]);
+      put(d, ".claude/agents/harbor-scout.md", agentText("harbor-scout", { tools: "Edit, Write, SubAgent" }));
+      put(d, ".claude/agents/harbor-release-manager.md", agentText("harbor-release-manager"));
+      put(d, ".claude/agents/harbor-coordinator.md", agentText("harbor-coordinator"));
+      const a = port(["check"], d, env());
+      expect(a.code).toBe(0);
+      const leaf = rows(d, "leaf");
+      expect(leaf.map((r) => [r[1], r[2]])).toEqual([
+        ["warn", "harbor-release-manager.md"],
+        ["ok", "harbor-reviewer.md"],
+        ["warn", "harbor-scout.md"],
+        ["ok", "harbor-test-writer.md"],
+      ]);
+      expect(leaf[2]![3]).toBe(LEAF_WARN);
+    });
+
+    test("guard: one line, ok with a deny for .env and .ssh in either file", () => {
+      const d = team();
+      expect(rows(d, "guard")).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+      settings(d, "{}\n", GUARD_OK);
+      expect(rows(d, "guard")).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
+
+    test("guard: every finding in one warn line, the file of the first one third", () => {
+      const d = team();
+      settings(d, null, null);
+      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.json", GUARD_SECRETS]]);
+      settings(d, '{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"]}}\n', null);
+      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.json", GUARD_SECRETS]]);
+      settings(d, GUARD_OK, '{"permissions": {"defaultMode": "bypassPermissions"}}\n');
+      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.local.json", GUARD_BYPASS]]);
+      settings(d, '{"permissions": {"allow": ["Bash(*)"]}}\n', '{"permissions": {"defaultMode": "bypassPermissions"}}\n');
+      const a = port(["check"], d, env());
+      expect(a.code).toBe(0);
+      expect(rows(d, "guard")).toEqual([
+        ["guard", "warn", ".claude/settings.json", `${GUARD_BASH} ${GUARD_BYPASS} ${GUARD_SECRETS}`],
+      ]);
+    });
+
+    test("leaf after readonly, guard after leaf, before rules", () => {
+      const kinds = port(["check"], team(), env()).out.split("\n").map((l) => l.split("\t")[0]);
+      const at = (k: string): number => kinds.indexOf(k);
+      expect(kinds.lastIndexOf("readonly")).toBeLessThan(at("leaf"));
+      expect(kinds.lastIndexOf("leaf")).toBe(at("guard") - 1);
+      expect(at("guard")).toBe(at("rules") - 1);
     });
   });
 

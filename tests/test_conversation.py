@@ -692,10 +692,12 @@ class ConversationTest(unittest.TestCase):
         # review M4: no anchor that keeps the count small; examples with one agent only where it fits
         intro = squash(read(SKILL).partition("\n## Talking with the user")[0])
         self.assertNotIn("as small as the place allows", intro)
-        # Fable M5: the one sentence on the count, the same in SKILL.md and the references
+        # Fable M5: the one sentence on the count, the same in SKILL.md and the references; the
+        # intro no longer says "no upper limit": beyond about five each agent needs a reason (c77-c79)
         for words in ("one agent per separate, recurring thing the user does",
-                      "none without a job of its own", "no upper limit"):
+                      "none without a job of its own", "beyond about five a reason each"):
             self.assertIn(words, intro)
+        self.assertNotIn("no upper limit", intro)
         self.assertNotIn("`harbor-servers`", read(REFS / "team-home.md"))
         for doc in user_docs():
             self.assertNotIn("with one agent", read(doc), doc.name)
@@ -881,9 +883,11 @@ class ConversationTest(unittest.TestCase):
         card = squash(read(TOPICS / "homelab.md"))
         self.assertIn("an existing lab folder (`~/homelab`) only after its question", card)
 
-    def test_windows_gets_a_specialist_per_problem_without_a_cap(self):
-        # "many agents are wanted"; the card for this computer and this topic are one concept
-        # (mutation: bring back "at most three", drop a care example, or a pointer)
+    def test_windows_gets_a_specialist_per_problem_with_five_as_a_hint(self):
+        # was "no upper limit": now beyond about five each helper needs a reason, a hint, never a
+        # limit; the card for this computer and this topic are one concept
+        # (mutation: bring back "at most three" or "no upper limit", drop "never a limit", a care
+        # example, or a pointer)
         ask = re.search(r'(?m)^    ask: "(.*)"', entries()["windows-daily"]).group(1)
         self.assertNotIn("at most", ask)
         self.assertIn("I recommend one helper in a Windows team for each problem that comes back", ask)
@@ -899,8 +903,9 @@ class ConversationTest(unittest.TestCase):
         admin = squash(read(REFS / "kind-admin.md"))
         self.assertIn("that care is a team the user builds later if they want, as an area", admin)
         self.assertNotIn("This version builds none of that care yet", admin)
-        for words in ("One helper per separate, recurring problem, none without a job of its own, no "
-                      "upper limit",
+        self.assertNotIn("no upper limit", card)
+        for words in ("One helper per separate, recurring problem, none without a job of its own, "
+                      "beyond about five each with its reason (a hint, never a limit)",
                       "updates and drivers", "backup", "WSL", "disk space and clean-up", "printer",
                       "office", "browser", "text from images", "dictation",
                       "the card for this computer of [kind-admin.md](../kind-admin.md) is this topic"):

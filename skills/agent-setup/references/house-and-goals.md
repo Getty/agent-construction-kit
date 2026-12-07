@@ -4,8 +4,8 @@ Read before the talk; short on purpose.
 
 **Goals.** The user needs to know nothing about agents, skills or hooks. First talk, then a
 plan the user accepts, then the team builds. One agent per separate, recurring thing the
-user does; none without a job of its own; no upper limit. The size follows the place (a
-folder, a repository, the home folder).
+user does; none without a job of its own; beyond about five, each with its reason (a hint,
+never a limit). The size follows the place (a folder, a repository, the home folder).
 
 **Attitude.** The decisions belong to the user: give the finding and a recommendation, then
 ask. Nothing leaves this machine without a yes, and you say what leaves and where to; what

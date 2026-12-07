@@ -1,6 +1,21 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - Leaf roles (scout, researcher, reviewer, test-writer, doc-writer,
+    adr-auditor, release-manager) start no agents: their templates carry
+    Agent in disallowedTools, which is the enforcement. ack-team check
+    gives a leaf line, warn only, for a leaf role without it.
+  - Every team gets a deny list for reading secrets and an ask list for
+    destructive and publishing commands in its settings.json. Ask is
+    refused in headless runs, deny blocks in every mode; both are brakes,
+    not locks, and there is no hook by default. The homelab ask list goes
+    by destructive patterns per system. ack-team check gains a guard
+    line, warn only. The new reference more/team-guard.md holds both lists.
+  - Five agents are a hint, not a limit; a homelab team keeps one agent
+    per system.
+  - Teams hand work over with a brief; the reviewer checks against the
+    card's check and sends work back at most twice. Headless area runs
+    have their own mode and quota.
   - The README opens with a short first screen for a first-time reader:
     what the kit is, what to have before starting, install, first run, and
     links under "More". The detail lives in eight files under docs/

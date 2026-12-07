@@ -464,6 +464,38 @@ class Team {
     }
   }
 
+  /** c77: a role that starts no agents has Agent in its disallowedTools. */
+  checkLeaf(): void {
+    const leaf = ["scout", "researcher", "reviewer", "test-writer", "doc-writer", "adr-auditor", "release-manager"];
+    for (let i = 0; i < this.agNames.length; i++) {
+      if (!leaf.some((r) => this.agNames[i]!.endsWith(`-${r}`))) continue;
+      if (hasWord(this.agDis[i]!, "Agent")) this.emit("leaf", "ok", this.agFiles[i]!, "");
+      else this.emit("leaf", "warn", this.agFiles[i]!, "The role starts no agents, yet Agent is not in its disallowedTools. Add Agent to disallowedTools; a line in the body does not stop it.");
+    }
+  }
+
+  /** c79: one line on the project's permission guard, read from the settings files as text. */
+  checkGuard(): void {
+    const findings: [string, string][] = [];
+    let denied = false;
+    for (const rel of [".claude/settings.json", ".claude/settings.local.json"]) {
+      const f = `${this.dir}/${rel}`;
+      if (!isFile(f)) continue;
+      let text = "";
+      try {
+        text = readFileSync(f, "latin1");
+      } catch {
+        text = "";
+      }
+      if (text.includes("bypassPermissions")) findings.push([rel, "bypassPermissions turns off the permission prompts in this project. Take it out unless the user chose it."]);
+      if (text.includes('"Bash(*)"')) findings.push([rel, "Bash(*) allows every command. List the commands the team needs instead."]);
+      if (text.includes('"deny"') && /Read\([^)]*\.env/.test(text) && /Read\([^)]*\.ssh/.test(text)) denied = true;
+    }
+    if (!denied) findings.push([".claude/settings.json", "The project's settings deny no reading of .env and ~/.ssh. Add the deny list for secrets."]);
+    if (findings.length === 0) this.emit("guard", "ok", ".claude/settings.json", "");
+    else this.emit("guard", "warn", findings[0]![0], findings.map((x) => x[1]).join(" "));
+  }
+
   checkRules(): void {
     const root = `${this.dir}/.claude/rules`;
     let hit = false;
@@ -968,6 +1000,8 @@ class Team {
     this.checkAgents();
     this.checkSettings();
     this.checkReadonly();
+    this.checkLeaf();
+    this.checkGuard();
     this.checkRules();
     this.checkBoard();
     this.checkClaudeMd();

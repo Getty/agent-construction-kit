@@ -56,18 +56,24 @@ Nothing found: `Todo` stays without rows.
 
 How a card moves:
 
-1. The main agent writes the row into `Todo`.
+1. The main agent writes the row into `Todo`. In a project with authentication, payments or
+   user input, a card that touches them says so; the reviewer checks the diff for it.
 2. Handing it out: the row goes to `In progress`. A card is one checkable result; the main
    agent hands out its steps (failing test, fix, check, commit) one at a time, `Owner` is
-   the agent of the current step, `Notes` names that step.
-3. The agent reports (what changed, the check with its result). A step that leaves the
-   card unfinished, such as a failing test, keeps it in `In progress` and the next step
-   goes to its owner; the finished result moves the row to `Review`, the result into `Notes`.
+   the agent of the current step, `Notes` names that step. The hand-over names the result
+   and the command that proves it; the paths the agent may change (from `OWNERS`) and what
+   it must not touch; where to look and the skills to load; the report's shape (what
+   changed, each command with its output, what was not checked). It points to the card,
+   plan, ADR or commit by path instead of copying it, and carries no secrets or personal data.
+3. The agent reports in that shape. A step that leaves the card unfinished, such as a
+   failing test, keeps it in `In progress` and the next step goes to its owner; the
+   finished result moves the row to `Review`, the result into `Notes`.
 4. Whoever checks before the commit says ready: the reviewer when the plan selected one,
    otherwise the main agent. The committer commits exactly the checked state and moves
    the row to `Done`, the commit hash into `Notes`; that edit of `BOARD.md` goes into the
    next commit, never amended into this one. A change after the check needs a new check.
-   Changes needed: back to `In progress`, the finding in `Notes`.
+   Changes needed: back to `In progress`, the finding in `Notes`. A card goes back from
+   `Review` to `In progress` at most twice; the third time the main agent asks the user.
 
 Only the main agent and the committer write the file, one at a time, since two writers
 at once lose rows; with `committer` `user`, the main agent moves the row to `Done` after
@@ -94,9 +100,13 @@ Into the section `## Board` of [team-rules.md](team-rules.md)'s template, file b
 agent and <the committer> write it, one at a time, since two writers lose rows; workers
 report their state. A card is one checkable result: the main agent hands out its steps
 (failing test, fix, check, commit) one at a time, each to the owner of its paths, and
-names the current step in Notes. A card is done only after its commit, its hash in Notes;
-that edit goes into the next commit, never amended. Write ids as `c12`, never `#12`:
-hosting services link that to their issue 12.
+names the current step in Notes. A hand-over names the result and its check command, the
+paths the agent may change and what not to touch, where to look and the skills to load, and
+the report (what changed, each command with its output, what was not checked); it points
+to files by path and carries no secrets or personal data. A card goes back from review at
+most twice; the third time, ask the user. A card is done only after its commit, its hash
+in Notes; that edit goes into the next commit, never amended. Write ids as `c12`, never
+`#12`: hosting services link that to their issue 12.
 ```
 
 ## karr
@@ -162,8 +172,12 @@ The board is karr (`karr board`); a card id in text is `k12`, as karr writes it.
 the main agent creates and hands out cards; <the committer> moves a card to done after
 its commit. A card is one checkable result: the main agent hands out its steps (failing
 test, fix, check, commit) one at a time, each to the owner of its paths, and notes the
-current step on the card. karr sends each board change to `origin`; allowed when karr
-was chosen.
+current step on the card. A hand-over names the result and its check command, the paths
+the agent may change and what not to touch, where to look and the skills to load, and the
+report (what changed, each command with its output, what was not checked); it points to
+files by path and carries no secrets or personal data. A card goes back from review at
+most twice; the third time, ask the user. karr sends each board change to `origin`;
+allowed when karr was chosen.
 ```
 
 Without a remote `origin`, the last sentence reads: "The board stays in this repository;

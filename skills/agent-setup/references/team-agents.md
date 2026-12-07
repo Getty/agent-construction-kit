@@ -15,10 +15,14 @@ body sets the lane. Skilletor provides/updates skills; the main invokes them whi
 ## Choose capabilities from the work
 
 Derive agents from intended deliverables, workflows, tools, knowledge and authority, including planned
-code/runtime parts. Agents follow what the user does, never the number of repositories: systems the user runs
-get one agent each ([topics/homelab.md](topics/homelab.md)). Establish acceptance checks, dependencies and approval boundaries first; choose a capability
-only for a useful context, resource, authority or parallelism boundary. Unnecessary hand-offs cost more than they save; no fixed or universal roster.
-One agent per separate, recurring thing the user does; none without a job of its own; no upper limit.
+code/runtime parts. Agents follow what the user does, never the number of repositories. Establish acceptance
+checks, dependencies and approval boundaries first; choose a capability only for a useful context, resource,
+authority or parallelism boundary. Unnecessary hand-offs cost more than they save; no fixed or universal roster.
+One agent per separate, recurring thing the user does, with a boundary of its own; none without a job of its
+own. Every extra agent adds hand-offs and tokens, and three good agents beat fourteen thin ones: a plan with
+more than about five names the reason for each beyond the fifth (a hint, never a limit). Systems the user runs
+are each their own boundary (own access, own tool, own damage): one agent each, so a lab with twelve systems
+has twelve ([topics/homelab.md](topics/homelab.md)).
 
 The core is `worker` and `reviewer`: one owner changes, an independent check follows (a
 folder with nothing to check: the worker alone, say so in the plan). Every other pattern is
@@ -47,9 +51,16 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 - Use only `name` (file name without `.md`), `description`, `model`, `disallowedTools` and
   `skills`. Route on a specific description; never `allowed-tools` (ignored) or `tools:`
   (an allow-list that removes unlisted tools).
-- Only a read-only pattern gets `disallowedTools: Edit, Write, NotebookEdit`; it keeps Bash to read and
-  run checks, and read-only holds for every tool, shell and MCP included: no file, card or git state
-  changes through it. The researcher gets `Edit, NotebookEdit`: it writes its finding file.
+- The read-only scout and reviewer get `disallowedTools: Edit, Write, NotebookEdit, Agent`, the read-only
+  coordinator `Edit, Write, NotebookEdit`; each keeps Bash to read and run checks, and read-only holds for every
+  tool, shell and MCP included: no file, card or git state changes through it. The researcher gets
+  `Edit, NotebookEdit, Agent`: it writes its finding file.
+- Every leaf pattern (scout, researcher, reviewer, test-writer, doc-writer, adr-auditor, release-manager)
+  names `Agent` in `disallowedTools` (alone in an editing one, the researcher aside), so it starts no agents;
+  the worker keeps it, the coordinator is the named exception. `disallowedTools` is the only enforcement: a
+  body line like "You start no agents" is an instruction; a denied tool is not there.
+- Agent definitions used as agent-team teammates (experimental, off by default) do not preload
+  `skills:`; facts every agent needs go in the project rules, not only in a skill.
 - `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it
   starts the agent, up to the first 32 names: a later one is not preloaded. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
   Claude Code skips an unknown name without a word. Beyond the base skills and `<prefix>-core`, an
@@ -75,8 +86,9 @@ for the topic and `ack-doctor` shows `plugin:mattpocock-skills` `ok`.
 
 ## The project skill `<prefix>-core`
 
-Repository-only facts from README, CONTRIBUTING, ADRs, CI, `git log` and code: layout, commands/traps,
-conventions, commit/changelog/release path, each with source. Always write `.claude/skills/<prefix>-core/SKILL.md`
+Only what an agent cannot get from reading the code, taken from README, CONTRIBUTING, ADRs, CI and
+`git log`: non-standard commands and their traps, conventions, the commit/changelog/release path. No
+directory tour, no summary of what the code does; each line one fact with its source. Always write `.claude/skills/<prefix>-core/SKILL.md`
 before agents, `name: <prefix>-core`, description starting "Use when working in <project>". For a new project,
 state its purpose, planned code/tests and "no tests yet"; a card extends it.
 
@@ -93,7 +105,7 @@ adapt purpose-specific names, descriptions, skills and checks, never a standard 
 name: <prefix>-scout
 description: "Reads and searches <project> and reports what it finds, with file and line: where something is, how it works, what is missing. Changes nothing."
 model: haiku
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent
 skills:
   - <prefix>-core
 ---
@@ -122,6 +134,7 @@ skills above silently.
 name: <prefix>-test-writer
 description: "Writes and extends <project> tests: new tests, a test that shows a bug, the tests a card asks for. Leaves the code under test to the worker; never commits."
 model: sonnet
+disallowedTools: Agent
 skills:
   - <prefix>-core
   - <base>
@@ -137,16 +150,19 @@ test with its command and result. Never commit. <card lines> Apply the skills ab
 name: <prefix>-reviewer
 description: "Reviews a finished <project> job against its card and the conventions and runs the tests itself. Reports a verdict and findings with file and line; changes nothing."
 model: opus
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent
 skills:
   - <prefix>-core
   - <base>
 ---
 You are the <prefix>-reviewer for **<project>**. Read the card, the report, `git status`,
-`git diff HEAD` and new files; run `<check>` yourself: no passing run, no "ready". Report the
-verdict and each finding with file, line and reason, most important first. A test run may leave
-temporary artifacts (caches, build output); you change no tracked file, card or git state, through
-any tool: fixes go back to the worker. You start no agents. <card lines> Apply the skills above silently.
+`git diff HEAD` and new files; run `<check>` yourself: no passing run, no "ready". Review against
+the card's check only: correctness against what the card asks, never style or taste; a card without
+a check: say so, never invent one. A card that names authentication, payments or user input: check
+the diff for input validation, secrets in code or logs, and permission checks. Report the verdict and
+each finding with file, line and reason, most important first. A test run may leave temporary
+artifacts (caches, build output); you change no tracked file, card or git state, through any tool:
+fixes go back to the worker. You start no agents. <card lines> Apply the skills above silently.
 ```
 
 ```markdown
@@ -154,6 +170,7 @@ any tool: fixes go back to the worker. You start no agents. <card lines> Apply t
 name: <prefix>-release-manager
 description: "Owns <project>'s git history: commits reviewed work, writes the commit message and the changelog entry, marks the card done, checks a release on request. Pushes only where the project rules allow it; never tags or releases on its own."
 model: sonnet
+disallowedTools: Agent
 skills:
   - <prefix>-core
 ---

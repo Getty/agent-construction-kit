@@ -65,6 +65,9 @@ values: "The keys" there.
   sources has, so I stopped before writing the agents." A `<plugin>:<skill>` is not
   installed this way: it stays when `claude plugin list` shows its plugin enabled; else
   it is left out of the row, with one line to the user saying so.
+- A preset that turns on agent teams or large workflows (through a bundle, a setting or a
+  skill it installs): the plan names it, with "Agent teams and large workflows use several
+  times the tokens of one session."
 - An unknown key is ignored, with one line to the user: "The preset names `<key>`, which
   this version of the kit does not know; I left it out." A value this version cannot
   build (an issue tracker as board): the kit's value, and one line saying so.

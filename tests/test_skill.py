@@ -2069,10 +2069,17 @@ class SkillTest(Sandbox):
         self.assertIn("ack", [spans(row[0])[0] for _, row in tables(read(REFS / "team-rules.md"), "What")])
 
     def test_one_sentence_sizes_a_team_everywhere(self):
-        # Fable M5: one agent per separate, recurring thing; no upper limit
-        sentence = "One agent per separate, recurring thing the user does; none without a job of its own; no upper limit."
+        # Fable M5: one agent per separate, recurring thing; since c77-c79 beyond about five each
+        # with its reason (a hint, never a limit) instead of "no upper limit"
+        # (mutation: bring back "no upper limit" in one of the three, or drop "never a limit")
+        head = "one agent per separate, recurring thing the user does"
+        self.assertIn(head, squash(read(SKILL)).lower())
+        self.assertIn("beyond about five a reason each", squash(read(SKILL)))
         for name in ("house-and-goals.md", "team-agents.md"):
-            self.assertIn(sentence, squash(read(REFS / name)), name)
+            text = squash(read(REFS / name))
+            self.assertIn("One agent per separate, recurring thing the user does", text, name)
+            self.assertIn("none without a job of its own", text, name)
+            self.assertRegex(text, r"about five.{0,80}\(a hint, never a limit\)", name)
         self.assertIn("never one agent for the whole lab", squash(read(REFS / "topics" / "homelab.md")))
         for doc in skill_docs("agent-setup"):
             self.assertNotIn("As little as possible", read(doc), doc.name)
@@ -2095,8 +2102,12 @@ class SkillTest(Sandbox):
         rules = squash(read(REFS / "team-rules.md"))
         self.assertIn("Before any software install and any new flow", rules)
         self.assertIn("there one sentence on why not", rules)
-        self.assertIn('"ask": ["Bash(ssh:*)", "Bash(docker:*)", "Bash(reboot:*)", "Bash(systemctl:*)", '
-                      '"Bash(qm:*)", "Bash(pct:*)"]', rules)
+        # c77-c79: the old homelab-only `ask` list is gone; every team gets two lists, named in the
+        # plan, in more/team-guard.md (pinned in test_the_guard_lists_*)
+        self.assertNotIn("Bash(ssh:*)", rules)
+        self.assertNotIn('"ask": ["Bash(ssh', rules)
+        self.assertRegex(rules, r"Every team gets two short `permissions` lists, merged in and named in the plan")
+        self.assertIn("[more/team-guard.md](more/team-guard.md)", rules)
         # L9: the skill probe is a test of the kit (tests/test_team.py), not a step in the user's session
         self.assertNotIn("rm -rf", rules)
         self.assertNotIn("mktemp", rules)

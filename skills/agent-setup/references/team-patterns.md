@@ -30,7 +30,7 @@ or official replacement), says what it checked and when, and marks the unchecked
 name: <prefix>-researcher
 description: "Researches sources outside <project> (vendor docs, releases, reference code at a named commit, standards, competitors) and writes one finding file: source, version or commit and an evidence label per claim. Changes nothing but its finding file."
 model: sonnet
-disallowedTools: Edit, NotebookEdit
+disallowedTools: Edit, NotebookEdit, Agent
 skills:
   - <prefix>-core
 ---
@@ -48,6 +48,7 @@ a page says, read only what the job names. Apply the skills above silently.
 name: <prefix>-doc-writer
 description: "Writes <project> documentation in its own format (<the format>), in the files it is given. Never changes behaviour, never commits."
 model: sonnet
+disallowedTools: Agent
 skills:
   - <prefix>-core
 ---
@@ -63,6 +64,7 @@ format skill, if it has one, joins its `skills:`.
 name: <prefix>-adr-auditor
 description: "Finds architecture decisions in <project> that nobody wrote down and records them in docs/adr/: structure first, each reason confirmed from git history."
 model: opus
+disallowedTools: Agent
 skills:
   - <prefix>-core
   - <base>
