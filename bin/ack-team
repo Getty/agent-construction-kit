@@ -22,13 +22,17 @@
 #   readonly   per agent ending in -scout, -reviewer, -checker or -coordinator: warn
 #              unless its disallowedTools name Edit and Write.
 #   leaf       per agent ending in -scout, -researcher, -reviewer, -test-writer,
-#              -doc-writer, -adr-auditor or -release-manager (roles that start no agents):
-#              ok when its disallowedTools name Agent (as a word), else warn.
+#              -doc-writer, -adr-auditor or -release-manager, or in a homelab system
+#              (-proxmox, -nas, -network, -backup, -containers, -dns, -monitoring, -home)
+#              (roles that start no agents): ok when its disallowedTools name Agent (as a
+#              word), else warn.
 #   guard      one line on .claude/settings.json and .claude/settings.local.json: warn
-#              when either holds bypassPermissions or "Bash(*)", or when no file's
-#              permissions.deny array holds a Read( rule for .env and one for .ssh (a
-#              Read(!...) negation does not count; FILE is the file of the first finding,
-#              TEXT names every finding); else ok.
+#              when either holds bypassPermissions or "Bash(*)", when no file's top-level
+#              permissions.deny array holds a Read( rule for the file .env (or .env.<x>)
+#              and one for the folder .ssh (a Read(!...) negation and longer names such
+#              as .envrc do not count), or when no file's top-level permissions.ask array
+#              holds an entry (FILE is the file of the first finding, TEXT names every
+#              finding); else ok.
 #   rules      missing without a *.md file in .claude/rules/.
 #   board      ok with karr refs (refs/karr/*) or a BOARD.md with the headings Todo,
 #              In progress, Review, Done (each the heading's whole text, outside code

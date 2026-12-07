@@ -107,8 +107,13 @@ const GUARD_BYPASS = "bypassPermissions turns off the permission prompts in this
 const GUARD_BASH = "Bash(*) allows every command. List the commands the team needs instead.";
 const GUARD_SECRETS = "The project's settings deny no reading of .env and ~/.ssh. Add the deny list for secrets.";
 
-/** Settings that deny reading secrets: the guard line is ok with them. */
-const GUARD_OK = '{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"]}}\n';
+const GUARD_ASK = "The project's settings ask before no command. Add the ask list for destroying and publishing.";
+/** c88: an ask list that counts. */
+const ASK = '"ask": ["Bash(git push:*)"]';
+const HOMELAB_SYSTEMS = ["proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home"];
+
+/** Settings that deny reading secrets and ask before publishing: the guard line is ok with them. */
+const GUARD_OK = `{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], ${ASK}}}\n`;
 
 /** A good team in its own repository; `remote` adds a remote, `board` is "file" or "karr". */
 function team(o: { remote?: boolean; board?: "file" | "karr" | "none" } = {}): string {
@@ -625,12 +630,12 @@ describe("pinned answers", () => {
     test("guard: every finding in one warn line, the file of the first one third", () => {
       const d = team();
       settings(d, null, null);
-      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.json", GUARD_SECRETS]]);
-      settings(d, '{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"]}}\n', null);
+      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.json", `${GUARD_SECRETS} ${GUARD_ASK}`]]);
+      settings(d, `{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
       expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.json", GUARD_SECRETS]]);
       settings(d, GUARD_OK, '{"permissions": {"defaultMode": "bypassPermissions"}}\n');
       expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.local.json", GUARD_BYPASS]]);
-      settings(d, '{"permissions": {"allow": ["Bash(*)"]}}\n', '{"permissions": {"defaultMode": "bypassPermissions"}}\n');
+      settings(d, `{"permissions": {"allow": ["Bash(*)"], ${ASK}}}\n`, '{"permissions": {"defaultMode": "bypassPermissions"}}\n');
       const a = port(["check"], d, env());
       expect(a.code).toBe(0);
       expect(rows(d, "guard")).toEqual([
@@ -642,14 +647,109 @@ describe("pinned answers", () => {
       const d = team();
       const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
       const ok = [["guard", "ok", ".claude/settings.json", ""]];
-      settings(d, '{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], "deny": ["Read(*.pem)"]}}\n', null);
+      settings(d, `{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], "deny": ["Read(*.pem)"], ${ASK}}}\n`, null);
       expect(rows(d, "guard")).toEqual(warn);
-      settings(d, '{"permissions": {"deny": ["Read(!.env.example)", "Read(~/.ssh/**)"]}}\n', null);
+      settings(d, `{"permissions": {"deny": ["Read(!.env.example)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
       expect(rows(d, "guard")).toEqual(warn);
-      settings(d, '{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], "allow": ["Bash(ls)"]}}\n', null);
+      settings(d, `{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], "allow": ["Bash(ls)"], ${ASK}}}\n`, null);
       expect(rows(d, "guard")).toEqual(ok);
-      settings(d, '{\n  "permissions": {\n    "allow": ["Bash(ls)"],\n    "deny": [\n      "Read(.env)",\n      "Read(~/.ssh/**)"\n    ]\n  }\n}\n', null);
+      settings(d, `{\n  "permissions": {\n    "allow": ["Bash(ls)"],\n    "deny": [\n      "Read(.env)",\n      "Read(~/.ssh/**)"\n    ],\n    ${ASK}\n  }\n}\n`, null);
       expect(rows(d, "guard")).toEqual(ok);
+    });
+
+    test("guard: a deny array without the rules before an allow array with them warns, nesting does not count (c82)", () => {
+      const d = team();
+      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
+      // the mirror of the deny-before-allow case: leaving the deny array must end it
+      settings(d, `{"permissions": {"deny": ["Read(*.pem)"], "allow": ["Read(.env)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      // strings count at the depth of the deny array only
+      settings(d, `{"permissions": {"deny": ["Read(*.pem)", ["Read(.env)", "Read(~/.ssh/**)"]], ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      // "deny" counts as a key of permissions only
+      settings(d, `{"permissions": {"allow": [{"deny": ["Read(.env)", "Read(~/.ssh/**)"]}], ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      settings(d, `{"permissions": {"other": {"deny": ["Read(.env)", "Read(~/.ssh/**)"]}, ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      // deny as an object: an array inside it must not open the deny array for what follows
+      settings(d, `{"permissions": {"deny": {"x": [], "Read(.env)": 1, "Read(~/.ssh/**)": 2}, ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+    });
+
+    test("guard: the top-level permissions object counts, not the first one in the file (c83)", () => {
+      const d = team();
+      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
+      const deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]';
+      settings(d, `{"pluginConfigs": {"x": {"permissions": {${deny}}}}, "permissions": {${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      settings(d, `{"pluginConfigs": {"x": {"permissions": {${deny}, ${ASK}}}}, "permissions": {${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      settings(d, `{"pluginConfigs": {"x": {"permissions": {"allow": ["Bash(ls)"]}}}, "permissions": {${deny}, ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
+
+    test("guard: .envrc and .sshd_config are no .env and .ssh rules, the forms of the real rules count (c84)", () => {
+      const d = team();
+      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
+      settings(d, `{"permissions": {"deny": ["Read(.envrc)", "Read(/etc/.sshd_config)"], ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      settings(d, `{"permissions": {"deny": ["Read(!.env.example)", "Read(.envrc)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      for (const env of ["Read(.env)", "Read(.env.*)", "Read(./.env)", "Read(**/.env)"]) {
+        for (const ssh of ["Read(~/.ssh/**)", "Read(~/.ssh)"]) {
+          settings(d, `{"permissions": {"deny": ["${env}", "${ssh}"], ${ASK}}}\n`, null);
+          expect(rows(d, "guard"), `${env} ${ssh}`).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+        }
+      }
+    });
+
+    test("guard: no ask list in permissions warns with both sentences, an ask array elsewhere does not count (c88)", () => {
+      const d = team();
+      const deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]';
+      const warn = [["guard", "warn", ".claude/settings.json", GUARD_ASK]];
+      settings(d, `{"permissions": {${deny}}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      settings(d, `{"permissions": {${deny}, "ask": []}}\n`, null);
+      expect(rows(d, "guard")).toEqual(warn);
+      for (const text of [
+        `{"permissions": {${deny}, "other": {"ask": ["Bash(git push:*)"]}}}\n`,
+        `{"ask": ["Bash(git push:*)"], "permissions": {${deny}}}\n`,
+        `{"permissions": {"allow": [{"ask": ["Bash(git push:*)"]}], ${deny}}}\n`,
+        `{"pluginConfigs": {"x": {"permissions": {"ask": ["Bash(git push:*)"]}}}, "permissions": {${deny}}}\n`,
+        `{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)", "ask", "Bash(ask)"]}}\n`,
+      ]) {
+        settings(d, text, null);
+        expect(rows(d, "guard"), text).toEqual(warn);
+      }
+      // together with another finding, the ask sentence joins the one line
+      settings(d, '{"permissions": {"allow": ["Bash(*)"]}}\n', null);
+      const row = rows(d, "guard");
+      expect(row.length).toBe(1);
+      expect(row[0]![1]).toBe("warn");
+      for (const w of [GUARD_BASH, GUARD_SECRETS, GUARD_ASK]) expect(row[0]![3]).toContain(w);
+    });
+
+    test("guard: the ask list counts from either file, before or after the deny list (c88)", () => {
+      const d = team();
+      const ok = [["guard", "ok", ".claude/settings.json", ""]];
+      const deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]';
+      settings(d, `{"permissions": {${deny}}}\n`, `{"permissions": {${ASK}}}\n`);
+      expect(rows(d, "guard")).toEqual(ok);
+      settings(d, `{\n  "permissions": {\n    "ask": [\n      "Bash(git push:*)"\n    ],\n    ${deny}\n  }\n}\n`, null);
+      expect(rows(d, "guard")).toEqual(ok);
+    });
+
+    test("leaf: the homelab system agents are leaf roles, a lab worker is not (c88)", () => {
+      const d = team();
+      for (const s of HOMELAB_SYSTEMS) put(d, `.claude/agents/lab-${s}.md`, agentText(`lab-${s}`));
+      put(d, ".claude/agents/lab-worker.md", agentText("lab-worker"));
+      const leaf = rows(d, "leaf").filter((r) => r[2]!.startsWith("lab-"));
+      expect(leaf.map((r) => [r[1], r[2]])).toEqual(HOMELAB_SYSTEMS.map((s) => ["warn", `lab-${s}.md`]).sort((a, b) => (a[1]! < b[1]! ? -1 : 1)));
+      expect(leaf[0]![3]).toBe(LEAF_WARN);
+      for (const s of HOMELAB_SYSTEMS) put(d, `.claude/agents/lab-${s}.md`, agentText(`lab-${s}`, { tools: "Agent" }));
+      const ok = rows(d, "leaf").filter((r) => r[2]!.startsWith("lab-"));
+      expect(ok.map((r) => r[1])).toEqual(HOMELAB_SYSTEMS.map(() => "ok"));
+      expect(ok.map((r) => r[2])).not.toContain("lab-worker.md");
     });
 
     test("leaf after readonly, guard after leaf, before rules", () => {

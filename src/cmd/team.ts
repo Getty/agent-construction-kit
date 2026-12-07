@@ -132,36 +132,46 @@ function hasWord(text: string, word: string): boolean {
 }
 
 /**
- * c81: the string entries of the `deny` array directly inside `"permissions": {…}`, read as
- * text (no JSON parser): strings are skipped whole, brackets counted outside them.
+ * c81, c83, c88: the string entries of the array LIST (`deny` or `ask`) directly inside the
+ * top-level `"permissions": {…}`, read as text (no JSON parser): strings are skipped whole,
+ * brackets counted outside them, from the start of the file.
  */
-function denyRules(text: string): string[] {
-  const m = /"permissions"\s*:\s*\{/.exec(text);
-  if (!m) return [];
+function permRules(text: string, list: "deny" | "ask"): string[] {
   const out: string[] = [];
   let depth = 0;
+  let top = "";
   let key = "";
-  let inDeny = false;
-  for (let i = m.index + m[0].length - 1; i < text.length; i++) {
+  let inPerm = false;
+  let inList = false;
+  for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '"') {
       let j = i + 1;
       while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
       const s = text.slice(i + 1, j);
-      if (inDeny && depth === 2) out.push(s);
-      else if (depth === 1) key = s;
+      if (inList && depth === 3) out.push(s);
+      else if (depth === 1) top = s;
+      else if (inPerm && depth === 2) key = s;
       i = j;
     } else if (c === "{" || c === "[") {
       depth++;
-      if (depth === 2 && c === "[" && key === "deny") inDeny = true;
+      if (depth === 2 && c === "{" && top === "permissions") {
+        inPerm = true;
+        key = "";
+      } else if (depth === 3 && c === "[" && inPerm && key === list) inList = true;
     } else if (c === "}" || c === "]") {
       depth--;
-      if (depth <= 1) inDeny = false;
-      if (depth === 0) break;
+      if (depth <= 2) inList = false;
+      if (depth <= 1) inPerm = false;
+      if (depth <= 0) break;
     }
   }
   return out;
 }
+
+/** c84: a Read rule on the file .env (or .env.<x>) and one on the folder .ssh, not on longer names. */
+const ENV_RULE = /^Read\((?!!)(?:[^)]*\/)?\.env(?:\.[^)/]*)?\)$/;
+const SSH_RULE = /^Read\((?!!)(?:[^)]*\/)?\.ssh(?:\/[^)]*)?\)$/;
 
 /** `_segments`: "." and ".." resolved; null when strict and a ".." has nothing left to remove. */
 function segments(path: string, strict: boolean): string | null {
@@ -496,9 +506,12 @@ class Team {
     }
   }
 
-  /** c77: a role that starts no agents has Agent in its disallowedTools. */
+  /** c77: a role that starts no agents has Agent in its disallowedTools; c88: so do the homelab system agents. */
   checkLeaf(): void {
-    const leaf = ["scout", "researcher", "reviewer", "test-writer", "doc-writer", "adr-auditor", "release-manager"];
+    const leaf = [
+      "scout", "researcher", "reviewer", "test-writer", "doc-writer", "adr-auditor", "release-manager",
+      "proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home",
+    ];
     for (let i = 0; i < this.agNames.length; i++) {
       if (!leaf.some((r) => this.agNames[i]!.endsWith(`-${r}`))) continue;
       if (hasWord(this.agDis[i]!, "Agent")) this.emit("leaf", "ok", this.agFiles[i]!, "");
@@ -510,6 +523,7 @@ class Team {
   checkGuard(): void {
     const findings: [string, string][] = [];
     let denied = false;
+    let asked = false;
     for (const rel of [".claude/settings.json", ".claude/settings.local.json"]) {
       const f = `${this.dir}/${rel}`;
       if (!isFile(f)) continue;
@@ -521,10 +535,12 @@ class Team {
       }
       if (text.includes("bypassPermissions")) findings.push([rel, "bypassPermissions turns off the permission prompts in this project. Take it out unless the user chose it."]);
       if (text.includes('"Bash(*)"')) findings.push([rel, "Bash(*) allows every command. List the commands the team needs instead."]);
-      const deny = denyRules(text);
-      if (deny.some((r) => /^Read\((?!!)[^)]*\.env/.test(r)) && deny.some((r) => /^Read\((?!!)[^)]*\.ssh/.test(r))) denied = true;
+      const deny = permRules(text, "deny");
+      if (deny.some((r) => ENV_RULE.test(r)) && deny.some((r) => SSH_RULE.test(r))) denied = true;
+      if (permRules(text, "ask").length > 0) asked = true;
     }
     if (!denied) findings.push([".claude/settings.json", "The project's settings deny no reading of .env and ~/.ssh. Add the deny list for secrets."]);
+    if (!asked) findings.push([".claude/settings.json", "The project's settings ask before no command. Add the ask list for destroying and publishing."]);
     if (findings.length === 0) this.emit("guard", "ok", ".claude/settings.json", "");
     else this.emit("guard", "warn", findings[0]![0], findings.map((x) => x[1]).join(" "));
   }
