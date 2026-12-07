@@ -1779,9 +1779,9 @@ class SkillTest(Sandbox):
                 name, _, anchor = target.partition("#")
                 dest = doc if not name else (doc.parent / name)
                 if not dest.exists():
-                    bad.append("%s links %s: no such file" % (doc.relative_to(base), target))
+                    bad.append("%s links %s: no such file" % (doc.relative_to(base).as_posix(), target))
                 elif anchor and (dest.suffix != ".md" or anchor not in anchors(dest)):
-                    bad.append("%s links %s: no such heading" % (doc.relative_to(base), target))
+                    bad.append("%s links %s: no such heading" % (doc.relative_to(base).as_posix(), target))
         return bad
 
     def test_readme_links_resolve(self):
