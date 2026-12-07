@@ -1,6 +1,6 @@
 // @bun
 // src/ack.ts
-import { mkdtempSync as mkdtempSync2 } from "fs";
+import { mkdtempSync as mkdtempSync2, rmSync as rmSync4 } from "fs";
 import { tmpdir as tmpdir2 } from "os";
 import { dirname as dirname5, join as join8 } from "path";
 
@@ -8825,11 +8825,15 @@ async function main3(argv) {
     return runFeedback(argv.slice(1), root);
   const ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
-    const none = join8(mkdtempSync2(join8(tmpdir2(), "ack-lib-check-")), "none");
-    const lines = libCheck(join8(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
-    for (const l of lines)
-      console.log(`${l.name}	${l.status}	${l.detail}`);
-    return lines.some((l) => l.status !== "ok") ? 1 : 0;
+    const tmp = mkdtempSync2(join8(tmpdir2(), "ack-lib-check-"));
+    try {
+      const lines = libCheck(join8(root, "share"), { ...process.env, ACK_CONFIG_DIR: join8(tmp, "none") });
+      for (const l of lines)
+        console.log(`${l.name}	${l.status}	${l.detail}`);
+      return lines.some((l) => l.status !== "ok") ? 1 : 0;
+    } finally {
+      rmSync4(tmp, { recursive: true, force: true });
+    }
   }
   if (command === "repo")
     return repoMain(argv.slice(1));

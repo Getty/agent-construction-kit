@@ -5,7 +5,7 @@
 //   ack machine      ack-machine (src/cmd/machine.ts)
 //   ack lib-check    load every shipped provider definition through the library and
 //                    checksum share/; prints name<TAB>status<TAB>detail, exit 0 or 1
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runTeam } from "./cmd/team.ts";
@@ -29,10 +29,15 @@ async function main(argv: string[]): Promise<number> {
   if (command === "feedback") return runFeedback(argv.slice(1), root);
   const ctx: Ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };
   if (command === "lib-check") {
-    const none = join(mkdtempSync(join(tmpdir(), "ack-lib-check-")), "none");
-    const lines = libCheck(join(root, "share"), { ...process.env, ACK_CONFIG_DIR: none });
-    for (const l of lines) console.log(`${l.name}\t${l.status}\t${l.detail}`);
-    return lines.some((l) => l.status !== "ok") ? 1 : 0;
+    // an empty folder of our own, so ACK_CONFIG_DIR points at a path that surely does not exist
+    const tmp = mkdtempSync(join(tmpdir(), "ack-lib-check-"));
+    try {
+      const lines = libCheck(join(root, "share"), { ...process.env, ACK_CONFIG_DIR: join(tmp, "none") });
+      for (const l of lines) console.log(`${l.name}\t${l.status}\t${l.detail}`);
+      return lines.some((l) => l.status !== "ok") ? 1 : 0;
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }
   if (command === "repo") return repoMain(argv.slice(1));
   if (command === "team") return runTeam(argv.slice(1), process.env, undefined, join(root, "share"));

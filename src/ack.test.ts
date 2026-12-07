@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { libCheck } from "./lib-check.ts";
 
@@ -31,6 +33,16 @@ describe("lib-check", () => {
     const dist = run("dist/ack.js", "lib-check");
     expect(dist.code).toBe(0);
     expect(dist.out).toBe(src.out);
+  });
+  test.each(["src/ack.ts", "dist/ack.js"])("%s lib-check leaves no ack-lib-check-* folder in the temp dir", (entry) => {
+    const tmp = mkdtempSync(join(tmpdir(), "ack-test-"));
+    try {
+      const r = Bun.spawnSync([process.execPath, join(root, entry), "lib-check"], { env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "", TMPDIR: tmp, TMP: tmp, TEMP: tmp } });
+      expect(r.exitCode).toBe(0);
+      expect(readdirSync(tmp).filter((n) => n.startsWith("ack-lib-check-"))).toEqual([]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
   test("an unknown command is exit 2 with two lines", () => {
     const r = run("src/ack.ts", "nope");
