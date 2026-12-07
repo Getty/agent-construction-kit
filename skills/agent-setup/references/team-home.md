@@ -87,9 +87,9 @@ asked again, nor what the survey, the user's words or a preset say ("Presets" in
      build later if you want. It is optional; I recommend <yes where the areas hand each other
      work, else no>." (`assistant` exists and is no admin: another name.)
 
-   One area: nothing above it; its team is built as the folder start builds it (a lab by its
-   card: no `shape=hub` and no `AREAS` until a second area joins). One area or a clear
-   admin: only where the result is thin, one plan line offers the assistant.
+   One area: nothing above it; its team is built as the folder start builds it (a lab by its card:
+   no `shape=hub` and no `AREAS` until a second area joins). One area or a clear admin: only where
+   the result is thin, one plan line offers the assistant, beside a clear admin (above it on a yes).
 
 Then, once for all folders and bundled as [talking.md](talking.md) says, where they apply, of
 team-analysis.md: the history (each area folder without one), the second copy (each folder

@@ -8,8 +8,8 @@ retired plugin, rename a shared skill.
 ```markdown
 ## A bulk job
 
-One and the same change in several areas is the one exception to "never edit, commit or push in
-an area's folder", and only under one yes of the user, given for its scope:
+One and the same change in several areas is the one exception to "never edit or commit in an
+area's folder", and only under one yes of the user, given for its scope:
 
 - Before: one message says what changes; in which areas (`AREAS` rows by folder, or a filter on
   them, such as every `software` row); how (this session itself in each area's folder, or a

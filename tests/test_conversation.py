@@ -718,9 +718,12 @@ class ConversationTest(unittest.TestCase):
                        .partition("\n## ")[0])
         for words in ("**A clear admin**", "**The assistant**", "A clear admin is enough",
                       "only where no area is that clear admin",
-                      "Both only on the user's yes to that proposal: the clear admin is then one "
-                      "`AREAS` row of the assistant"):
+                      "Both only on the user's yes to that proposal: then side by side as equal admins",
+                      "The clear admin as an `AREAS` row of the assistant (kind `admin`) is the one "
+                      "exception, only on the user's own yes to that, never the default"):
             self.assertIn(words, admin)
+        self.assertIn("An admin under another is an exception, only on your yes and never the default",
+                      squash(read(ROOT / "README.md")))
         self.assertNotIn("never both", admin)
         # review K1: a lab alone is a topic team, no hub; K8: what "on top" means
         self.assertIn("no `shape=hub` and no `AREAS` until a second area joins", home)

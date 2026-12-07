@@ -78,8 +78,8 @@ marketplace (e.g. `anthropic-plugin-directory`) counts: nothing to do (once
 `claude plugin prune` removes 0.11.0's, as nothing depends on it any more, the line says
 `missing`: offer the install as above). Disabled: the `warn`
 line `plugin:superpowers` says "disabled"; `claude plugin enable <its id>` after a yes. Two
-active from different marketplaces: `warn`; offer to keep one and disable the other
-(`claude plugin disable <its id>`) after a yes.
+active from different marketplaces: `warn`; offer to keep one and, after a yes, run the command
+the `warn` line gives (with `--scope` where the two sit in different scopes).
 
 ## Skilletor
 

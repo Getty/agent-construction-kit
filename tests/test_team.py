@@ -427,7 +427,8 @@ class TeamTest(TeamBase):
         self.assertEqual(self.of(rx, "areas"), [["areas", "ok", "~/area z", ""]], rx.stdout)
         ry = self.at("check", cwd=y)
         row = self.one(ry, "areas", "warn", "~/area z")
-        self.assertTrue("~/adm x" in row[3] or str(x) in row[3], row)
+        self.assertIn("~/adm x", row[3], row)       # the folder as written, not resolved
+        self.assertNotIn(str(x), row[3], row)
 
     def test_the_warn_reads_admin_md_with_crlf(self):
         x = self.home_team("adm x")

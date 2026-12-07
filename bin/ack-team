@@ -50,7 +50,10 @@
 #              area with customer data; the check treats such a row like any other. Per
 #              row, in file order, named as written: ok when the folder exists, is the
 #              top of a git work tree, has a *.md in .claude/agents/ and the board its row
-#              names (BOARD.md, or refs/karr/*); missing when one fails. missing for AREAS
+#              names (BOARD.md, or refs/karr/*); missing when one fails; warn
+#              (areas<TAB>warn<TAB><folder>) when the area's .claude/rules/.local.admin.md
+#              names another admin folder whose AREAS lists the area too (that admin's
+#              AREAS is read silently; an area has one admin). missing for AREAS
 #              when a row is malformed (a fourth field other than private included) or
 #              names a folder twice, or shape=hub has no AREAS; warn for AREAS without a
 #              row. No card is read.

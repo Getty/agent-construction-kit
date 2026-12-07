@@ -1,360 +1,357 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
-
-    - Several admins stand side by side as equals, each with its own AREAS;
-      an area has exactly one admin. /agent-setup in the home folder lists
-      every hub line and asks: continue in one admin, or build a new one
-      beside them. The admin and assistant-on-top proposal comes only while
-      no admin exists. An area's .local.admin.md naming another admin is
-      never overwritten: the user is told which admin has it and asked
-      whether it moves. ack-team check in an admin gives an areas row warn
-      when the area's .local.admin.md names another admin whose AREAS lists
-      it too.
-
-    - The admin can run a bulk job: one change in many areas under one yes
-      for its scope, as a fourth way of handing work to an area. It is the
-      one named exception to "never edit, commit or push in an area's
-      folder"; push, tag, release and publishing stay outside it, and
-      ack-team check runs before and after in each area. The new reference
-      more/admin-bulk-job.md holds the steps.
-
-    - Team building takes over general practice: a dispatcher beside the
-      domain specialists for a large application (it routes by owners and is
-      the only committer), the ADR-auditor method (numbers rise from 0001
-      and are never reused), hazards worded as mechanism, trap and fix,
-      settings.local.json, Codex agents, a live check of a briefed agent,
-      and an audit when a team already exists. The new reference
-      more/team-practice.md holds them; nothing in it is tied to one
-      maintainer's names.
-
-    - superpowers is no plugin dependency any more, so the kit loads
-      without it. Any active superpowers@* install counts. ack-doctor says
-      missing (exit 1) when there is none, with the marketplace line only
-      when claude-plugins-official is not added, and warns for a disabled
-      one and for two active ones from different marketplaces (keep the
-      widest scope, disable the narrower with --scope). /agent-machine and
-      /agent-setup offer to add the marketplace by its https URL and
-      install superpowers@claude-plugins-official on your yes, then you
-      type /reload-plugins; on a no there is no team. The project settings
-      enable superpowers@claude-plugins-official and ask first when another
-      superpowers is active. With 0.11.0 you do nothing.
+  - Several admins stand side by side as equals, each with its own AREAS;
+    an area has exactly one admin. /agent-setup in the home folder lists
+    every hub line and asks: continue in one admin, or build a new one
+    beside them. The admin and assistant-on-top proposal comes only while
+    no admin exists. An area's .local.admin.md naming another admin is
+    never overwritten: the user is told which admin has it and asked
+    whether it moves. ack-team check in an admin gives an areas row warn
+    when the area's .local.admin.md names another admin whose AREAS lists
+    it too. An admin under the assistant, as an AREAS row of it, is the
+    one exception, and only on your yes.
+  - The admin can run a bulk job: one change in many areas under one yes
+    for its scope, as a fourth way of handing work to an area. It allows
+    edits and local commits in the named areas; push, tag, release and
+    publishing always need their own yes. ack-team check runs before and
+    after in each area. The new reference more/admin-bulk-job.md holds
+    the steps.
+  - Team building takes over general practice: a dispatcher beside the
+    domain specialists for a large application (it routes by owners and is
+    the only committer), the ADR-auditor method (numbers rise from 0001
+    and are never reused), hazards worded as mechanism, trap and fix,
+    settings.local.json, Codex agents, a live check of a briefed agent,
+    and an audit when a team already exists. The new reference
+    more/team-practice.md holds them; nothing in it is tied to one
+    maintainer's names.
+  - superpowers is no plugin dependency any more, so the kit loads
+    without it. Any active superpowers@* install counts. ack-doctor says
+    missing (exit 1) when there is none, with the marketplace line only
+    when claude-plugins-official is not added, and warns for a disabled
+    one and for two active ones from different marketplaces (keep the
+    widest scope, disable the narrower with --scope). /agent-machine and
+    /agent-setup offer to add the marketplace by its https URL and
+    install superpowers@claude-plugins-official on your yes, then you
+    type /reload-plugins; on a no there is no team. The project settings
+    enable superpowers@claude-plugins-official and ask first when another
+    superpowers is active. With 0.11.0 you do nothing.
 
 0.11.0    2026-12-06 06:57:18Z
-    - First release, in the getty marketplace beside the other Getty plugins
-      at the same version. With git installed first: /plugin marketplace add
-      https://github.com/Getty/marketplace.git, then /plugin install
-      agent-construction-kit@getty in the user scope; Claude Code installs
-      skilletor and superpowers with it. The README walks through the start
-      without a Claude plan (SETUP-PROVIDER.md) and through updates. The
-      release candidates below are the test rounds that led here.
-    - Four commands, typed by you and never started by Claude on its own:
-      /agent-machine sets up the machine, /agent-setup builds a team for a
-      folder or, from the home folder, a team per area with an admin on top,
-      /agent-tune reviews past work of a team and only proposes changes,
-      /agent-feedback writes a redacted export of the kit's sessions that
-      stays on this machine.
-    - /agent-setup talks before it builds: a scan by names and dates, file
-      contents only after a yes per area, "This is what I understood" and
-      your yes, one question at a time through the question dialog, every
-      choice not taken with its reason, superpowers brainstorming and a short
-      plan, a list of proposed agents to tick. Nothing is written before the
-      yes to the plan.
-    - What a team gets: agents that name their skills, a project skill,
-      rules, a board (BOARD.md, or karr after a yes), the CLAUDE.md section
-      and a check of the result (ack-team check). Folders without code get a
-      reading check instead of tests, or the light form with one helper.
-      Topic cards (researcher, homelab, software, documents, Windows care and
-      more) shape the plan; the setup decisions and their reasons go into the
-      ACK file (.ack.md), never keys or client data.
-    - The home start: ack-survey lists what lies below the home folder by
-      names only, AREAS rows may be private, and the admin looks after this
-      computer. On Windows teams live under the profile, never in a OneDrive
-      folder, and each team can get a Start-menu entry (ack-machine
-      shortcut).
-    - Skills from outside: sources are shown (who, revision, licence) and
-      pinned before anything is installed; share/skill-index.yaml lists 13
-      collections read at a pinned commit, offered only for a named gap and
-      bound with skilletor add --path.
-    - Model providers: a starter claude_with_<name> per provider
-      (ack-wrappers, claude-with), definitions for twelve providers, OpenAI
-      through claude-code-proxy (ack-proxy), local model servers.
-      SETUP-PROVIDER.md sets one up for a person without a Claude account;
-      ack-wrappers later replaces it, keeping a .bak. Keys are never asked
-      for, read or shown.
-    - ack-doctor checks the machine and changes nothing; ack-repo reads a
-      folder, creates its repository and a copy on a second drive.
-    - The commands are TypeScript on Getty's shared Bun runtime: starters
-      from agent-bun-runtime 0.3.0, Bun 1.4.5. The first command downloads
-      Bun into ~/.getty with curl or wget and unpacks it with the first usable
-      of Info-ZIP unzip, bsdtar or python3; with none of them it stops with a
-      getty-bun: line naming them. The kit needs no Node.js or Python of its
-      own.
-    - Linux, macOS and Windows (with Git for Windows): the automated tests
-      pass on all three; live runs so far only on Linux.
+  - First release, in the getty marketplace beside the other Getty plugins
+    at the same version. With git installed first: /plugin marketplace add
+    https://github.com/Getty/marketplace.git, then /plugin install
+    agent-construction-kit@getty in the user scope; Claude Code installs
+    skilletor and superpowers with it. The README walks through the start
+    without a Claude plan (SETUP-PROVIDER.md) and through updates. The
+    release candidates below are the test rounds that led here.
+  - Four commands, typed by you and never started by Claude on its own:
+    /agent-machine sets up the machine, /agent-setup builds a team for a
+    folder or, from the home folder, a team per area with an admin on top,
+    /agent-tune reviews past work of a team and only proposes changes,
+    /agent-feedback writes a redacted export of the kit's sessions that
+    stays on this machine.
+  - /agent-setup talks before it builds: a scan by names and dates, file
+    contents only after a yes per area, "This is what I understood" and
+    your yes, one question at a time through the question dialog, every
+    choice not taken with its reason, superpowers brainstorming and a short
+    plan, a list of proposed agents to tick. Nothing is written before the
+    yes to the plan.
+  - What a team gets: agents that name their skills, a project skill,
+    rules, a board (BOARD.md, or karr after a yes), the CLAUDE.md section
+    and a check of the result (ack-team check). Folders without code get a
+    reading check instead of tests, or the light form with one helper.
+    Topic cards (researcher, homelab, software, documents, Windows care and
+    more) shape the plan; the setup decisions and their reasons go into the
+    ACK file (.ack.md), never keys or client data.
+  - The home start: ack-survey lists what lies below the home folder by
+    names only, AREAS rows may be private, and the admin looks after this
+    computer. On Windows teams live under the profile, never in a OneDrive
+    folder, and each team can get a Start-menu entry (ack-machine
+    shortcut).
+  - Skills from outside: sources are shown (who, revision, licence) and
+    pinned before anything is installed; share/skill-index.yaml lists 13
+    collections read at a pinned commit, offered only for a named gap and
+    bound with skilletor add --path.
+  - Model providers: a starter claude_with_<name> per provider
+    (ack-wrappers, claude-with), definitions for twelve providers, OpenAI
+    through claude-code-proxy (ack-proxy), local model servers.
+    SETUP-PROVIDER.md sets one up for a person without a Claude account;
+    ack-wrappers later replaces it, keeping a .bak. Keys are never asked
+    for, read or shown.
+  - ack-doctor checks the machine and changes nothing; ack-repo reads a
+    folder, creates its repository and a copy on a second drive.
+  - The commands are TypeScript on Getty's shared Bun runtime: starters
+    from agent-bun-runtime 0.3.0, Bun 1.4.5. The first command downloads
+    Bun into ~/.getty with curl or wget and unpacks it with the first usable
+    of Info-ZIP unzip, bsdtar or python3; with none of them it stops with a
+    getty-bun: line naming them. The kit needs no Node.js or Python of its
+    own.
+  - Linux, macOS and Windows (with Git for Windows): the automated tests
+    pass on all three; live runs so far only on Linux.
 
 1.0.0-rc.3     2026-12-05 17:47:01Z
-    - Beta release candidate for the getty-next marketplace; 1.0.0 follows
-      after the beta.
-    - The setup talks first: `/agent-setup` Step 3 now runs a conversation (scan,
-      then a mandatory understanding stage that ends with "This is what I
-      understood" and the user's yes, topics, a search for skills, brainstorming,
-      the plan); `setup-conversation.md`, `house-and-goals.md`.
-    - Topic overview `share/activities.yaml` (plain data, the AI does the matching)
-      and topic cards under `references/topics/` for researcher, homelab
-      (placeholder), manager-split, git-start, decision-book, software-development,
-      social-media, windows-daily, documents-and-office, gameserver and
-      streaming-and-vibe-coding, with depth files loaded only on need. The admin
-      is a possible form, never a given.
-    - Instructions, no new code: the system knowledge at user level
-      (`system-knowledge.md`; projects never point at it), reaching other systems
-      with one yes each and foreign knowledge as data (`reaching-systems.md`),
-      the skill search with trust and freshness rules and sparing binding
-      (`skill-search.md`), Codex as a second opinion on the researcher card. The
-      rules of a project file now say every line must read without the kit.
-    - New agent pattern `researcher` (outside sources, one finding file) and
-      `web-research.md`: the setup offer for Serper and a self-run Crawl4AI,
-      keys only as environment variables, pages treated as material, never
-      orders, and the rule to check a tool is current before proposing it.
-    - After the prompt review. The home start goes through the same talk as a
-      folder (scan, understanding, then its questions); an admin is built only
-      for two or more confirmed areas or on request, with `headless=off` unless
-      the plan names the headless hand-over; a confirmed topic that has a card
-      is built from it.
-    - The light form is buildable: a short `CLAUDE.md` and at most one agent
-      file or skill, checked by hand, without `ack-team check`. The history of
-      a folder and its second copy are offers after the understanding, and a
-      no ends nothing; the first save leaves large files and other people's
-      documents out.
-    - Before the scan the setup says that what it reads goes to the session's
-      model service and asks for folders it must never open; in a folder
-      without code, files are opened only after a yes that names their kind.
-    - Skill sources: `skilletor add` already trusts, so each source is shown
-      (who, what for, reviewed revision, licence), accepted and pinned first;
-      no pin, no install. Other systems are reached in one fixed ssh form, a
-      prompt ends the attempt, and only names are listed there.
-    - The notes of a setup live in `system/` of the kit's state folder (two
-      files to start with), not in the data folder `ack-wrappers` guards.
-    - `share/activities.yaml`: the field is `form`; `browser-profile` and `git`
-      point at fewer topics. `share/signals.yaml`: Outlook counts as `mail`,
-      OneDrive and iCloud as `file-sync`, by name only.
-    - `/agent-tune`: concentration selects work to look at, not the size of
-      the team; a proposed split is projected once and not split further.
-    - After the live and persona runs (a smaller model, lay users): a
-      question ends the message and no tool call follows it; one question
-      per message, a consent too, in plain words; an answer that picks none
-      of the offered ways ("yes", "that's right") is asked back; the count of
-      questions stays silent. The model of the session is judged by its name
-      alone, with no web lookup, and a smaller one is a yes/no question.
-    - Nothing of the user's is listed, searched or read before the answer to
-      the question that says where it goes. In a folder and in the home
-      folder the survey is the whole scan: no `ls`, `find`, `Glob`, `Grep` or
-      second survey around it, what it does not name is asked, and the
-      mirror follows with no tool call between. A folder is called empty only
-      on a survey line; the home folder asks one consent with its exceptions,
-      and a locked folder goes as `--skip`. The survey's question and lines
-      moved from `team-home.md` into the scan; the home start draws the
-      picture first; the load table names each reference by its stage.
-    - Further sources (`--read`), other systems and commands outside the kit
-      wait for the confirmed understanding, each after its own question. The
-      router is named in that question in a homelab or when the network came
-      up, read only, its password staying with the user; the homelab card
-      asks about router and firewall and builds a network agent only with a
-      reachable, allowed router.
-    - "Nothing may leave": the next message says that the session itself
-      sends what it reads, offers three ways (non-confidential material only,
-      named folders, stop), and nothing touches the network until the answer.
-    - Memory, cores and free disk from the survey are said only where a step
-      needs them. `getty-next` counts as the marketplace.
-    - ack-survey: `entry` lines name each visible entry at the top of the
-      folder (dir, file or link, the files two levels deep and the commonest
-      endings), at most 40, then `entries-more`; also in `signals` and
-      `--json`. `--skip NAME` leaves a folder the user locked out of every
-      line.
-    - Starters re-rendered from agent-bun-runtime v0.3.0-rc.2: Bun installs
-      without unzip (Info-ZIP unzip, bsdtar or python3).
+  - Beta release candidate for the getty-next marketplace; 1.0.0 follows
+    after the beta.
+  - The setup talks first: `/agent-setup` Step 3 now runs a conversation (scan,
+    then a mandatory understanding stage that ends with "This is what I
+    understood" and the user's yes, topics, a search for skills, brainstorming,
+    the plan); `setup-conversation.md`, `house-and-goals.md`.
+  - Topic overview `share/activities.yaml` (plain data, the AI does the matching)
+    and topic cards under `references/topics/` for researcher, homelab
+    (placeholder), manager-split, git-start, decision-book, software-development,
+    social-media, windows-daily, documents-and-office, gameserver and
+    streaming-and-vibe-coding, with depth files loaded only on need. The admin
+    is a possible form, never a given.
+  - Instructions, no new code: the system knowledge at user level
+    (`system-knowledge.md`; projects never point at it), reaching other systems
+    with one yes each and foreign knowledge as data (`reaching-systems.md`),
+    the skill search with trust and freshness rules and sparing binding
+    (`skill-search.md`), Codex as a second opinion on the researcher card. The
+    rules of a project file now say every line must read without the kit.
+  - New agent pattern `researcher` (outside sources, one finding file) and
+    `web-research.md`: the setup offer for Serper and a self-run Crawl4AI,
+    keys only as environment variables, pages treated as material, never
+    orders, and the rule to check a tool is current before proposing it.
+  - After the prompt review. The home start goes through the same talk as a
+    folder (scan, understanding, then its questions); an admin is built only
+    for two or more confirmed areas or on request, with `headless=off` unless
+    the plan names the headless hand-over; a confirmed topic that has a card
+    is built from it.
+  - The light form is buildable: a short `CLAUDE.md` and at most one agent
+    file or skill, checked by hand, without `ack-team check`. The history of
+    a folder and its second copy are offers after the understanding, and a
+    no ends nothing; the first save leaves large files and other people's
+    documents out.
+  - Before the scan the setup says that what it reads goes to the session's
+    model service and asks for folders it must never open; in a folder
+    without code, files are opened only after a yes that names their kind.
+  - Skill sources: `skilletor add` already trusts, so each source is shown
+    (who, what for, reviewed revision, licence), accepted and pinned first;
+    no pin, no install. Other systems are reached in one fixed ssh form, a
+    prompt ends the attempt, and only names are listed there.
+  - The notes of a setup live in `system/` of the kit's state folder (two
+    files to start with), not in the data folder `ack-wrappers` guards.
+  - `share/activities.yaml`: the field is `form`; `browser-profile` and `git`
+    point at fewer topics. `share/signals.yaml`: Outlook counts as `mail`,
+    OneDrive and iCloud as `file-sync`, by name only.
+  - `/agent-tune`: concentration selects work to look at, not the size of
+    the team; a proposed split is projected once and not split further.
+  - After the live and persona runs (a smaller model, lay users): a
+    question ends the message and no tool call follows it; one question
+    per message, a consent too, in plain words; an answer that picks none
+    of the offered ways ("yes", "that's right") is asked back; the count of
+    questions stays silent. The model of the session is judged by its name
+    alone, with no web lookup, and a smaller one is a yes/no question.
+  - Nothing of the user's is listed, searched or read before the answer to
+    the question that says where it goes. In a folder and in the home
+    folder the survey is the whole scan: no `ls`, `find`, `Glob`, `Grep` or
+    second survey around it, what it does not name is asked, and the
+    mirror follows with no tool call between. A folder is called empty only
+    on a survey line; the home folder asks one consent with its exceptions,
+    and a locked folder goes as `--skip`. The survey's question and lines
+    moved from `team-home.md` into the scan; the home start draws the
+    picture first; the load table names each reference by its stage.
+  - Further sources (`--read`), other systems and commands outside the kit
+    wait for the confirmed understanding, each after its own question. The
+    router is named in that question in a homelab or when the network came
+    up, read only, its password staying with the user; the homelab card
+    asks about router and firewall and builds a network agent only with a
+    reachable, allowed router.
+  - "Nothing may leave": the next message says that the session itself
+    sends what it reads, offers three ways (non-confidential material only,
+    named folders, stop), and nothing touches the network until the answer.
+  - Memory, cores and free disk from the survey are said only where a step
+    needs them. `getty-next` counts as the marketplace.
+  - ack-survey: `entry` lines name each visible entry at the top of the
+    folder (dir, file or link, the files two levels deep and the commonest
+    endings), at most 40, then `entries-more`; also in `signals` and
+    `--json`. `--skip NAME` leaves a folder the user locked out of every
+    line.
+  - Starters re-rendered from agent-bun-runtime v0.3.0-rc.2: Bun installs
+    without unzip (Info-ZIP unzip, bsdtar or python3).
 
 1.0.0-rc.2     2026-12-05 03:57:08Z
-    - Release candidate 2: superpowers dependency points at the built-in
-      marketplace anthropic-plugin-directory; rc.1 did not load on a fresh
-      account.
+  - Release candidate 2: superpowers dependency points at the built-in
+    marketplace anthropic-plugin-directory; rc.1 did not load on a fresh
+    account.
 
 1.0.0-rc.1     2026-12-05 03:38:03Z
-    - Release candidate for the getty-next marketplace; 1.0.0 follows after the
-      test round.
-    - superpowers is required: the kit declares it as a dependency of the
-      plugin (on Claude Code the kit does not load without it), ack-doctor
-      reports it on Claude Code as plugin:superpowers (missing is exit 1) and
-      on Codex and Hermes as plugin:superpowers:codex and :hermes, which only
-      warn (exit 0) that the brainstorming runs much worse; the setup offers
-      the install and goes on without it after a no. The team the kit builds
-      starts from a worker and a reviewer that use superpowers. Marketplace
-      note: Claude Code installs a dependency from another marketplace only
-      when the marketplace allows it (allowCrossMarketplaceDependenciesOn).
-    - ack-doctor: the tool:curl line is gone (the kit needs no curl of its
-      own; the getty-bun starter reports a missing downloader itself);
-      probe-local asks over HTTP itself. After this upgrade every existing
-      install reports kit-data warn once, since the starters' copy now covers bootstrap/ and dist/ as
-      well: running ack-wrappers install once again refreshes it.
-    - ack-survey gets a signals section, also alone as ack-survey signals
-      [--json]: the files in the home folder that say something about the
-      user (shell, tools, languages, hosts, cloud, editors, AI agents, project
-      roots), from the catalog share/signals.yaml, as existence, size and
-      date, with profiles and a list of what --read SOURCE would read. Keys,
-      tokens, .env files, password stores and browser profiles are never
-      opened or printed; the content of a source (ssh-hosts, git-remotes,
-      project-names, history) is read only after --read names it, and only
-      host names, project names and command names with counts come out. No
-      path through a symbolic link, no file with a second hard link and no file
-      that starts as a key is opened; history shows only built-ins and programs
-      on PATH and skips continuation lines and here-documents; a duplicate key
-      in the catalog is an error. New: hints (publisher, maintainer,
-      commercial) from the existence of registry logins and from the git
-      checkouts, --read registry-keys (registry host names of .npmrc,
-      .docker/config.json and gh/hosts.yml, never a value), --read env-names
-      (provider key variable names, with an offer of a claude-with wrapper per
-      provider), the owners of git remotes, whether Ollama is installed, and
-      memory, cores and free disk space.
-    - Agents name their skills in a top-level skills: list, which Claude Code
-      loads when it starts the agent; the team build writes it so, and the
-      briefing plugin is no longer a dependency. ack-team check reads that
-      list (block or inline) and prints an agent line per file and a skill
-      line per name, ok when the skill is in .claude/skills, in the home
-      folder's .claude/skills or in the plugin cache (plugin:skill), missing
-      when it is nowhere, since Claude Code skips an unknown name without a
-      word. An agent with a briefing: block, and a settings file that enables
-      briefing@, are missing lines; ack-doctor no longer asks for briefing.
-    - Add claude-with, the launcher behind every starter: it loads a provider
-      definition, finds the key, sets the environment and starts Claude Code.
-      Definitions ship for MiniMax, Moonshot AI Kimi, Ollama Cloud, Fireworks
-      AI and OpenAI through claude-code-proxy.
-    - Add ack-wrappers, which creates, tests and removes the starters
-      (claude_with_<name>), opens the key file in an editor, changes provider
-      values and adds starters for local model servers.
-    - Add ack-proxy, which reports on the claude-code-proxy behind the openai
-      provider, lists its models, checks the model slots and sets up a user
-      service on Linux.
-    - Add ack-doctor, a read-only check of the machine: Claude Code, git, the
-      plugins agent teams build on, optional tools and the installed starters.
-    - The kit works through three manual commands, which Claude never starts on
-      its own: /agent-machine, /agent-setup and /agent-tune (in full
-      /agent-construction-kit:agent-machine and so on). There is no single
-      skill and no entry question any more. /agent-machine sets up a machine
-      in plain questions (prerequisites, a starter per provider, OpenAI through
-      the proxy, local models) and ends by offering /agent-setup; its steps
-      are in references/machine.md of that command. A preset is loaded by
-      /agent-setup and /agent-machine.
-    - Find claude-code-proxy in ~/.local/bin and ~/bin when it is not on PATH
-      (or at ACK_PROXY_BIN); ack-proxy status and ack-doctor say so, and the
-      sign-in hints then carry the full path.
-    - ack-proxy check-slots checks the small-model slot too.
-    - ack-wrappers new-local tells you to pass --replace when the definition
-      is its own; ack-wrappers --help prints the whole header.
-    - ack-wrappers install reports "path pending" instead of "path missing"
-      once path-fix has added the directory to the shell profile.
-    - Build an agent team for a project with /agent-setup: it reads the
-      folder, asks what it could not read, shows a plan, and after a yes writes
-      the agents, the project skill, the rules, the board and the CLAUDE.md
-      section, checks the result and commits it.
-    - Add ack-repo: inspect reads a folder and changes nothing (git, branch,
-      remotes, tests, sibling projects, an existing team, accounts of git
-      services), init creates the repository, disk-remote puts a copy on a
-      second drive. A folder inside another repository, or below a home
-      folder kept in git, is reported as such and gets a repository of its
-      own with init --own; init and disk-remote never run on the home folder,
-      and disk-remote only on a repository of its own. A .git that git
-      refuses to read (dubious ownership, a broken link, an empty folder) is
-      reported with its reason, and init then writes nothing.
-    - Add ack-team check, which verifies a team: agent files, the skills they
-      name, rules, settings, board, CLAUDE.md, git (with the reason when git
-      refuses the repository). It reads agent frontmatter, skill folders (the
-      project, the home folder, the plugin cache for plugin:skill names) and
-      settings.json as text and parses no JSON.
-    - One install of agent-construction-kit brings skilletor too: the plugin
-      declares it as a dependency.
-    - Team setup finds installed and trusted source skills before authoring,
-      explains that managed skills are edited at their source then synced, and
-      offers an optional local or private collection without publishing it.
-    - Build teams from planned as well as existing work, selecting only the
-      capabilities each task needs. Each team has one OWNERS map; its project
-      texts tell agents to look a path up there (longest match, exact) before
-      work is handed out.
-    - Add /agent-tune: a manual, project-scoped, read-only
-      review of past assignments that reports evidence, uncertainty and
-      proposed routing changes without editing, publishing or installing.
-    - A board without installing anything: BOARD.md, a table per column. karr
-      is offered in the board question, recommended for a family of projects,
-      and installed after a yes.
-    - A preset (a skill with an answer sheet) can fix answers and add skills
-      per role; the team build installs the sources, bundles and skills it
-      names, not its starters: the hand-over points to /agent-machine for them.
-    - Teams for folders without code: a reading check instead of a test
-      command, no test-writer.
-    - ack-doctor checks that skilletor runs and prints its version; it asks
-      for neither Node.js nor Python 3.
-    - ack-doctor advises installing the program a failing skilletor names as
-      missing (Node.js) instead of updating the plugin; a plugin enabled only
-      in a project scope is not taken for enabled everywhere, and the advice
-      says where to enable it.
-    - Team texts follow the roles the plan chose: without a reviewer the main
-      agent checks before the commit, a card names a result and its delegated
-      steps sit below it, the reviewer reads git status and git diff HEAD, and
-      read-only roles are described as changing nothing, not as unable to write.
-    - ack-team check looks at OWNERS too: ok for a valid map, missing for one
-      that cannot be looked up, a warning without a map (teams made before
-      it have none).
-    - ack-wrappers test no longer hangs when claude ignores the TERM sent at
-      its timeout: after two seconds it gets KILL.
-    - In an admin folder, ack-team check reads AREAS (folder, kind, board per
-      tab-separated row) and prints an areas line per row: ok when the folder
-      is a git repository with agents and the board the row names, missing
-      otherwise, for a malformed table, or for shape=hub without AREAS, and a
-      warning when the table has no row.
-    - ack-wrappers install records the PID of the run that holds the data
-      lock: a lock whose holder is gone is taken at once, one held by a live
-      install is never taken; after ACK_LOCK_WAIT seconds (default 60) the
-      second install stops and names the lock.
-    - The bounded calls of ack-doctor, ack-team and ack-proxy stop what a
-      timed-out or interrupted command started, not only the command itself
-      (its process group; on Git for Windows the command alone).
-    - ack-proxy and the openai starter recognise claude-code-proxy by its
-      /healthz answer: another program on the proxy port ends with exit 5 and
-      a message to pick a free port, and is never stopped; ack-proxy status
-      shows it as not the proxy.
-    - ack-repo disk-remote carries branches, tags and karr's cards
-      (refs/karr) to the copy, on creation and on every later git push <name>;
-      it reports only what was pushed, and running it again on an older copy
-      adds the missing push lines.
-    - /agent-tune: every proposal to split a role names the failure, knowledge
-      gap, context conflict or bottleneck it fixes and the hand-over it costs;
-      a split that only redistributes work is shown as that.
-    - A team build with several presets asks when two of them set one key to
-      different values (or one source alias to different addresses), naming
-      both presets; list keys combine, and nothing is switched silently.
-    - Teams for folders without code derive the check from the result first
-      (every document there, sums and units agree, each claim sourced, open
-      exceptions shown), form points after, and a command where one measures.
-    - The README presents the product for a first-time reader (pitch, the first
-      team, a Status section) and states the current limits: skilletor needs
-      Node.js 18 or newer until its standalone binary is switched on. The
-      machine and team references say the same.
-    - Add ack-survey [DIR]: reports what lies below the home folder by names
-      only (platform, hub, projects with their last commit date and whether
-      they have a team, families, signals), and says "partial" when the time
-      bound ACK_SURVEY_WAIT (default 30 seconds) cuts it short. It opens no
-      file below DIR and changes nothing.
-    - ack-repo inspect names the home folder with a home line and reads
-      nothing further there.
-    - /agent-setup typed in the home folder runs hub mode: the survey with its
-      permission question, the questions in three blocks (work environment,
-      work, customers), the plan, then the build of the areas and the admin
-      with its AREAS table. The admin looks after this computer, on every
-      platform.
-    - The README names the home start first: /agent-setup builds from two
-      starts, the new section "Start in your home folder" walks through it,
-      the roadmap marks the admin done, and the commands list has an
-      ack-survey entry.
-    - The README says what the home start has proven: one real run on Linux,
-      with the macOS and Windows runs still open. The admin holds a card for
-      this computer on every platform; its subagents for the computer are on
-      the roadmap, listed once under the kind machine.
+  - Release candidate for the getty-next marketplace; 1.0.0 follows after the
+    test round.
+  - superpowers is required: the kit declares it as a dependency of the
+    plugin (on Claude Code the kit does not load without it), ack-doctor
+    reports it on Claude Code as plugin:superpowers (missing is exit 1) and
+    on Codex and Hermes as plugin:superpowers:codex and :hermes, which only
+    warn (exit 0) that the brainstorming runs much worse; the setup offers
+    the install and goes on without it after a no. The team the kit builds
+    starts from a worker and a reviewer that use superpowers. Marketplace
+    note: Claude Code installs a dependency from another marketplace only
+    when the marketplace allows it (allowCrossMarketplaceDependenciesOn).
+  - ack-doctor: the tool:curl line is gone (the kit needs no curl of its
+    own; the getty-bun starter reports a missing downloader itself);
+    probe-local asks over HTTP itself. After this upgrade every existing
+    install reports kit-data warn once, since the starters' copy now covers bootstrap/ and dist/ as
+    well: running ack-wrappers install once again refreshes it.
+  - ack-survey gets a signals section, also alone as ack-survey signals
+    [--json]: the files in the home folder that say something about the
+    user (shell, tools, languages, hosts, cloud, editors, AI agents, project
+    roots), from the catalog share/signals.yaml, as existence, size and
+    date, with profiles and a list of what --read SOURCE would read. Keys,
+    tokens, .env files, password stores and browser profiles are never
+    opened or printed; the content of a source (ssh-hosts, git-remotes,
+    project-names, history) is read only after --read names it, and only
+    host names, project names and command names with counts come out. No
+    path through a symbolic link, no file with a second hard link and no file
+    that starts as a key is opened; history shows only built-ins and programs
+    on PATH and skips continuation lines and here-documents; a duplicate key
+    in the catalog is an error. New: hints (publisher, maintainer,
+    commercial) from the existence of registry logins and from the git
+    checkouts, --read registry-keys (registry host names of .npmrc,
+    .docker/config.json and gh/hosts.yml, never a value), --read env-names
+    (provider key variable names, with an offer of a claude-with wrapper per
+    provider), the owners of git remotes, whether Ollama is installed, and
+    memory, cores and free disk space.
+  - Agents name their skills in a top-level skills: list, which Claude Code
+    loads when it starts the agent; the team build writes it so, and the
+    briefing plugin is no longer a dependency. ack-team check reads that
+    list (block or inline) and prints an agent line per file and a skill
+    line per name, ok when the skill is in .claude/skills, in the home
+    folder's .claude/skills or in the plugin cache (plugin:skill), missing
+    when it is nowhere, since Claude Code skips an unknown name without a
+    word. An agent with a briefing: block, and a settings file that enables
+    briefing@, are missing lines; ack-doctor no longer asks for briefing.
+  - Add claude-with, the launcher behind every starter: it loads a provider
+    definition, finds the key, sets the environment and starts Claude Code.
+    Definitions ship for MiniMax, Moonshot AI Kimi, Ollama Cloud, Fireworks
+    AI and OpenAI through claude-code-proxy.
+  - Add ack-wrappers, which creates, tests and removes the starters
+    (claude_with_<name>), opens the key file in an editor, changes provider
+    values and adds starters for local model servers.
+  - Add ack-proxy, which reports on the claude-code-proxy behind the openai
+    provider, lists its models, checks the model slots and sets up a user
+    service on Linux.
+  - Add ack-doctor, a read-only check of the machine: Claude Code, git, the
+    plugins agent teams build on, optional tools and the installed starters.
+  - The kit works through three manual commands, which Claude never starts on
+    its own: /agent-machine, /agent-setup and /agent-tune (in full
+    /agent-construction-kit:agent-machine and so on). There is no single
+    skill and no entry question any more. /agent-machine sets up a machine
+    in plain questions (prerequisites, a starter per provider, OpenAI through
+    the proxy, local models) and ends by offering /agent-setup; its steps
+    are in references/machine.md of that command. A preset is loaded by
+    /agent-setup and /agent-machine.
+  - Find claude-code-proxy in ~/.local/bin and ~/bin when it is not on PATH
+    (or at ACK_PROXY_BIN); ack-proxy status and ack-doctor say so, and the
+    sign-in hints then carry the full path.
+  - ack-proxy check-slots checks the small-model slot too.
+  - ack-wrappers new-local tells you to pass --replace when the definition
+    is its own; ack-wrappers --help prints the whole header.
+  - ack-wrappers install reports "path pending" instead of "path missing"
+    once path-fix has added the directory to the shell profile.
+  - Build an agent team for a project with /agent-setup: it reads the
+    folder, asks what it could not read, shows a plan, and after a yes writes
+    the agents, the project skill, the rules, the board and the CLAUDE.md
+    section, checks the result and commits it.
+  - Add ack-repo: inspect reads a folder and changes nothing (git, branch,
+    remotes, tests, sibling projects, an existing team, accounts of git
+    services), init creates the repository, disk-remote puts a copy on a
+    second drive. A folder inside another repository, or below a home
+    folder kept in git, is reported as such and gets a repository of its
+    own with init --own; init and disk-remote never run on the home folder,
+    and disk-remote only on a repository of its own. A .git that git
+    refuses to read (dubious ownership, a broken link, an empty folder) is
+    reported with its reason, and init then writes nothing.
+  - Add ack-team check, which verifies a team: agent files, the skills they
+    name, rules, settings, board, CLAUDE.md, git (with the reason when git
+    refuses the repository). It reads agent frontmatter, skill folders (the
+    project, the home folder, the plugin cache for plugin:skill names) and
+    settings.json as text and parses no JSON.
+  - One install of agent-construction-kit brings skilletor too: the plugin
+    declares it as a dependency.
+  - Team setup finds installed and trusted source skills before authoring,
+    explains that managed skills are edited at their source then synced, and
+    offers an optional local or private collection without publishing it.
+  - Build teams from planned as well as existing work, selecting only the
+    capabilities each task needs. Each team has one OWNERS map; its project
+    texts tell agents to look a path up there (longest match, exact) before
+    work is handed out.
+  - Add /agent-tune: a manual, project-scoped, read-only
+    review of past assignments that reports evidence, uncertainty and
+    proposed routing changes without editing, publishing or installing.
+  - A board without installing anything: BOARD.md, a table per column. karr
+    is offered in the board question, recommended for a family of projects,
+    and installed after a yes.
+  - A preset (a skill with an answer sheet) can fix answers and add skills
+    per role; the team build installs the sources, bundles and skills it
+    names, not its starters: the hand-over points to /agent-machine for them.
+  - Teams for folders without code: a reading check instead of a test
+    command, no test-writer.
+  - ack-doctor checks that skilletor runs and prints its version; it asks
+    for neither Node.js nor Python 3.
+  - ack-doctor advises installing the program a failing skilletor names as
+    missing (Node.js) instead of updating the plugin; a plugin enabled only
+    in a project scope is not taken for enabled everywhere, and the advice
+    says where to enable it.
+  - Team texts follow the roles the plan chose: without a reviewer the main
+    agent checks before the commit, a card names a result and its delegated
+    steps sit below it, the reviewer reads git status and git diff HEAD, and
+    read-only roles are described as changing nothing, not as unable to write.
+  - ack-team check looks at OWNERS too: ok for a valid map, missing for one
+    that cannot be looked up, a warning without a map (teams made before
+    it have none).
+  - ack-wrappers test no longer hangs when claude ignores the TERM sent at
+    its timeout: after two seconds it gets KILL.
+  - In an admin folder, ack-team check reads AREAS (folder, kind, board per
+    tab-separated row) and prints an areas line per row: ok when the folder
+    is a git repository with agents and the board the row names, missing
+    otherwise, for a malformed table, or for shape=hub without AREAS, and a
+    warning when the table has no row.
+  - ack-wrappers install records the PID of the run that holds the data
+    lock: a lock whose holder is gone is taken at once, one held by a live
+    install is never taken; after ACK_LOCK_WAIT seconds (default 60) the
+    second install stops and names the lock.
+  - The bounded calls of ack-doctor, ack-team and ack-proxy stop what a
+    timed-out or interrupted command started, not only the command itself
+    (its process group; on Git for Windows the command alone).
+  - ack-proxy and the openai starter recognise claude-code-proxy by its
+    /healthz answer: another program on the proxy port ends with exit 5 and
+    a message to pick a free port, and is never stopped; ack-proxy status
+    shows it as not the proxy.
+  - ack-repo disk-remote carries branches, tags and karr's cards
+    (refs/karr) to the copy, on creation and on every later git push <name>;
+    it reports only what was pushed, and running it again on an older copy
+    adds the missing push lines.
+  - /agent-tune: every proposal to split a role names the failure, knowledge
+    gap, context conflict or bottleneck it fixes and the hand-over it costs;
+    a split that only redistributes work is shown as that.
+  - A team build with several presets asks when two of them set one key to
+    different values (or one source alias to different addresses), naming
+    both presets; list keys combine, and nothing is switched silently.
+  - Teams for folders without code derive the check from the result first
+    (every document there, sums and units agree, each claim sourced, open
+    exceptions shown), form points after, and a command where one measures.
+  - The README presents the product for a first-time reader (pitch, the first
+    team, a Status section) and states the current limits: skilletor needs
+    Node.js 18 or newer until its standalone binary is switched on. The
+    machine and team references say the same.
+  - Add ack-survey [DIR]: reports what lies below the home folder by names
+    only (platform, hub, projects with their last commit date and whether
+    they have a team, families, signals), and says "partial" when the time
+    bound ACK_SURVEY_WAIT (default 30 seconds) cuts it short. It opens no
+    file below DIR and changes nothing.
+  - ack-repo inspect names the home folder with a home line and reads
+    nothing further there.
+  - /agent-setup typed in the home folder runs hub mode: the survey with its
+    permission question, the questions in three blocks (work environment,
+    work, customers), the plan, then the build of the areas and the admin
+    with its AREAS table. The admin looks after this computer, on every
+    platform.
+  - The README names the home start first: /agent-setup builds from two
+    starts, the new section "Start in your home folder" walks through it,
+    the roadmap marks the admin done, and the commands list has an
+    ack-survey entry.
+  - The README says what the home start has proven: one real run on Linux,
+    with the macOS and Windows runs still open. The admin holds a card for
+    this computer on every platform; its subagents for the computer are on
+    the roadmap, listed once under the kind machine.

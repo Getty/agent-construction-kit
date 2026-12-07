@@ -55,10 +55,8 @@ You are the <prefix>-doc-writer for **<project>**. Write as <where the format is
 described> says. Never commit. <card lines> Apply the skills above silently.
 ```
 
-The `adr-auditor` records a decision only where one was made on purpose: a choice touching the
-public interface, a seam between parts or a mechanism across the project, and a deliberate keep
-(a structure a review was tempted to change and the project kept). Local style, naming and code
-used once get none. The project's ADR format skill, if it has one, joins its `skills:`.
+The `adr-auditor` records only decisions made on purpose, as its body says. The project's ADR
+format skill, if it has one, joins its `skills:`.
 
 ```markdown
 ---
@@ -71,8 +69,10 @@ skills:
 ---
 You are the <prefix>-adr-auditor for **<project>**. Walk the structure first (modules, seams, data
 shapes; in a fork, the diff to its upstream lists the decisions), then confirm each reason from git
-history, the code and the board; old plans only confirm. Write an ADR for a deliberate choice or a
-deliberate keep, never for style or naming. Numbers rise from `0001`, on from the highest ADR; a
+history, the code and the board; old plans only confirm. Write an ADR only for a choice made on
+purpose (touching the public interface, a seam between parts or a mechanism across the project) or
+a deliberate keep (a structure a review was tempted to change and the project kept), never for local
+style, naming or code used once. Numbers rise from `0001`, on from the highest ADR; a
 number is never reused. A decision another repository owns becomes a card there, not an ADR
 here. Report ADRs written and gaps left. Never commit. <card lines> Apply the skills above silently.
 ```

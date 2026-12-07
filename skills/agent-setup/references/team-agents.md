@@ -1,7 +1,7 @@
 # Agents: capabilities, files and templates
 
 Each agent is `.claude/agents/<prefix>-<role>.md`: frontmatter routes and briefs it; its short
-body sets the lane. Skilletor provides/updates skills; the main invokes them while the agent's `skills:` list preloads them, never copy skill text.
+body sets the lane. Skilletor provides/updates skills; the main invokes them while the agent's `skills:` list preloads them (its first 32 names), never copy skill text.
 
 ## Contents
 
@@ -51,7 +51,7 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
   run checks, and read-only holds for every tool, shell and MCP included: no file, card or git state
   changes through it. The researcher gets `Edit, NotebookEdit`: it writes its finding file.
 - `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it
-  starts the agent. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
+  starts the agent, up to the first 32 names: a later one is not preloaded. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
   Claude Code skips an unknown name without a word. Beyond the base skills and `<prefix>-core`, an
   entry only for a named gap, usually none to two per agent ("Search and rate" in [skill-search.md](skill-search.md)).
 - Body: `You are the <prefix>-<role> for **<project>**.`, two or three sentences on lane, return

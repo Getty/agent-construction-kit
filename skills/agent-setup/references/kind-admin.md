@@ -2,8 +2,8 @@
 
 The admin is the team hub mode builds last, and only when the plan names one
 ([team-home.md](team-home.md), "The admin on top"): a folder steering its areas' teams, each in its
-own folder; admins stand side by side as equals, an area has exactly one. It follows the build order
-of [team-analysis.md](team-analysis.md), with this file's parts in place of a project's.
+own folder; by default admins stand side by side as equals, an area has exactly one. It follows the
+build order of [team-analysis.md](team-analysis.md), with this file's parts in place of a project's.
 
 ## Contents
 
@@ -27,8 +27,9 @@ A clear admin is enough; the assistant is only a proposal:
   `~/assistant`. Today it has a card for this computer's care, on every platform (updates, backup
   and disk encryption, disk space, toolchains, Claude Code and its plugins, `ack-doctor`); that care
   is a team the user builds later if they want, as an area (on Windows the team of its topic card, a
-  helper per problem). Both only on the user's yes to that proposal: the clear admin is then one
-  `AREAS` row of the assistant (kind `admin`), and this computer's card is the assistant's.
+  helper per problem). Both only on the user's yes to that proposal: then side by side as equal
+  admins, this computer's card the assistant's. The clear admin as an `AREAS` row of the assistant
+  (kind `admin`) is the one exception, only on the user's own yes to that, never the default.
 
 Either folder lies as "Where folders go" in team-home.md says, with a repository of its own.
 Its prefix is the folder's name; a clear admin's prefix is its field's name (`<lab>` for
@@ -38,7 +39,7 @@ change to a system only on the user's yes.
   area only by the four ways below and never spawns an area's agents: they start only in
   a session in their own folder, with that folder's rules and skills.
 - It never edits, commits or pushes in an area's folder, so that the area's team and its `OWNERS`
-  decide there: its one write there is a card (way 1). The one exception is the bulk job (way 4).
+  decide there: it writes there only a card (way 1), or edits and commits in a bulk job (way 4).
 - Its cards carry no customer data: "work on X" and the folder. The admin is where its areas meet;
   the details stay on the area's board.
 
@@ -50,18 +51,17 @@ with karr; `board` and `outside_input` are answered as for any team) is:
 `<!-- ack: shape=hub manager=none board=file committer=main outside_input=on headless=off -->`
 
 - `shape=hub`: `/agent-setup` here is hub mode, and `ack-team check` here checks `AREAS`.
-- `manager=none`: nothing steers it; `committer=main`: the session the user talks to commits, no
-  release manager.
+- `manager=none`: nothing steers it; `committer=main`: the main agent commits, no release manager.
 - `headless=off`; `headless=on` only when the plan names way 3 below: then build item 4
   installs `claude-headless` and `model-routing`, and the rules carry their line.
 
 Filled for the admin: `## Lanes` has the scout's row (a clear admin: its field's agents too).
 `## What the main agent does itself`: answers, `AREAS`, the board and the cards it hands to areas.
 `## Check and commits`: `ack-team check` is the check, since it holds each `AREAS` row to a finished
-team. `## Hazards` gains "Never edit, commit or push in an area's folder: that area's team and
-`OWNERS` decide there; the admin writes only a card, save a bulk job in the scope the user said yes
-to, never a push." `OWNERS` ([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`,
-`CLAUDE.md`, `OWNERS` and `.claude/` to `main`, a clear admin's field files to their agents.
+team. `## Hazards` gains "Never edit or commit in an area's folder, except in a bulk job (edits and
+local commits): its team and `OWNERS` decide there. Push, tag and release need their own yes."
+`OWNERS` ([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`, `CLAUDE.md`, `OWNERS`
+and `.claude/` to `main`, a clear admin's field files to their agents.
 
 `CLAUDE.md` gets team-rules.md's section and one line: "This folder <its own job> and steers
 the folders in `AREAS`; work for an area goes there as a card (skill `<prefix>-hub`)."
@@ -73,11 +73,12 @@ row per steered folder, one tab between the fields; blank and `#` lines are skip
 
 - `<folder>`: absolute, or `~/…` for a folder below the home folder (the kit writes `~/…`).
 - `<kind>`: one lowercase word; this version writes `software`, `family`, `no-code` (a folder
-  without code) or `admin` (a clear admin under the assistant). An existing team gets the kind its
-  rules header or files show.
+  without code) or `admin` (a clear admin under the assistant, the exception on the user's yes). An
+  existing team gets the kind its rules header or files show.
 - `<board>`: `file` or `karr`, the area's own board.
 - `private`, an optional fourth field: set it for customer, client, patient or staff data, or when
-  the user asks, and say why; the admin then reads only counts and dates there (the scout).
+  the user asks, and say why; the admin then reads only counts and dates there (the scout), and in a
+  bulk job under the user's yes the team's own files too.
 
 ```text
 # folder	kind	board	[private]
@@ -127,15 +128,14 @@ description: Use when work in the admin concerns this computer or an area: which
 
 # <prefix>: the admin
 
-This folder <its own job: this computer (<the platform>), or its field's systems> and steers
-the folders `AREAS` lists, one row each: folder, kind, board. Read `AREAS` for who is
-steered; never copy it.
+This folder <its own job: this computer (<the platform>), or its field's systems> and steers the
+folders `AREAS` lists, one row each: folder, kind, board. Read it, never copy it.
 
 ## Handing work to an area
 
-Never edit, commit or push in an area's folder but in a bulk job, nor start its agents here: its
-team, rules and `OWNERS` decide there. <The four ways of "Handing work to an area" in kind-admin.md,
-one line each, with this admin's board and folder; then "A bulk job" from more/admin-bulk-job.md.>
+Never edit or commit in an area's folder except in a bulk job, nor start its agents here: its team,
+rules and `OWNERS` decide there. <The four ways of "Handing work to an area" in kind-admin.md, one
+line each, with this admin's board and folder; then "A bulk job" from more/admin-bulk-job.md.>
 
 ## Gates
 

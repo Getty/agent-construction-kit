@@ -1742,11 +1742,11 @@ class SkillTest(Sandbox):
 
     def test_superpowers_is_installed_with_its_marketplace_named_and_listed_in_enabled_plugins(self):
         new = "superpowers@claude-plugins-official"
-        files = [README, ROOT / ".claude-plugin" / "plugin.json"] + sorted((ROOT / "skills").rglob("*.md"))
+        files = [README, ROOT / "SETUP-PROVIDER.md", ROOT / ".claude-plugin" / "plugin.json"] + sorted((ROOT / "skills").rglob("*.md"))
         for f in files:
             text = squash(read(f))
             # a bare install picks the marketplace by luck: always name it
-            self.assertNotRegex(text, r"claude plugin install superpowers(?!@claude-plugins-official)", f.name)
+            self.assertNotRegex(text, r"(?:claude plugin|/plugin) install superpowers(?!@claude-plugins-official)", f.name)
         for f in (MACHINE, README):
             self.assertIn("claude plugin install " + new, squash(read(f)), f.name)
         self.assertIn("enabledPlugins", squash(read(REFS / "team-rules.md")))
@@ -1776,9 +1776,16 @@ class SkillTest(Sandbox):
     def test_readme_install_block_has_no_superpowers_and_updates_name_the_old_install(self):
         text = read(README)
         block = re.search(r"## Install\n\n.*?```\n(.*?)```", text, re.S).group(1)
-        self.assertEqual(len(block.strip().splitlines()), 3, block)
-        self.assertNotIn("superpowers", block)
-        updates = squash(text.partition("\n## Updates")[2].partition("\n## ")[0])
+        self.assertEqual(block.strip().splitlines(), [
+            "/plugin marketplace add https://github.com/Getty/marketplace.git",
+            "/plugin install agent-construction-kit@getty",
+            "/reload-plugins"], block)
+        raw = text.partition("\n## Updates")[2].partition("\n## ")[0]
+        self.assertEqual(re.search(r"```\n(.*?)```", raw, re.S).group(1).strip().splitlines(), [
+            "claude plugin marketplace update getty",
+            "claude plugin update agent-construction-kit@getty",
+            "claude plugin update skilletor@getty"])
+        updates = squash(raw)
         for words in ("Coming from 0.11.0", "`anthropic-plugin-directory`", "there is nothing to do"):
             self.assertIn(words, updates)
 
@@ -2096,16 +2103,21 @@ class SkillTest(Sandbox):
 
     def test_the_bulk_job_is_the_named_exception_in_the_admin_prose_and_rules_template(self):
         admin = squash(read(REFS / "kind-admin.md"))
-        self.assertIn("It never edits, commits or pushes in an area's folder", admin)
-        self.assertIn("The one exception is the bulk job (way 4).", admin)
-        self.assertIn('the admin writes only a card, save a bulk job in the scope the user said yes to, '
-                      'never a push.', admin)
+        self.assertIn("Never edit or commit in an area's folder, except in a bulk job (edits and "
+                      "local commits): its team and `OWNERS` decide there. Push, tag and release "
+                      "need their own yes.", admin)
+        self.assertIn("Never edit or commit in an area's folder except in a bulk job, nor start "
+                      "its agents here", admin)
         self.assertIn("[more/admin-bulk-job.md](more/admin-bulk-job.md)", admin)
         self.assertIn("the one exception to the folder rule; never a push or tag", admin)
+        for old in ("save a bulk job", "but in a bulk job"):
+            self.assertNotIn(old, admin)
+        # push must not sit inside the exception: "edit, commit or push ... except in a bulk job"
+        self.assertNotRegex(admin, r"(?i)\bpush\b[^.]{0,60}\b(?:except|but)\b[^.]{0,20}bulk job")
 
     def test_the_bulk_job_text_holds_one_yes_for_its_scope_and_the_gates(self):
         text = squash(read(REFS / "more" / "admin-bulk-job.md"))
-        for words in ("the one exception to \"never edit, commit or push in an area's folder\"",
+        for words in ("the one exception to \"never edit or commit in an area's folder\"",
                       "only under one yes of the user, given for its scope",
                       "in which areas", "(this session itself in each area's folder, or a headless run there)",
                       "what it costs", "whether each area gets a local commit",
@@ -2117,6 +2129,39 @@ class SkillTest(Sandbox):
                       "This job's card holds one line per area: folder, check before and after",
                       "A failure stops only its own area, left as it is: report it, go on with the next"):
             self.assertIn(words, text)
+
+    def test_the_readme_bulk_job_paragraph_and_the_private_exception(self):
+        readme = squash(read(README))
+        for words in ("The one exception is a bulk job, one and the same change in several areas",
+                      "one yes from you covers its scope",
+                      "the admin checks each area's team before and after and notes one line per area on its card",
+                      "it never pushes, tags or publishes"):
+            self.assertIn(words, readme)
+        admin = squash(read(REFS / "kind-admin.md"))
+        self.assertIn("and in a bulk job under the user's yes the team's own files too", admin)
+
+    def test_the_links_in_readme_and_setup_provider_point_at_the_tag_v0_11_1(self):
+        for f in (README, ROOT / "SETUP-PROVIDER.md"):
+            text = read(f)
+            self.assertNotIn("v0.11.0", text.replace("Coming from 0.11.0", ""), f.name)
+            self.assertNotRegex(text, r"Getty/agent-construction-kit/(?:blob/|raw/)?v0\.11\.0", f.name)
+        self.assertIn("agent-construction-kit/v0.11.1/SETUP-PROVIDER.md", read(README))
+        sp = read(ROOT / "SETUP-PROVIDER.md")
+        self.assertIn("agent-construction-kit/v0.11.1/share/providers/", sp)
+        self.assertIn("agent-construction-kit/blob/v0.11.1/docs/setup-provider-more.md", sp)
+
+    def test_team_agents_names_the_32_skill_limit_and_not_that_claude_agent_loads_skills_itself(self):
+        agents = squash(read(REFS / "team-agents.md"))
+        self.assertIn("up to the first 32 names: a later one is not preloaded", agents)
+        self.assertIn("(its first 32 names)", agents)
+        for f in [README] + sorted((ROOT / "skills").rglob("*.md")):
+            self.assertNotIn("`claude --agent` loads its skills itself", squash(read(f)), f.name)
+
+    def test_team_practice_gives_the_coordinator_coordination_alone_and_labels_the_codex_evidence(self):
+        practice = squash(read(REFS / "more" / "team-practice.md"))
+        self.assertIn("a coordinator `kanban-issues-karr-coordination` alone", practice)
+        self.assertNotRegex(practice, r"coordinator[^`.]{0,30}`kanban-issues-karr-ticket`")
+        self.assertIn("This comes from Codex's source (`codex-rs/agent-roles`)", practice)
 
     def test_the_bulk_job_names_no_command_but_ack_team_check(self):
         text = read(REFS / "more" / "admin-bulk-job.md")

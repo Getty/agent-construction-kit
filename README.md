@@ -133,7 +133,7 @@ account there and an API key.
 1. Install git and Claude Code as in [Before you start](#before-you-start); skip the
    sign-in.
 2. Give the AI you already use (a chat is enough) the link
-   `https://raw.githubusercontent.com/Getty/agent-construction-kit/v0.11.0/SETUP-PROVIDER.md`
+   `https://raw.githubusercontent.com/Getty/agent-construction-kit/v0.11.1/SETUP-PROVIDER.md`
    with "Set me up by this file", or follow the file yourself.
 3. You end up with a starter `claude_with_<name>` in `~/.local/bin` (Windows:
    `%USERPROFILE%\.local\bin`) and a key file `~/.config/agent-construction-kit/<name>.env`
@@ -177,13 +177,14 @@ up starters for other model services.
 ## Start in your home folder
 
 For someone who works on several things on one computer. One `/agent-setup` talks through
-what you do here and builds a checked team in each area you confirm. For two or more
-areas, or when you ask for it, one folder steers them from the top. Where one area covers
-the rest (a homelab whose repositories serve it), that area's folder is the admin; where
-none does, it offers an `assistant` folder that keeps the list of your teams, passes work
-between them and holds a card for this computer. The assistant is optional. Agent folders
-and new project checkouts lie side by side directly in your home folder (it asks first if
-you keep projects somewhere, such as `~/dev`), never one repository inside another.
+what you do here and builds a checked team in each area you confirm. While there is no admin
+yet, for two or more areas or when you ask for it, one folder steers them from the top.
+Where one area covers the rest (a homelab whose repositories serve it), that area's folder
+is the admin; where none does, it offers an `assistant` folder that keeps the list of your
+teams, passes work between them and holds a card for this computer. The assistant is
+optional. Agent folders and new project checkouts lie side by side directly in your home
+folder (it asks first if you keep projects somewhere, such as `~/dev`), never one repository
+inside another.
 
 1. Open a terminal (on Windows: Windows Terminal or PowerShell) and start Claude Code in
    your home folder: `cd ~`, then `claude`.
@@ -230,18 +231,22 @@ helper for each problem that comes back), built like any other area. If one or m
 already exist, it lists their folders and asks: continue in one of them (start Claude in its
 folder, `cd assistant` or the admin's folder, then `claude`, and type `/agent-setup` there)
 or build a new admin beside them. Admins stand side by side as equals, each with its own
-`AREAS`; an area belongs to exactly one, and moving it to another admin asks you first. The
-admin never edits, commits or pushes in an area: work for an area goes there as a card, and
-you start Claude in that folder to have it done. The one exception is a bulk job, one and
-the same change in several areas (a new kit version, a retired plugin): one yes from you
-covers its scope, the admin checks each area's team before and after and notes one line per
-area on its card, and it never pushes, tags or publishes. What the look noticed and you did
-not confirm, or the kit does not build yet, becomes a card on the admin's board: from then
-on, start Claude in the admin's folder, and type `/agent-setup` there to add a team or
-refresh what is there; in any folder with a team the kit built, `/agent-setup` typed again
-asks first what to refresh, and `/agent-machine` does the same for the machine. In the home
-folder itself it asks no such question: the kit's starters alone are no earlier setup, since
-`/agent-machine` offers this start at its end.
+`AREAS`; an area belongs to exactly one, and moving it to another admin asks you first. An
+admin under another is an exception, only on your yes and never the default: where one
+area's folder is the admin (a homelab whose repositories serve it) and you also take the
+assistant, the two stand side by side unless you say the assistant steers that admin, as one
+of its `AREAS` rows. `harbor-admin` above is no admin, only an area with its own team: it
+has no `AREAS`. The admin never edits, commits or pushes in an area: work for an area goes
+there as a card, and you start Claude in that folder to have it done. The one exception is a
+bulk job, one and the same change in several areas (a new kit version, a retired plugin):
+one yes from you covers its scope, the admin checks each area's team before and after and
+notes one line per area on its card, and it never pushes, tags or publishes. What the look
+noticed and you did not confirm, or the kit does not build yet, becomes a card on the
+admin's board: from then on, start Claude in the admin's folder, and type `/agent-setup`
+there to add a team or refresh what is there; in any folder with a team the kit built,
+`/agent-setup` typed again asks first what to refresh, and `/agent-machine` does the same
+for the machine. In the home folder itself it asks no such question: the kit's starters
+alone are no earlier setup, since `/agent-machine` offers this start at its end.
 
 ## Your first team
 

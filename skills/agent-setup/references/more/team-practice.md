@@ -37,7 +37,8 @@ only on their yes. Commits stage files by path, so the local file stays out of t
 
 Codex reads its agents from `.codex/agents/*.toml` in the project (`~/.codex/agents/` for the
 user), one file per agent: `name`, `description` and `developer_instructions`, which carries what
-the body of a Claude Code agent file says. Write `name` with underscores (`<prefix>_worker`).
+the body of a Claude Code agent file says. This comes from Codex's source (`codex-rs/agent-roles`),
+not run on a host. Write `name` with underscores (`<prefix>_worker`).
 
 ## The live check of a briefed agent
 
@@ -47,7 +48,7 @@ behavioural: ask the agent a question only its preloaded skills answer (a comman
 `<prefix>-core`) and watch its tool calls. It answers without calling the `Skill` tool: its
 `skills:` loaded. It reaches for `Skill`: they did not; compare each name in its `skills:` with
 the skill folders and enabled plugins (the check's `skill` lines), and the plugins in
-`.claude/settings.json`.
+`.claude/settings.json`; Claude Code preloads only the first 32 names of the list.
 
 ## An existing team: what the check does not see
 
@@ -60,9 +61,8 @@ Report each finding with its file first; edit only after the user's yes, file by
 - A doc-writer briefed with a whole release skill only for the documentation format: brief the
   skill that describes the format instead.
 - With karr, the old `kanban-issues-karr-cli`: a working role gets `kanban-issues-karr-ticket`, a
-  coordinator `kanban-issues-karr-coordination` plus `kanban-issues-karr-ticket` when it also works
-  a card it is handed; one that only reads keeps `-coordination` alone ("Its skills and its rule"
-  in [team-board.md](../team-board.md)).
+  coordinator `kanban-issues-karr-coordination` alone: it is read-only, and work on a card goes to a
+  working role ("Its skills and its rule" in [team-board.md](../team-board.md)).
 - A project rules file that repeats a skill or a house rule: cut it to what differs in this
   project; a point that holds only here goes to its Hazards.
 - A read-only release checker: the pattern is the release-manager ([team-agents.md](../team-agents.md));
