@@ -97,7 +97,8 @@ offers the install again.
 ## Uninstall
 
 Removing the kit takes a few steps, among them its starters, folders and shell line, the
-proxy service (Linux), the Start-menu entries (Windows), the plugin and skilletor:
+proxy service (Linux), the Start-menu entries (Windows), the plugin, and skilletor if no
+team uses it any more:
 [Remove everything](docs/install.md#remove-everything).
 
 ## License
