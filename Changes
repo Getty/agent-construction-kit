@@ -13,7 +13,8 @@ Revision history for agent-construction-kit
     not locks, and there is no hook by default. The homelab ask list goes
     by destructive patterns per system. ack-team check gains a guard
     line, warn only; it reads the top-level permissions object, counts a
-    Read rule for the file .env and one for the folder .ssh only inside
+    Read rule for the file .env and one for the folder .ssh, also as a
+    glob that covers them (.env*, ~/.ssh/**), only inside
     permissions.deny (a Read(!...) negation and names like .envrc do not
     count), and warns when no settings file has an ask list. The new
     reference more/team-guard.md holds both lists and names the forms

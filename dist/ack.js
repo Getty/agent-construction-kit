@@ -3789,8 +3789,8 @@ function permRules(text, list) {
   }
   return out;
 }
-var ENV_RULE = /^Read\((?!!)(?:[^)]*\/)?\.env(?:\.[^)/]*)?\)$/;
-var SSH_RULE = /^Read\((?!!)(?:[^)]*\/)?\.ssh(?:\/[^)]*)?\)$/;
+var ENV_RULE = /^Read\((?!!)(?:[^)]*\/)?\*?\.env(?:\*|\.[^)/]*)?\)$/;
+var SSH_RULE = /^Read\((?!!)(?:[^)]*\/)?\.ssh\*?(?:\/[^)]*)?\)$/;
 function segments(path, strict) {
   const out = [];
   for (const seg of path.split("/")) {

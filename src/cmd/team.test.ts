@@ -703,6 +703,26 @@ describe("pinned answers", () => {
       }
     });
 
+    test("guard: a glob that covers .env or .ssh counts as the rule, a look-alike name beside it does not (c89)", () => {
+      const d = team();
+      const ok = [["guard", "ok", ".claude/settings.json", ""]];
+      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
+      for (const env of ["Read(.env*)", "Read(./.env*)", "Read(**/.env*)", "Read(*.env)", "Read(**/*.env)"]) {
+        settings(d, `{"permissions": {"deny": ["${env}", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
+        expect(rows(d, "guard"), env).toEqual(ok);
+      }
+      for (const ssh of ["Read(~/.ssh/**)", "Read(**/.ssh/*)", "Read(~/.ssh*)", "Read(**/.ssh*)"]) {
+        settings(d, `{"permissions": {"deny": ["Read(.env)", "${ssh}"], ${ASK}}}\n`, null);
+        expect(rows(d, "guard"), ssh).toEqual(ok);
+      }
+      for (const deny of ['"Read(.envrc)", "Read(~/.ssh/**)"', '"Read(.envrc)", "Read(**/.ssh*)"',
+        '"Read(.env*)", "Read(/etc/.sshd_config)"', '"Read(.env)", "Read(/etc/.sshd_config)"',
+        '"Read(!.env*)", "Read(~/.ssh/**)"', '"Read(.env)", "Read(!~/.ssh/**)"']) {
+        settings(d, `{"permissions": {"deny": [${deny}], ${ASK}}}\n`, null);
+        expect(rows(d, "guard"), deny).toEqual(warn);
+      }
+    });
+
     test("guard: no ask list in permissions warns with both sentences, an ask array elsewhere does not count (c88)", () => {
       const d = team();
       const deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]';

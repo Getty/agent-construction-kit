@@ -781,6 +781,33 @@ class TeamTest(TeamBase):
                            '"Read(~/.ssh/**)"], ' + ASK + '}}\n')
         self.one(r, "guard", "warn", ".claude/settings.json")
 
+    # ---- c89: a glob that covers .env or .ssh counts as the rule again
+
+    ENV_GLOBS = ("Read(.env*)", "Read(./.env*)", "Read(**/.env*)", "Read(*.env)", "Read(**/*.env)")
+    SSH_GLOBS = ("Read(~/.ssh/**)", "Read(**/.ssh/*)", "Read(~/.ssh*)", "Read(**/.ssh*)")
+
+    def test_guard_counts_every_glob_form_of_the_env_rule(self):
+        d = self.team()
+        for env_rule in self.ENV_GLOBS:
+            r = self.guard_run('{"permissions": {"deny": ["%s", "Read(~/.ssh/**)"], %s}}\n'
+                               % (env_rule, ASK), d=d)
+            self.one(r, "guard", "ok", ".claude/settings.json")
+
+    def test_guard_counts_every_glob_form_of_the_ssh_rule(self):
+        d = self.team()
+        for ssh_rule in self.SSH_GLOBS:
+            r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
+                               % (ssh_rule, ASK), d=d)
+            self.one(r, "guard", "ok", ".claude/settings.json")
+
+    def test_guard_warns_when_a_glob_rule_stands_beside_a_look_alike_name(self):
+        d = self.team()
+        for deny in ('"Read(.envrc)", "Read(~/.ssh/**)"', '"Read(.envrc)", "Read(**/.ssh*)"',
+                     '"Read(.env*)", "Read(/etc/.sshd_config)"', '"Read(.env)", "Read(/etc/.sshd_config)"',
+                     '"Read(!.env*)", "Read(~/.ssh/**)"', '"Read(.env)", "Read(!~/.ssh/**)"'):
+            r = self.guard_run('{"permissions": {"deny": [%s], %s}}\n' % (deny, ASK), d=d)
+            self.one(r, "guard", "warn", ".claude/settings.json")
+
     # ---- c88: the ask list
 
     def test_guard_warns_without_an_ask_list_and_names_both_sentences(self):
