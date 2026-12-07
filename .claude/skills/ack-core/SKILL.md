@@ -1,64 +1,50 @@
 ---
 name: ack-core
-description: "Use when working in agent-construction-kit: its layout, the test command and its traps, how the scripts, the skill text and the tests depend on each other, commit and Changes style."
+description: "Use when working in agent-construction-kit: the test commands and their traps, how the scripts, the skill text and the tests depend on each other, commit, Changes and release path."
 ---
 
-# agent-construction-kit: what is true here
+# agent-construction-kit: what the code does not tell you
 
-A Claude Code plugin that sets up a machine and a repository for agent teams
-(`README.md`). The scripts do the work; the skill tells Claude when to run which one.
+## Build and check
 
-## Layout
+- `dist/ack.js` is committed and must be rebuilt (`bun run build`) with every change under `src/`;
+  `bun run check-dist` fails when it is stale (`scripts/check-dist.ts`, `.claude/rules/ack-rules.md`).
+- `check-dist` refuses any Bun but the pinned `gettyBun.bunVersion`: another version builds other
+  bytes (`scripts/check-dist.ts`, `package.json`).
+- `bun run check` is typecheck, `bun test --timeout=30000 ./src/`, `check-dist`, `check-starters`;
+  run `bun install --frozen-lockfile` first (`package.json`, `.github/workflows/ci.yml`).
 
-- `src/` (TypeScript on getty-bun, `src/cmd/*.ts` one per command, `src/lib/` shared, `*.test.ts`
-  Bun tests) is bundled to `dist/ack.js` (`bun run build`; `bun run check-dist` fails when it is
-  stale); `bootstrap/getty-bun.sh` and `.ps1` are the starters that run it; `package.json`
-  pins Bun (`gettyBun.bunVersion`).
-- `bin/`: the commands `ack-doctor`, `ack-wrappers`, `ack-proxy`, `ack-repo`, `ack-team`,
-  `ack-survey`: bash shims that start `dist/ack.js`. Each starts with a comment header: usage,
-  the lines it prints, its exit codes.
-- `share/lib.sh`: the bash original of the library; no shim sources it any more, the tests
-  use it as the oracle of `src/lib` and `ack-wrappers install` copies it into the starters' data
-  folder; `share/claude-with`: the launcher behind every `claude_with_<name>`
-  starter; `share/providers/*.conf`: one provider definition each.
-- `skills/agent-setup`, `skills/agent-machine`, `skills/agent-tune`, `skills/agent-feedback`:
-  the four commands (SKILL.md each, `disable-model-invocation`); `references/*.md`: opened only
-  when a step names it (`references/more/`: only from the reference that needs it); the rules
-  of talking shared by all four: `agent-setup/references/talking.md`.
-- `tests/`: Python `unittest`, one `test_*.py` per command plus `test_skill.py`;
-  `tests/helpers.py` (`Sandbox`: a fresh HOME with a space in its name, a fake `claude`
-  first on PATH); `tests/fake/`: fake `claude` and `skilletor`.
-- `.claude-plugin/plugin.json`: the manifest; `.github/workflows/ci.yml`: the tests on
-  Ubuntu, macOS and Windows, in bash.
-- `.superpowers/` (gitignored): plans and reviews of earlier stages; history, not rules.
+## Python tests
 
-## Output contract of the commands
+- The check that gates a card: `python3 -m unittest discover -s tests -v` (`CLAUDE.md`,
+  `.claude/rules/ack-rules.md`).
+- One file: `python3 -m unittest discover -s tests -p 'test_team.py' -v`;
+  `python3 -m unittest tests.test_team` fails, the tests import `helpers` from `tests/`
+  (`tests/test_team.py`).
+- CI calls `python`, not `python3`: Windows has no `python3` name (`.github/workflows/ci.yml`).
+- Without PyYAML, `tests/test_skill_index.py` skips its parse check; CI installs it
+  (`.github/workflows/ci.yml`).
+- `tests/test_skill.py` binds the skill text, `README.md`, `docs/*.md` and the scripts: a change to
+  a script's output or to the text needs both sides in one card (`.claude/rules/ack-rules.md`,
+  `tests/test_skill.py`).
+- A green Linux run says nothing about macOS or Windows; those run in CI only after a push to
+  `review/<topic>` (`.claude/rules/ack-rules.md`).
 
-Every command prints one finding per line, fields separated by tabs; a non-zero exit is
-an answer, not a crash (`SKILL.md`, "Running the commands"). The skill text names these
-line names, statuses and exit codes, and the references document each.
+## Shell and the bash original
 
-## Tests
+- Bash 3.2 is the floor for the shims in `bin/` and `share/claude-with` only; the commands are
+  TypeScript (`CLAUDE.md`, `.claude/rules/ack-rules.md`).
+- `share/lib.sh` is no shim's source, yet stays: `tests/fixtures/lib/gen.sh` takes the expected
+  answers of `src/lib` from it, and `ack-wrappers install` copies it into the data folder
+  (`tests/fixtures/lib/gen.sh`, `tests/test_wrappers.py`).
 
-- Bun side: `bun run check` (typecheck, `bun test --timeout=30000 ./src/`, `check-dist`,
-  `check-starters`); needs `bun install --frozen-lockfile` once, with the pinned Bun.
-- All: `python3 -m unittest discover -s tests -v` (`CLAUDE.md`). CI calls `python`, not
-  `python3`, since Windows has no `python3` name (`ci.yml`).
-- One file: `python3 -m unittest discover -s tests -p 'test_team.py' -v`.
-  `python3 -m unittest tests.test_team` fails: the tests import `helpers` from `tests/`.
-- `tests/test_skill.py` reads the skill, the references and `README.md` against the
-  scripts: every command, option, line name and exit code the text names must exist in a
-  script's output or header, links must resolve, the references stay short, and nothing
-  about one person or machine may appear. A change to a script's output or to the text
-  needs both sides in one card.
-- A test that needs a platform says so with `skipIf`/`skipUnless`; a green Linux run says
-  nothing about macOS or Windows.
+## Commits, `Changes`, releases
 
-## Commits and `Changes`
-
-- Summary line imperative or `<component>: <what>` (`ack-team check: ...`, `Team
-  references: ...`), as `git log` shows; every commit ends with a `Co-Authored-By` line
-  naming the model that did the work.
-- `Changes`: entries under `{{$NEXT}}` until a release; `plugin.json` carries no
-  `version`, the version comes from the commit (`CLAUDE.md`).
-- No tags yet; a release is the user's decision.
+- Summary line `<component>: <what>` or imperative; a board move is `BOARD.md: c<n> to Done with
+  <hash>`; every commit ends with a `Co-Authored-By` line naming the model (`git log`).
+- `Changes` keeps entries under `{{$NEXT}}` until a release; `.claude-plugin/plugin.json` carries no
+  `version`, it comes from the commit (`CLAUDE.md`).
+- A release is one commit `Release <version>: <what>` plus a tag `v<version>`, as for v0.11.0 and
+  v0.11.1 (`git log`, `git tag`).
+- Tags, releases and pushes to `main` wait for the user's word; reviewed commits may go to
+  `review/<topic>` on `origin` unasked (`.claude/rules/ack-rules.md`).

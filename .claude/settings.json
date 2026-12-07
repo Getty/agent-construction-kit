@@ -1,4 +1,16 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(.env)", "Read(.env.*)", "Read(!.env.example)",
+      "Read(*.pem)", "Read(*.key)",
+      "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.netrc)", "Read(~/.npmrc)"
+    ],
+    "ask": [
+      "Bash(rm -*)", "Bash(/bin/rm *)", "Bash(bash -c *)", "Bash(find * -delete*)",
+      "Bash(git push *)", "Bash(git * push *)", "Bash(git reset --hard*)", "Bash(git clean *)",
+      "Bash(sudo *)", "Bash(npm publish*)", "Bash(sh)", "Bash(bash)"
+    ]
+  },
   "enabledPlugins": {
     "skilletor@getty": true,
     "superpowers@claude-plugins-official": true

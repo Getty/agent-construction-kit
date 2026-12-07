@@ -2,6 +2,7 @@
 name: ack-test-writer
 description: "Writes and extends agent-construction-kit tests under `tests/`: new tests, a test that shows a bug, the tests a card asks for. Leaves the code under test to the workers; never commits."
 model: sonnet
+disallowedTools: Agent
 skills:
   - ack-core
   - superpowers:test-driven-development

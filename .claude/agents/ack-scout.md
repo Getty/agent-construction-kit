@@ -2,7 +2,7 @@
 name: ack-scout
 description: "Reads and searches agent-construction-kit and reports what it finds, with file and line: where something is, how it works, what is missing. Changes nothing."
 model: haiku
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent
 skills:
   - ack-core
 ---

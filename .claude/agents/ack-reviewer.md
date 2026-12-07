@@ -2,7 +2,7 @@
 name: ack-reviewer
 description: "Reviews a finished agent-construction-kit job against its card and the conventions and runs the tests itself. Reports a verdict and findings with file and line; changes nothing."
 model: opus
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent
 skills:
   - ack-core
   - superpowers:verification-before-completion
