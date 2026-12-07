@@ -42,7 +42,7 @@ upgrade's current time is not evidence of first adoption. It counts toward the 7
 Every line written into a project reads without this kit: no host, service or answer about
 the user's system that is not the project's own, and no pointer to the kit's own knowledge
 ([system-knowledge.md](system-knowledge.md)); a decision that is the project's own is written
-here in the project's words. Always write "With superpowers" on Claude Code: superpowers is required there, so the section does not depend on an `ack-doctor` run (Codex or Hermes without superpowers: leave the section out); the board section is in [team-board.md](team-board.md).
+here in the project's words. Always write "With superpowers" on Claude Code: superpowers is there once Step 1 ran, since no team is built without it, so the section does not depend on an `ack-doctor` run (Codex or Hermes without superpowers: leave the section out); the board section is in [team-board.md](team-board.md).
 
 ```markdown
 <!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off -->
@@ -143,12 +143,12 @@ as written); none yet: create it. `<marketplace>` is the name in `ack-doctor`'s 
 
 Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directory`) needs its marketplace in
 `extraKnownMarketplaces`; `claude-plugins-official` is not built in. A plugin whose skills an agent names goes into
-`enabledPlugins`. Installed under the old name: `claude plugin install superpowers@claude-plugins-official` in the same
-scope, then `claude plugin uninstall superpowers@anthropic-plugin-directory`; the `enabledPlugins` key here moves to the new
-name. No `permissions` lists: they make Claude ask at every other step; keep the user's. One named exception: where agents
-reach other systems (a homelab, a server's admin), a short `ask` list, named in the plan, so these always wait for the
-user's click: `"permissions": { "ask": ["Bash(ssh:*)", "Bash(docker:*)", "Bash(reboot:*)", "Bash(systemctl:*)",
-"Bash(qm:*)", "Bash(pct:*)"] }`. `disallowedTools` in an agent takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
+`enabledPlugins`: so Claude Code offers superpowers itself once the folder is trusted. superpowers already active from
+another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently. No
+`permissions` lists: they make Claude ask at every other step; keep the user's. One named exception: where agents reach
+other systems (a homelab, a server's admin), a short `ask` list, named in the plan, so these always wait for the user's
+click: `"permissions": { "ask": ["Bash(ssh:*)", "Bash(docker:*)", "Bash(reboot:*)", "Bash(systemctl:*)", "Bash(qm:*)",
+"Bash(pct:*)"] }`. `disallowedTools` in an agent takes only editing tools (a researcher: `Edit`, `NotebookEdit`).
 
 ## The section in `CLAUDE.md`
 

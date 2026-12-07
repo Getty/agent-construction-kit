@@ -188,8 +188,8 @@ In that session:
 ```
 
 Install it in the user scope (the kit works across folders): if Claude Code asks, pick that; in a terminal
-`claude plugin install agent-construction-kit@getty --scope user`. If `/agent-machine` does not appear:
-`/plugin marketplace add anthropics/claude-plugins-official` if missing, `/plugin install superpowers@claude-plugins-official`, `/reload-plugins`.
+`claude plugin install agent-construction-kit@getty --scope user`. superpowers is not part of this install:
+`/agent-machine` checks for it and sets it up after a yes (any superpowers already there counts).
 
 ## 5. `/agent-machine`
 

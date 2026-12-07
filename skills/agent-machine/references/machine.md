@@ -7,7 +7,7 @@ Its step 2 below says which of steps 3 and 4 apply.
 ## Contents
 
 - 1. Prerequisites: the `ack-doctor` lines and their fixes (skilletor included)
-- superpowers: required, on Claude Code, Codex and Hermes
+- superpowers: checked and set up, on Claude Code, Codex and Hermes
 - 2. Starters for other services
 - 3. OpenAI with a ChatGPT subscription
 - 4. Local models
@@ -25,36 +25,40 @@ and offer the optional ones each in its own message (other statuses:
 | `plugin:skilletor` | `claude plugin install skilletor@<marketplace>`, `<marketplace>` the name the line `marketplace:getty` says is configured (`getty`) |
 | `git` | macOS: `xcode-select --install`. Linux: the user runs `sudo apt install git` (or their system's equivalent) in a terminal window, as it asks for their password |
 | `claude` | not on PATH: Claude Code's installer, below the table |
-| `plugin:superpowers` (required) | `claude plugin install superpowers@claude-plugins-official`: planning, brainstorming, test-first work, review; see "superpowers" below |
+| `plugin:superpowers` (required for a team) | `claude plugin install superpowers@claude-plugins-official`, its marketplace first if missing: planning, brainstorming, test-first work, review; see "superpowers" below |
 | `plugin:superpowers:codex`, `plugin:superpowers:hermes` (only when that harness is installed; a warning) | no stop, exit 0: `codex plugin add superpowers@openai-curated-remote` / `hermes plugins install obra/superpowers --enable`, after a yes |
 | `plugin:mattpocock-skills` (optional) | `claude plugin install mattpocock-skills@claude-plugins-official`: a few extra skills for design words; the team builds without it |
 
 Claude Code's installer: `curl -fsSL https://claude.ai/install.sh | bash`; on Windows
 `powershell -Command "irm https://claude.ai/install.ps1 | iex"`. Re-run `ack-doctor` until
-no required line is `missing`. New plugins work once the user types `/reload-plugins`, or
-in the next Claude Code session; the setup goes on now. `kit-data` `warn` (the starters
+no required line is `missing`, but for a no to superpowers ("superpowers" below). New
+plugins work once the user types `/reload-plugins`, or in the next Claude Code session;
+the setup goes on now. `kit-data` `warn` (the starters
 run an old copy): `install` one starter a `wrapper:` line shows, with its permissions.
 `wrapper:<name>` `warn` (the starter `SETUP-PROVIDER.md` had written): step 2 installs that
 service, and `install` replaces it.
 
 ## superpowers
 
-Building a team and brainstorming need the plugin superpowers. There is no reduced version
-of the kit's own: on Claude Code it is a hard requirement (`plugin.json` `dependencies`, and
-`ack-doctor` says `missing`, exit 1); on Codex and Hermes `ack-doctor` only warns, loudly
-("without it the brainstorming runs much worse"), with the install command, exit 0.
+Building a team and brainstorming need the plugin superpowers. The kit loads without it and
+checks for it as for its runtime: on Claude Code `ack-doctor` says `missing` (exit 1); on
+Codex and Hermes it only warns, loudly ("without it the brainstorming runs much worse"),
+with the install command, exit 0. Any active superpowers counts, from any marketplace (an
+`id` `superpowers@<any>`, enabled): with one there, never propose a second.
 Offer it with its purpose ("The team is planned and checked with a free add-on for Claude
 Code, superpowers. May I install it? I recommend yes."), install it only after a yes. On
-Claude Code a no means the kit cannot load: say so and stop. On Codex and Hermes a no means
-go on without it: say honestly what is missing; the warning comes back on every run until it
-is installed. mattpocock-skills is an extra:
+Claude Code a no leaves the kit loaded and the machine setup goes on, but `/agent-setup`
+builds no team and brainstorms nothing without it: say so honestly and build no team. On
+Codex and Hermes a no means go on without it: say honestly what is missing; the warning
+comes back on every run until it is installed. mattpocock-skills is an extra:
 offer it after, never instead of superpowers, and the build never waits for it. The rule
 "With superpowers" in the project rules is written on Claude Code without looking at a
-`plugin:superpowers` line; on Codex or Hermes without superpowers it is left out.
+`plugin:superpowers` line (no team is built there without it); on Codex or Hermes without
+superpowers it is left out.
 
 | Harness | Install | Check (read the JSON; the exit code is 0 also when it is absent). Not run on a host unless marked: the Codex and Hermes forms come from their documentation and source |
 |---|---|---|
-| Claude Code | `claude plugin install superpowers@claude-plugins-official`, then `/reload-plugins` (without that marketplace, first `claude plugin marketplace add anthropics/claude-plugins-official`) | `claude plugin list --json`: an `id` starting `superpowers@`, `enabled` true |
+| Claude Code | below the table: its marketplace only if missing, then the install, then `/reload-plugins` | `claude plugin list --json`: an `id` starting `superpowers@` (any marketplace), `enabled` true |
 | Codex | `codex plugin add superpowers@openai-curated-remote`, or the app, Plugins | `codex plugin list --json`: `installed[]` with `name` `superpowers`, `enabled` true; Codex has no dependency field, so nothing enforces it |
 | Hermes | `hermes plugins install obra/superpowers --enable`, then new sessions | `hermes plugins list --json`: `name` `superpowers`, `status` `enabled`; `requires_plugins` only warns in a log |
 
@@ -63,23 +67,19 @@ name as a skill call). On Hermes call it explicitly, `skill_view("superpowers:br
 (fall back to `read_file` on its `SKILL.md`): its start text is lost when the first turn is
 compacted. Hermes is then "start text not secured", not an error.
 
-On Claude Code the kit declares superpowers in `.claude-plugin/plugin.json` as a dependency
-from the marketplace `claude-plugins-official`, so `claude plugin install` fetches it too.
-That marketplace is not built in (the built-in one is `anthropic-plugin-directory`;
-`claude plugin marketplace list` shows `claude-plugins-official` with "Source: GitHub
-(anthropics/claude-plugins-official)"): an account without it runs
-`claude plugin marketplace add anthropics/claude-plugins-official` first.
-A plugin from another marketplace is installed as a dependency only when the marketplace
-that lists the kit allows it (its `allowCrossMarketplaceDependenciesOn` must hold
-`claude-plugins-official`), or the user has already installed superpowers in the same
-scope. Tell the user in one sentence when this matters: "Claude Code only installs a
-plugin from another source with this allowance; if the kit does not load, install
-superpowers first, then reload." An install under the old name: run
-`claude plugin install superpowers@claude-plugins-official` in the same scope, then
-`claude plugin uninstall superpowers@anthropic-plugin-directory`; in a project's
-`.claude/settings.json` the `enabledPlugins` key moves to the new name. Without superpowers
-(disabled or removed) the kit does not load: `claude plugin enable superpowers`, or the
-install line above; the `warn` line `plugin:superpowers` says "disabled".
+On Claude Code you run the install yourself in the Bash tool after the yes, one command
+at a time. First `claude plugin marketplace list`; only when it lacks
+`claude-plugins-official` (not built in: the built-in one is `anthropic-plugin-directory`),
+`claude plugin marketplace add https://github.com/anthropics/claude-plugins-official.git`,
+always this https address: the short form tries SSH first. Then
+`claude plugin install superpowers@claude-plugins-official` in the kit's scope (a kit in the
+user scope: `--scope user`); then the user types `/reload-plugins`. An install under another
+marketplace (e.g. `anthropic-plugin-directory`) counts: nothing to do (once
+`claude plugin prune` removes 0.11.0's, as nothing depends on it any more, the line says
+`missing`: offer the install as above). Disabled: the `warn`
+line `plugin:superpowers` says "disabled"; `claude plugin enable <its id>` after a yes. Two
+active from different marketplaces: `warn`; offer to keep one and disable the other
+(`claude plugin disable <its id>`) after a yes.
 
 ## Skilletor
 

@@ -81,7 +81,10 @@ const h = process.env.HOME;
 if (fs.existsSync(h + "/claude-fails")) { console.error("boom"); process.exit(1); }
 if (a === "--version") console.log("9.9.9 (Claude Code)");
 if (a === "plugin list") process.stdout.write(fs.readFileSync(h + "/plugins.txt"));
-if (a === "plugin marketplace list") process.stdout.write(fs.readFileSync(h + "/marketplaces.txt"));
+if (a === "plugin marketplace list") {
+  if (fs.existsSync(h + "/markets-fails")) { console.error("boom"); process.exit(1); }
+  process.stdout.write(fs.readFileSync(h + "/marketplaces.txt"));
+}
 `;
 
 async function run(plugins: string, markets: string, extra: Record<string, string> = {}, setup?: (sb: Sandbox) => void) {
@@ -107,6 +110,7 @@ async function run(plugins: string, markets: string, extra: Record<string, strin
 }
 
 const MARKETS = "Configured marketplaces:\n\n  ❯ getty\n    Source: GitHub (x/getty)\n\n";
+const MARKETS_CPO = `${MARKETS}  ❯ claude-plugins-official\n    Source: GitHub (anthropics/claude-plugins-official)\n\n`;
 
 describe("doctor", () => {
   test.skipIf(!posix)("a machine with everything is exit 0 and every line has three columns", async () => {
@@ -175,29 +179,93 @@ describe("doctor", () => {
   });
 });
 
-describe("doctor: superpowers is required", () => {
+describe("doctor: superpowers is required for a team", () => {
   const sk = (sb: Sandbox) => sb.fakeBun("skilletor", 'console.log("1")');
   const claudeOnly = (plugins: string) => run(plugins, MARKETS, {}, sk);
 
-  test.skipIf(!posix)("not installed in Claude Code is missing, exit 1, with the install command", async () => {
-    const r = await claudeOnly(blocks(["skilletor@getty", "user", "✔ enabled"]));
+  const SK = ["skilletor@getty", "user", "✔ enabled"] as [string, string, string];
+  const NEEDS = "and /agent-setup needs it to build a team and to brainstorm.";
+  const ADD = "claude plugin marketplace add https://github.com/anthropics/claude-plugins-official.git";
+  test.skipIf(!posix)("not installed, its marketplace configured: missing, exit 1, the install command only", async () => {
+    const r = await run(blocks(SK), MARKETS_CPO, {}, sk);
     expect(r.code).toBe(1);
-    expect(r.lines.get("plugin:superpowers")?.[0]).toBe("missing");
-    expect(r.lines.get("plugin:superpowers")?.[1]).toEndWith(`run: ${SP_INSTALL}`);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["missing", `superpowers is not installed, ${NEEDS} To install it, run: ${SP_INSTALL}`]);
     expect(r.lines.get("plugin:skilletor")?.[0]).toBe("ok");
   });
+  test.skipIf(!posix)("not installed, its marketplace not configured: the add step with the https address first", async () => {
+    const r = await claudeOnly(blocks(SK));
+    expect(r.code).toBe(1);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["missing", `superpowers is not installed, ${NEEDS} Add its marketplace with ${ADD}, then run: ${SP_INSTALL}`]);
+  });
+  test.skipIf(!posix)("not installed, the marketplaces not readable: the add step is conditional", async () => {
+    const r = await run(blocks(SK), MARKETS_CPO, {}, (sb) => {
+      sk(sb);
+      sb.write("home dir/markets-fails", "");
+    });
+    expect(r.code).toBe(1);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["missing", `superpowers is not installed, ${NEEDS} If the marketplace claude-plugins-official is missing, first run ${ADD}, then run: ${SP_INSTALL}`]);
+  });
+  test.skipIf(!posix)("no missing text names the short owner/repo form", async () => {
+    for (const m of [MARKETS, MARKETS_CPO]) {
+      const r = await run(blocks(SK), m, {}, (sb) => {
+        sk(sb);
+        if (m === MARKETS) sb.write("home dir/markets-fails", "");
+      });
+      expect(r.lines.get("plugin:superpowers")?.[0]).toBe("missing");
+      expect(r.out).not.toMatch(/marketplace add anthropics\//);
+    }
+  });
+  test.skipIf(!posix)("one from claude-plugins-official is ok", async () => {
+    const r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "user", "✔ enabled"]));
+    expect(r.code).toBe(0);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["ok", "superpowers is installed and enabled"]);
+  });
+  test.skipIf(!posix)("one under the old name anthropic-plugin-directory is ok, not an error", async () => {
+    const r = await claudeOnly(blocks(SK, ["superpowers@anthropic-plugin-directory", "user", "✔ enabled"]));
+    expect(r.code).toBe(0);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["ok", "superpowers is installed and enabled"]);
+  });
   test.skipIf(!posix)("any marketplace's superpowers counts, a longer name does not", async () => {
-    let r = await claudeOnly(blocks(["skilletor@getty", "user", "✔ enabled"], ["superpowers@superpowers-marketplace", "user", "✔ enabled"]));
+    let r = await claudeOnly(blocks(SK, ["superpowers@superpowers-marketplace", "user", "✔ enabled"]));
     expect(r.code).toBe(0);
     expect(r.lines.get("plugin:superpowers")?.[0]).toBe("ok");
-    r = await claudeOnly(blocks(["skilletor@getty", "user", "✔ enabled"], ["superpowers-extra@x", "user", "✔ enabled"]));
+    r = await claudeOnly(blocks(SK, ["superpowers-extra@x", "user", "✔ enabled"]));
     expect(r.code).toBe(1);
   });
-  test.skipIf(!posix)("disabled is a warning, a project scope only is ok with a note", async () => {
-    let r = await claudeOnly(blocks(["skilletor@getty", "user", "✔ enabled"], ["superpowers@claude-plugins-official", "user", "✘ disabled"]));
+  test.skipIf(!posix)("two enabled from different marketplaces: a warning naming both, disable one", async () => {
+    const r = await claudeOnly(blocks(SK, ["superpowers@anthropic-plugin-directory", "user", "✔ enabled"], ["superpowers@claude-plugins-official", "user", "✔ enabled"]));
     expect(r.code).toBe(0);
-    expect(r.lines.get("plugin:superpowers")).toEqual(["warn", "superpowers is installed but disabled, and the kit does not load while it is disabled; run: claude plugin enable superpowers"]);
-    r = await claudeOnly(blocks(["skilletor@getty", "user", "✔ enabled"], ["superpowers@claude-plugins-official", "project", "✔ enabled"]));
+    expect(r.lines.get("plugin:superpowers")).toEqual([
+      "warn",
+      "superpowers is enabled from 2 marketplaces at once, as superpowers@anthropic-plugin-directory and superpowers@claude-plugins-official. Keep one and disable the other; run: claude plugin disable superpowers@anthropic-plugin-directory",
+    ]);
+  });
+  test.skipIf(!posix)("two enabled in different scopes: keep the user-scope one, disable the narrower one in its scope", async () => {
+    const r = await claudeOnly(blocks(SK, ["superpowers@anthropic-plugin-directory", "user", "✔ enabled"], ["superpowers@claude-plugins-official", "project", "✔ enabled"]));
+    expect(r.code).toBe(0);
+    expect(r.lines.get("plugin:superpowers")).toEqual([
+      "warn",
+      "superpowers is enabled from 2 marketplaces at once, as superpowers@anthropic-plugin-directory and superpowers@claude-plugins-official. Keep one and disable the other; run: claude plugin disable superpowers@claude-plugins-official --scope project",
+    ]);
+  });
+  test.skipIf(!posix)("two enabled, a local one and a project one: the local one goes, in its scope", async () => {
+    const r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "local", "✔ enabled"], ["superpowers@anthropic-plugin-directory", "project", "✔ enabled"]));
+    expect(r.lines.get("plugin:superpowers")?.[1]).toEndWith("run: claude plugin disable superpowers@claude-plugins-official --scope local");
+  });
+  test.skipIf(!posix)("the same id enabled in two scopes is one, not two", async () => {
+    const r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "user", "✔ enabled"], ["superpowers@claude-plugins-official", "project", "✔ enabled"]));
+    expect(r.code).toBe(0);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["ok", "superpowers is installed and enabled"]);
+  });
+  test.skipIf(!posix)("a second one that is disabled is not two", async () => {
+    const r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "user", "✔ enabled"], ["superpowers@anthropic-plugin-directory", "user", "✘ disabled"]));
+    expect(r.lines.get("plugin:superpowers")).toEqual(["ok", "superpowers is installed and enabled"]);
+  });
+  test.skipIf(!posix)("disabled is a warning with the enable line for the installed id; a project scope only is ok with a note", async () => {
+    let r = await claudeOnly(blocks(SK, ["superpowers@anthropic-plugin-directory", "user", "✘ disabled"]));
+    expect(r.code).toBe(0);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["warn", `superpowers is installed but disabled, ${NEEDS} To enable it, run: claude plugin enable superpowers@anthropic-plugin-directory`]);
+    r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "project", "✔ enabled"]));
     expect(r.lines.get("plugin:superpowers")?.[0]).toBe("ok");
     expect(r.lines.get("plugin:superpowers")?.[1]).toContain("only in a project scope");
   });

@@ -15,7 +15,7 @@ project rules ([team-rules.md](../team-rules.md)).
 
 ## Skills
 
-The base: superpowers (required). By language and tool from the sources the topic names
+The base: superpowers (Step 1 sets it up). By language and tool from the sources the topic names
 (share/activities.yaml); install only what the project's work needs, onto the agent that
 uses it ([skill-search.md](../skill-search.md)).
 

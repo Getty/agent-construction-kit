@@ -51,7 +51,7 @@ After the yes of "What you read" in [setup-conversation.md](setup-conversation.m
 `README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`, `docs/adr/`, design material, signals and CI config:
 deliverables; planned/existing code/runtime parts; commands, traps, release path, conventions, checks, dependencies,
 tools/data and authority. A folder without code: only after the yes that names the kind of files; a folder the user
-closed, never. `ack-doctor` `tool:karr` decides the board; superpowers is the base skill set (required),
+closed, never. `ack-doctor` `tool:karr` decides the board; superpowers is the base skill set (Step 1),
 `plugin:mattpocock-skills` only an extra.
 
 ## An existing team
@@ -143,7 +143,7 @@ it names:
   gap each) and authority. Use [team-agents.md](team-agents.md) only for a useful boundary; agents may share skills, but routing
   stays narrow.
 - Who commits: explicitly select `<prefix>-release-manager` (not always built), the session (`committer` `main`) or the user.
-- Ready skills: superpowers (required; Step 1 installed it), mattpocock-skills, if installed, only as an extra; and each
+- Ready skills: superpowers (Step 1; no team without it), mattpocock-skills, if installed, only as an extra; and each
   skill source with what "Trust and freshness" in [skill-search.md](skill-search.md) shows for it (pinned; superpowers,
   the kit's marketplace, `Getty/skills` and karr follow their branch).
 - The ACK file ([ack-file.md](ack-file.md)); the default and cost lines of "The plan" in setup-conversation.md.
@@ -169,7 +169,7 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
 2. `commits<TAB>0`: the user's files first. Add the plan's lines below what `.gitignore` already holds;
    `git status --short -uall` must show exactly the listed files (a key file: into `.gitignore`, tell the user);
    `git add` them by path, then `git commit -m "Add the project files"`.
-3. Plugins the plan installs: superpowers is already there (Step 1, required); an extra the user chose,
+3. Plugins the plan installs: superpowers is already there (Step 1; no team without it); an extra the user chose,
    `mattpocock-skills`, `claude plugin install mattpocock-skills@claude-plugins-official`; then `ack-doctor` again: its
    new `plugin:` lines decide the extras. A missing test runner, for this project only: Python `python3 -m venv .venv`,
    `.venv/bin/python -m pip install <runner>`, `.venv/` into `.gitignore`, check command `.venv/bin/python -m <runner>`

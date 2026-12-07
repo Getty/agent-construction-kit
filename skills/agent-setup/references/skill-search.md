@@ -41,7 +41,7 @@ the gap it fills, licence, maintainer, how current, and **size** (what it costs 
   preset proposes sources and replaces no yes. The kit's own source is shown the same way,
   as a line of the plan.
 - One named exception to the pin: the kit's own sources (its marketplace, `Getty/skills`,
-  karr) and the plugins it requires (superpowers) follow their branch, so the kit and its
+  karr) and the plugin a team needs (superpowers) follow their branch, so the kit and its
   rules stay in step; the plan says so in one line ("These follow their branch: ..."). The
   pin below holds for every other source.
 - Pin what was accepted: add the source by the link of that tag or commit

@@ -164,18 +164,15 @@ If Claude Code asks where to install it, choose the user scope; in a terminal th
 works from your home folder across all your folders; installed for one project it would
 be missing everywhere else.
 
-One install brings the plugins an agent team builds on: with the kit, Claude Code installs
-skilletor, which installs skills and rules into a project and keeps them current, and
-superpowers, which the kit needs to plan, brainstorm and check a team. If `/agent-setup`
-does not appear after that, superpowers is missing: type
-`/plugin install superpowers@claude-plugins-official` (on an account without that
-marketplace, `/plugin marketplace add anthropics/claude-plugins-official` first), then
-`/reload-plugins` (why, and Codex and Hermes:
-[Dependencies, Codex and Hermes](#dependencies-codex-and-hermes)). `/reload-plugins` makes
-the new plugin available at once; restarting Claude Code does the same. Then type
-`/agent-setup` in your home folder to set up a team for each area you work in, or in a
-project folder to build that one team. `/agent-machine`, before or after, sets up starters
-for other model services.
+With the kit, Claude Code installs skilletor, which installs skills and rules into a
+project and keeps them current. The kit also needs superpowers to plan, brainstorm and
+check a team; it comes from another marketplace, so `/agent-setup` and `/agent-machine`
+check for it and, after your yes, set it up (a superpowers you already have counts; why,
+and Codex and Hermes: [Dependencies, Codex and Hermes](#dependencies-codex-and-hermes)).
+`/reload-plugins` makes a new plugin available at once; restarting Claude Code does the
+same. Then type `/agent-setup` in your home folder to set up a team for each area you work
+in, or in a project folder to build that one team. `/agent-machine`, before or after, sets
+up starters for other model services.
 
 ## Start in your home folder
 
@@ -515,8 +512,8 @@ claude_with_gemma      Claude Code on the Gemma model on this PC
 
 What it can set up:
 
-- The plugins agent teams build on: skilletor and superpowers (both required),
-  mattpocock-skills (an optional extra).
+- The plugins agent teams build on: skilletor (it comes with the kit), superpowers
+  (needed for a team, set up after your yes), mattpocock-skills (an optional extra).
 - One starter per provider you pick, for example `claude_with_kimi`. Type it in any
   terminal instead of `claude`; it takes the same arguments. Always start Claude Code with
   your starter, also after `/exit` and in another folder: plain `claude` runs without the
@@ -744,18 +741,21 @@ in the plugin's `bin/` folder:
 
 ## Dependencies, Codex and Hermes
 
-The kit declares skilletor and superpowers as dependencies, and Claude Code installs both
-with the kit. superpowers is a plugin of another marketplace, `claude-plugins-official`,
-which is not built in (the built-in one is `anthropic-plugin-directory`): an account without
-it adds it first, `claude plugin marketplace add anthropics/claude-plugins-official`. Claude
-Code installs a plugin of another marketplace only when the marketplace that lists the kit
-allows it (its `allowCrossMarketplaceDependenciesOn` must hold `claude-plugins-official`).
-Without superpowers the kit does not load on Claude Code, so none of its commands can offer
-it: if it is missing all the same, install it yourself
-(`claude plugin install superpowers@claude-plugins-official`, then `/reload-plugins`).
-Installed under the old name: `claude plugin install superpowers@claude-plugins-official` in
-the same scope, then `claude plugin uninstall superpowers@anthropic-plugin-directory`; in a
-project's `.claude/settings.json` the `enabledPlugins` key moves to the new name.
+The kit declares one dependency, skilletor, and Claude Code installs it with the kit.
+superpowers is none: it is a plugin of another marketplace, `claude-plugins-official`, which
+is not built in (the built-in one is `anthropic-plugin-directory`), and Claude Code installs
+no dependency from a marketplace you have not added. So the kit loads without it and checks for it,
+as for its runtime: `ack-doctor` says `missing`, and Claude offers to set it up. After your
+yes it adds that marketplace if it is missing
+(`claude plugin marketplace add https://github.com/anthropics/claude-plugins-official.git`),
+runs `claude plugin install superpowers@claude-plugins-official` and asks you to type
+`/reload-plugins`. A superpowers you already have counts, from whichever marketplace; the
+kit never proposes a second. Without it the machine setup still works, but `/agent-setup`
+builds no team and does not brainstorm. By hand, in Claude Code:
+`/plugin marketplace add https://github.com/anthropics/claude-plugins-official.git` if that
+marketplace is missing, `/plugin install superpowers@claude-plugins-official`, then
+`/reload-plugins`. A project's team names superpowers in its `.claude/settings.json`
+(`enabledPlugins`, with its marketplace), so Claude Code offers it when you trust that folder.
 
 On Codex and Hermes nothing enforces it, and `ack-doctor` only warns (exit 0) that the
 brainstorming runs much worse; install superpowers there yourself
@@ -784,7 +784,11 @@ claude plugin update agent-construction-kit@getty
 claude plugin update skilletor@getty
 ```
 
-Then start Claude Code again, or type `/reload-plugins` in a running session.
+Then start Claude Code again, or type `/reload-plugins` in a running session. Coming from
+0.11.0, which installed superpowers from the marketplace `anthropic-plugin-directory`: that
+install counts, there is nothing to do. If a later `claude plugin prune` removes it (nothing
+depends on it any more), `ack-doctor` says `missing` and `/agent-machine` or `/agent-setup`
+offers the install again.
 
 ## Remove everything
 

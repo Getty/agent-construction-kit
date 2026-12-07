@@ -14,7 +14,9 @@ Run the tests: `python3 -m unittest discover -s tests -v`; with Bun: `bun run ch
 - The commands are TypeScript on getty-bun; the bash 3.2 floor holds for the shims only.
   The bash floor, the portable tools, three equal platforms, keys, `--replace` and
   the test sandbox: "Hazards" in `.claude/rules/ack-rules.md`.
-- superpowers is required; the team the kit builds starts from a worker and a reviewer.
+- superpowers is no dependency: the kit loads without it; `/agent-setup` needs it to build a
+  team and brainstorm, checks for any `superpowers@*` and helps install it. The team the kit
+  builds starts from a worker and a reviewer.
 - Quote every path variable; `HOME` may contain spaces.
 - A created wrapper must work without further steps, from any shell of the platform.
 - Every error message: one sentence saying what is missing, one saying what to do.

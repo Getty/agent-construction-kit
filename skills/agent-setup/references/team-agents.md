@@ -59,7 +59,7 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 
 ## Base skills
 
-superpowers is required for building a team ([machine.md](../../agent-machine/references/machine.md),
+superpowers is needed for building a team ([machine.md](../../agent-machine/references/machine.md),
 "superpowers"); its skills are the base of every agent. Preset `roles` rows adjust only selected
 patterns. Every agent keeps `<prefix>-core` (a coordinator: `<family>-coordination`)
 and, with karr, its card skill ([team-board.md](team-board.md)); no code: [team-without-code.md](team-without-code.md).

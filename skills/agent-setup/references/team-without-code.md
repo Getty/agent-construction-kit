@@ -43,7 +43,7 @@ when the checklist or approval boundary needs it. Do not add a test-writing patt
 nothing runs as a program, and do not fill a fixed roster.
 
 Give a selected author or reviewer `superpowers:verification-before-completion` for proof
-before "done"; superpowers is required (Step 1), so it is always there. A selected committer,
+before "done"; no team is built without superpowers (Step 1), so it is always there. A selected committer,
 documentation specialist, researcher or investigator follows its accepted routing, not a default role name.
 
 ## Words in the templates

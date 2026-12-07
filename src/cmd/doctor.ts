@@ -401,22 +401,50 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
     }
   };
   pluginLine("skilletor", true);
-  // superpowers is a hard requirement on Claude Code (the plugin's dependencies, and a missing
-  // line here, exit 1). On Codex and Hermes it is advice only: a warning that does not turn the
-  // exit code, since the kit still runs there. A harness that is not there is no error.
+  // superpowers is no plugin dependency (a fixed marketplace in the manifest kept the kit from
+  // loading where that marketplace was never added): the kit loads without it, and /agent-setup
+  // needs it, so on Claude Code a missing one is a missing line (exit 1), from any marketplace.
+  // On Codex and Hermes it is advice only: a warning that does not turn the exit code, since the
+  // kit still runs there. A harness that is not there is no error.
   if (claude === "") {
     emit("plugin:superpowers", "info", "claude is not installed, so superpowers is not checked for it");
   } else if (!askedP) {
     emit("plugin:superpowers", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
   } else {
     const s = pluginState(entries, "superpowers");
+    const mine = entries.filter((e) => e.id.startsWith("superpowers@"));
+    const on = [...new Set(mine.filter((e) => e.status === "enabled").map((e) => e.id))];
+    const needs = "and /agent-setup needs it to build a team and to brainstorm.";
     const install = "claude plugin install superpowers@claude-plugins-official";
-    if (s.state === "enabled") {
+    const add = "claude plugin marketplace add https://github.com/anthropics/claude-plugins-official.git";
+    if (on.length > 1) {
+      // Keep the widest one (user, then project, then local), so no other folder loses it; among
+      // equally wide ones the one from claude-plugins-official, else the first. In different
+      // scopes, each one dropped is disabled in the scope it is enabled in.
+      const rank = (sc: string): number => (sc === "local" ? 0 : sc === "project" ? 1 : 2);
+      const widest = (id: string): number => Math.max(...mine.filter((e) => e.id === id && e.status === "enabled").map((e) => rank(e.scope)));
+      const top = Math.max(...on.map(widest));
+      const wide = on.filter((id) => widest(id) === top);
+      const keep = wide.includes("superpowers@claude-plugins-official") ? "superpowers@claude-plugins-official" : wide[0]!;
+      const drop = on.filter((id) => id !== keep);
+      const scoped = on.some((id) => widest(id) !== top);
+      const cmds = drop.flatMap((id) => {
+        if (!scoped) return [`claude plugin disable ${id}`];
+        const scopes = [...new Set(mine.filter((e) => e.id === id && e.status === "enabled").map((e) => e.scope))];
+        return scopes.map((sc) => `claude plugin disable ${id}${["user", "project", "local"].includes(sc) ? ` --scope ${sc}` : ""}`);
+      });
+      const as = `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}`;
+      emit("plugin:superpowers", "warn", `superpowers is enabled from ${on.length} marketplaces at once, as ${as}. Keep one and disable the ${drop.length > 1 ? "others" : "other"}; run: ${cmds.join(", then ")}`);
+    } else if (s.state === "enabled") {
       emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
     } else if (s.state === "disabled") {
-      emit("plugin:superpowers", "warn", "superpowers is installed but disabled, and the kit does not load while it is disabled; run: claude plugin enable superpowers");
+      emit("plugin:superpowers", "warn", `superpowers is installed but disabled, ${needs} To enable it, run: claude plugin enable ${mine[0]!.id}`);
+    } else if (!askedM) {
+      emit("plugin:superpowers", "missing", `superpowers is not installed, ${needs} If the marketplace claude-plugins-official is missing, first run ${add}, then run: ${install}`, true);
+    } else if (markets.split(" ").includes("claude-plugins-official")) {
+      emit("plugin:superpowers", "missing", `superpowers is not installed, ${needs} To install it, run: ${install}`, true);
     } else {
-      emit("plugin:superpowers", "missing", `superpowers is not installed, and the kit needs it for the team setup and brainstorming; if the marketplace claude-plugins-official is missing, first run claude plugin marketplace add anthropics/claude-plugins-official, then run: ${install}`, true);
+      emit("plugin:superpowers", "missing", `superpowers is not installed, ${needs} Add its marketplace with ${add}, then run: ${install}`, true);
     }
   }
   const others: { id: string; bin: string; args: string[]; parse: (t: string) => HarnessPlugin[] | null; install: string; enable: string }[] = [

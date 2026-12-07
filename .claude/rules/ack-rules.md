@@ -66,8 +66,14 @@ can write there; none is wired to the AI, the user brings single entries in as c
   reads agent frontmatter, skill folders and `settings.json` as text; a check never
   installs anything. The pinned Bun version is `gettyBun.bunVersion` in `package.json`;
   `dist/` is rebuilt (`bun run build`) with every change under `src/`.
-- superpowers is required (`plugin.json` `dependencies`, `ack-doctor`); skill text and
-  presets treat it as there, mattpocock-skills only as an extra.
+- superpowers is no `plugin.json` dependency (a fixed marketplace address breaks a fresh
+  account and doubles it for anyone who has it from another source): the kit loads without
+  it, any active `superpowers@*` counts, `ack-doctor` says `missing`, and `/agent-setup`
+  installs it on the user's yes before it builds a team. Skill text and presets treat it as
+  there once Step 1 has run, mattpocock-skills only as an extra. `claude-plugins-official`
+  (and any `anthropics/` marketplace) is always added by its https URL, never by the
+  `owner/repo` short form, which tries SSH first; the other collections in
+  `share/skill-index.yaml` still use the short form (c71).
 - In the bash shims and in tests that call tools: only tools and flags common to GNU, BSD
   (macOS) and Git for Windows, since all of them work on Linux and a Linux run stays green: never `stat`, `readlink -f`, `realpath`,
   `sed -i`, `date -d`, `grep -P`, `/dev/tcp`, `mktemp` with a switch other than `-d`.

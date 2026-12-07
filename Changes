@@ -28,16 +28,17 @@ Revision history for agent-construction-kit
       more/team-practice.md holds them; nothing in it is tied to one
       maintainer's names.
 
-    - superpowers now comes from claude-plugins-official: the manifest
-      names superpowers@claude-plugins-official, and the settings the kit
-      writes enable that name and know that marketplace. If /plugin does not
-      list it, add it first: claude plugin marketplace add
-      anthropics/claude-plugins-official, then claude plugin install
-      superpowers@claude-plugins-official. An install under the old name
-      (anthropic-plugin-directory): install the new one in the same scope,
-      run claude plugin uninstall superpowers@anthropic-plugin-directory,
-      and move the enabledPlugins key in .claude/settings.json to the new
-      name. ack-doctor gives the same advice.
+    - superpowers is no plugin dependency any more, so the kit loads
+      without it. Any active superpowers@* install counts. ack-doctor says
+      missing (exit 1) when there is none, with the marketplace line only
+      when claude-plugins-official is not added, and warns for a disabled
+      one and for two active ones from different marketplaces (keep the
+      widest scope, disable the narrower with --scope). /agent-machine and
+      /agent-setup offer to add the marketplace by its https URL and
+      install superpowers@claude-plugins-official on your yes, then you
+      type /reload-plugins; on a no there is no team. The project settings
+      enable superpowers@claude-plugins-official and ask first when another
+      superpowers is active. With 0.11.0 you do nothing.
 
 0.11.0    2026-12-06 06:57:18Z
     - First release, in the getty marketplace beside the other Getty plugins

@@ -44,7 +44,7 @@ front. Statuses: `ok`, `missing`, `warn`, `info`.
 | `tool:claude-code-proxy` | `info` | not installed; needed only for OpenAI (step 3 of [machine.md](machine.md)) |
 | `tool:claude-code-proxy` | `ok` | installed; "(not on PATH)" after its path is fine, the kit finds it there |
 | `tool:uvx` | `info` | needed only for MiniMax's extra tools (below) |
-| `plugin:superpowers` | `missing`, `warn` | Claude Code: required; `missing` is exit 1 (machine.md, "superpowers"); `warn` "disabled": the kit does not load until it is enabled |
+| `plugin:superpowers` | `missing`, `warn` | Claude Code: needed to build a team and brainstorm, from any marketplace; the kit loads without it; `missing` is exit 1, offer the install (machine.md, "superpowers"); `warn` "disabled": offer to enable it; `warn` for two active from different marketplaces: offer to keep one |
 | `plugin:superpowers:codex`, `plugin:superpowers:hermes` | `warn` | only when that harness is installed: superpowers is missing or not enabled; the brainstorming runs much worse; offer the install, exit stays 0; `warn` "could not ask <bin>" means the harness did not answer in time: no install offer, run `ack-doctor` once more; `info` means the harness is not installed |
 | `tool:karr` | `info` | not used for machine setup |
 | `kit-data` | `info` | nothing installed yet; the first `install` creates it |

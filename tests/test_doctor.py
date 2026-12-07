@@ -92,6 +92,56 @@ class DoctorTest(Sandbox):
         self.assertIn("plugin:superpowers\tmissing\t", r.stdout)
         self.assertIn("run: claude plugin install superpowers@claude-plugins-official\n", r.stdout)
 
+    def sp_line(self, r):
+        return [l for l in r.stdout.splitlines() if l.startswith("plugin:superpowers\t")][0]
+
+    def test_superpowers_missing_names_the_install_command_and_the_https_marketplace_url(self):
+        self.plugins("skilletor@getty", sp=False)
+        self.marketplaces("getty")        # claude-plugins-official is not configured
+        r = self.doc()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        line = self.sp_line(r)
+        self.assertIn("plugin:superpowers\tmissing\t", line)
+        self.assertIn("claude plugin install superpowers@claude-plugins-official", line)
+        self.assertIn("https://github.com/anthropics/claude-plugins-official.git", line)
+        self.assertNotIn("add anthropics/", r.stdout)
+
+    def test_superpowers_from_claude_plugins_official_enabled_is_ok(self):
+        self.plugins("skilletor@getty", "superpowers@claude-plugins-official")
+        self.marketplaces("getty")
+        r = self.doc()
+        self.assertIn("plugin:superpowers\tok\t", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_superpowers_from_anthropic_plugin_directory_enabled_is_ok_without_a_move_hint(self):
+        self.plugins("skilletor@getty", "superpowers@anthropic-plugin-directory")
+        self.marketplaces("getty")
+        r = self.doc()
+        self.assertIn("plugin:superpowers\tok\t", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        line = self.sp_line(r)
+        self.assertNotIn("claude-plugins-official", line)
+        self.assertNotIn("uninstall", line)
+
+    def test_two_enabled_superpowers_from_different_marketplaces_warn_and_name_both(self):
+        self.plugins("skilletor@getty", "superpowers@claude-plugins-official",
+                     "superpowers@anthropic-plugin-directory")
+        self.marketplaces("getty")
+        r = self.doc()
+        line = self.sp_line(r)
+        self.assertIn("plugin:superpowers\twarn\t", line)
+        self.assertIn("superpowers@claude-plugins-official", line)
+        self.assertIn("superpowers@anthropic-plugin-directory", line)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_superpowers_installed_but_disabled_warns_without_saying_it_does_not_load(self):
+        self.plugins("skilletor@getty", SP, disabled=(SP,))
+        self.marketplaces("getty")
+        r = self.doc()
+        line = self.sp_line(r)
+        self.assertIn("plugin:superpowers\twarn\t", line)
+        self.assertNotIn("does not load", line)
+
     def test_superpowers_missing_in_codex_is_a_warning_and_hermes_is_checked_when_they_are_installed(self):
         self.good()
         self.fake("codex", "#!/usr/bin/env bash\n"

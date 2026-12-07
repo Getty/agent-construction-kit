@@ -162,7 +162,7 @@ collections:
     install:
       add: https://github.com/anthropics/knowledge-work-plugins/tree/93a4bd1e3f6d2fcdb8a826e036fe4a2c2fa006c6
       path: [customer-support/skills/ticket-triage, customer-support/skills/draft-response, customer-support/skills/kb-article, legal/skills/review-contract, legal/skills/triage-nda, finance/skills/variance-analysis, finance/skills/reconciliation, operations/skills/runbook, operations/skills/process-doc, operations/skills/status-report]
-    plugin: "per plugin a .mcp.json of remote MCP servers (Slack, Box, DocuSign, HubSpot and more) and CONNECTORS.md: only with a yes of its own; /plugin marketplace add anthropics/knowledge-work-plugins, /plugin install <plugin>@knowledge-work-plugins"
+    plugin: "per plugin a .mcp.json of remote MCP servers (Slack, Box, DocuSign, HubSpot and more) and CONNECTORS.md: only with a yes of its own; /plugin marketplace add https://github.com/anthropics/knowledge-work-plugins.git, /plugin install <plugin>@knowledge-work-plugins"
     risks:
       - "with skilletor only the skills, no MCP server; the plugin would offer remote connections to outside services"
       - "eight of the ten point at ../../CONNECTORS.md outside their folder, which neither skilletor nor a copy of the folder brings, and at ~~ placeholders for services: without the plugin those connections are missing and the skills work by hand"
@@ -190,7 +190,7 @@ collections:
     install:
       add: https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0
       path: [skills/docx, skills/xlsx, skills/pptx, skills/pdf, skills/doc-coauthoring, skills/internal-comms, skills/webapp-testing]
-    plugin: "the same skills as plugins, nothing more: /plugin marketplace add anthropics/skills, then /plugin install document-skills@anthropic-agent-skills for docx, xlsx, pptx and pdf; doc-coauthoring, internal-comms and webapp-testing come only with example-skills@anthropic-agent-skills, which brings twelve skills (frontend-design, skill-creator and others)"
+    plugin: "the same skills as plugins, nothing more: /plugin marketplace add https://github.com/anthropics/skills.git, then /plugin install document-skills@anthropic-agent-skills for docx, xlsx, pptx and pdf; doc-coauthoring, internal-comms and webapp-testing come only with example-skills@anthropic-agent-skills, which brings twelve skills (frontend-design, skill-creator and others)"
     risks:
       - "the harness may already bring these document skills: check the session's skill list and `skilletor available` first"
       - "docx, pptx, xlsx and pdf bring 8 to 17 scripts each and up to 1.2 MB of schemas; only SKILL.md loads, the scripts run when the skill calls them"
