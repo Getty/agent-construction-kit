@@ -11,7 +11,7 @@ backup, containers, ...), and the services question of the talk: own, other's or
 
 A folder for the lab, `~/<lab>-admin`, or an existing lab folder (`~/homelab`) only after its
 question ("Where folders go" in [team-home.md](../team-home.md)): its main session is the
-lab's admin, and below it few agents: one per system the user names, never one agent for the
+lab's admin, and below it the agents: one per system the user names, never one agent for the
 whole lab (a system only the scan shows is asked about first). One agent per separate,
 recurring thing; none without a job of its own; no upper limit. Each system is a boundary of
 its own (twelve systems, twelve agents), with its own tool, its own damage, its own rules:
@@ -28,8 +28,8 @@ its own (twelve systems, twelve agents), with its own tool, its own damage, its 
 | home automation | `<lab>-home` | heating, lights, locks |
 
 The agent names follow the user's words (`<lab>-truenas`); a system the user does not run gets
-none, and the plan says why ("no `<lab>-proxmox`: you run no virtualisation"). Each starts
-read-only: it reads the real state; a change waits for the user's word. That is an instruction,
+none, and the plan says why ("no `<lab>-proxmox`: you run no virtualisation"). Each runs no
+agents (`Agent` in `disallowedTools`) and starts read-only, which is an instruction,
 not a lock: the plan recommends one access with read rights only per system (a read-only user
 or API token) where the system has one, and names the lab's `ask` lines: per system what
 destroys it, `ssh` as the door ([more/team-guard.md](../more/team-guard.md)); a `network` field

@@ -56,6 +56,7 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
   tool, shell and MCP included: no file, card or git state changes through it. The researcher gets
   `Edit, NotebookEdit, Agent`: it writes its finding file.
 - Every leaf pattern (scout, researcher, reviewer, test-writer, doc-writer, adr-auditor, release-manager)
+  and every homelab system agent (`<lab>-proxmox` and the rest, [topics/homelab.md](topics/homelab.md))
   names `Agent` in `disallowedTools` (alone in an editing one, the researcher aside), so it starts no agents;
   the worker keeps it, the coordinator is the named exception. `disallowedTools` is the only enforcement: a
   body line like "You start no agents" is an instruction; a denied tool is not there.

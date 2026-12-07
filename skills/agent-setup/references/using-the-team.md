@@ -33,7 +33,8 @@ Example for `harbor`, started with `claude_with_minimax`, with a copy on the dri
 > - Nothing is uploaded, released or posted without your word. The one exception you
 >   allowed: the copy on 'BACKUP' is updated after every saved change.
 > - "Only reads" or "only this server" in an agent's text are instructions it follows;
->   enforced are only the tools it does not get and the rights of the access it uses.
+>   enforced are the tools it does not get, the rights of the access it uses, and the
+>   commands `.claude/settings.json` blocks or asks about, in the forms it names.
 > - Everything I set up is saved as one commit, here and on 'BACKUP'.
 > - Following the team from your phone (Remote Control) needs Claude itself with a
 >   subscription; through MiniMax it does not work.
@@ -46,8 +47,9 @@ the work to the right agent." Say it in the user's language, translated faithful
 command ("Talking with the user" in SKILL.md), filled in; when it is not `claude`, the line
 "Always start with ..., never with `claude`" says it once, plainly, with the service it reaches.
 Say once which limits are instructions (read only, only this system) and which are enforced
-(`disallowedTools` in an agent file, the rights of the access an agent uses); for another
-system, recommend an access with read rights only where it has one. Name each first card
+(`disallowedTools` in an agent file, the rights of the access an agent uses, the `deny` and
+`ask` lists in `.claude/settings.json` for the forms they name); for another system, recommend
+an access with read rights only where it has one. Name each first card
 ([team-board.md](team-board.md)) and, for one that needs the user's input, what it needs;
 none: say the board is empty. Name what `ack-team check` reported as `warn` in one
 sentence each, and what you left out on purpose (a second copy declined, no tests yet).

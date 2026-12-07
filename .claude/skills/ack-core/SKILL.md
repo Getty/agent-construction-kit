@@ -44,7 +44,8 @@ description: "Use when working in agent-construction-kit: the test commands and 
   <hash>`; every commit ends with a `Co-Authored-By` line naming the model (`git log`).
 - `Changes` keeps entries under `{{$NEXT}}` until a release; `.claude-plugin/plugin.json` carries no
   `version`, it comes from the commit (`CLAUDE.md`).
-- A release is one commit `Release <version>: <what>` plus a tag `v<version>`, as for v0.11.0 and
-  v0.11.1 (`git log`, `git tag`).
+- A release is one commit `Release <version>: <what>` plus a tag `v<version>`, from v0.11.0 on; the
+  older tags `v1.0.0-rc.1` to `rc.3` sit on `Stamp 1.0.0-rc.N: …` commits, rc.2 on `ACK 1.0.0-rc.2: …`
+  (`git log`, `git tag`).
 - Tags, releases and pushes to `main` wait for the user's word; reviewed commits may go to
   `review/<topic>` on `origin` unasked (`.claude/rules/ack-rules.md`).

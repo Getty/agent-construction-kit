@@ -26,21 +26,22 @@ file itself, or a search over the whole folder, is not stopped. It is a brake, n
 
 ```json
 "ask": [
-  "Bash(rm -*)", "Bash(/bin/rm *)", "Bash(bash -c *)", "Bash(find * -delete*)",
+  "Bash(rm -*)", "Bash(/bin/rm *)", "Bash(bash -c *)", "Bash(sh -c *)", "Bash(find * -delete*)",
   "Bash(git push *)", "Bash(git * push *)", "Bash(git reset --hard*)", "Bash(git clean *)",
   "Bash(sudo *)", "Bash(npm publish*)", "Bash(sh)", "Bash(bash)"
 ]
 ```
 
 Each asks in every permission mode, `bypassPermissions` included; where nobody can answer (a
-headless run, `dontAsk`) it is refused, so such a run cannot use them. That makes
-"Nothing is pushed, released or posted without your word" hold for these commands. Some lines
-are there for forms that would slip past the others: `/bin/rm`, `bash -c`, `git -C <folder> push`,
-and `Bash(sh)`, `Bash(bash)` for a command piped into a shell. A project that publishes another
-way (`cargo publish`, a release upload) adds its command the same way. `Bash(rm -*)` also asks
-at `rm -f <file>`: that is the price of catching the recursive delete. A form no line names runs
-as before, and a hook or sandbox setting of the user's that allows calls can still let one
-through.
+headless run without a prompt tool, `dontAsk`) it is refused, so such a run cannot use them. That
+makes "Nothing is pushed, released or posted without your word" hold for these commands. Some
+lines are there for forms that would slip past the others: `/bin/rm`, `bash -c`, `sh -c`,
+`git -C <folder> push`, and `Bash(sh)`, `Bash(bash)` for a command piped into a shell. A project
+that publishes another way (`cargo publish`, a release upload) adds its command the same way.
+`Bash(rm -*)` also asks at `rm -f <file>`: that is the price of catching the recursive delete. A
+form no line names runs as before: `rm <file>` without a dash, `/usr/bin/rm` or another full
+path. The list touches no other tool: Write and Edit, or an MCP tool that publishes, run as
+before. And a hook or sandbox setting of the user's that allows calls can still let one through.
 
 ## Systems the agents reach
 

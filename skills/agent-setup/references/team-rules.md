@@ -143,11 +143,11 @@ Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directo
 another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently. Every team
 gets two short `permissions` lists, merged in and named in the plan: `deny` for reading secrets (it blocks in every
 mode) and `ask` for destroying and publishing commands (each asks in every mode, `bypassPermissions` included, and is
-refused where nobody can answer: a headless run, `dontAsk`), plus, where agents reach other systems, per system what
-destroys it: [more/team-guard.md](more/team-guard.md) (and their limits). Keep the user's own `allow`, `ask` and `deny`
-entries; no other list: more `ask` lines make Claude ask at every other step. No hook by default: a PreToolUse hook that
-reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a team that
-needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
+refused where nobody can answer: a headless run without a prompt tool, `dontAsk`), plus, per system the agents reach,
+what destroys it: [more/team-guard.md](more/team-guard.md) (and their limits). Keep the user's own `allow`, `ask` and
+`deny` entries; no other list: more `ask` lines make Claude ask at every other step. No hook by default: a PreToolUse
+hook that reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a
+team that needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
 
 ## The section in `CLAUDE.md`
 
@@ -187,10 +187,10 @@ plan holds, or is still `missing` after two fixes: stop that part and report it,
 | `owners` | root `OWNERS` is a valid map, by the rules in [team-ownership.md](team-ownership.md) | `missing`: fix the map ([team-ownership.md](team-ownership.md)); `warn`: no `OWNERS`, as in a team made before the map; it does not fail the check: tell the user and propose the map |
 | `areas` | in an admin folder: each `AREAS` row's folder exists, is a repository, has agents and the board the row names; and no other admin, named in the area's `.local.admin.md`, lists it in its `AREAS` too | fix the row or build the team; `warn`: no row yet; `warn` on a folder: the text names the other admin, ask the user which one keeps the area ("An area under an admin" in [team-home.md](team-home.md)) |
 | `readonly` | agents ending in `-scout`, `-reviewer`, `-checker`, `-coordinator` carry `disallowedTools` naming Edit and Write | add the line |
-| `leaf` | agents ending in `-scout`, `-researcher`, `-reviewer`, `-test-writer`, `-doc-writer`, `-adr-auditor`, `-release-manager` carry `Agent` in `disallowedTools` | `warn` only: add it ([team-agents.md](team-agents.md)) |
+| `leaf` | agents ending in `-scout`, `-researcher`, `-reviewer`, `-test-writer`, `-doc-writer`, `-adr-auditor`, `-release-manager`, and the homelab's system agents (`-proxmox`, `-nas`, `-network`, `-backup`, `-containers`, `-dns`, `-monitoring`, `-home`), carry `Agent` in `disallowedTools`; a system named in the user's words (`<lab>-truenas`) is not counted, yet carries it all the same | `warn` only: add it ([team-agents.md](team-agents.md)) |
 | `rules` | a file in `.claude/rules/` | write the project rules |
 | `settings` | `.claude/settings.json` (and `settings.local.json` when it exists) enables no plugin the team no longer uses | merge as above |
-| `guard` | `.claude/settings.json` (and `settings.local.json`) has no `bypassPermissions` and no `"Bash(*)"`, and a `deny` rule for reading `.env` and `~/.ssh` | `warn` only: tell the user and propose the lists ([more/team-guard.md](more/team-guard.md)) |
+| `guard` | `.claude/settings.json` (and `settings.local.json`) has no `bypassPermissions` and no `"Bash(*)"`, and a `deny` rule for reading `.env` and `~/.ssh`; one of them has an `ask` list that is not empty | `warn` only: tell the user and propose the lists ([more/team-guard.md](more/team-guard.md)) |
 | `board` | karr refs, or `BOARD.md` with the four headings | add what the text names |
 | `claude-md` | `CLAUDE.md` names every agent | add the name to the section |
 | `ack` | the ACK file ([ack-file.md](ack-file.md)): the one that counts, readable, nothing in it that looks like a key; `warn` when there is none (its file is `.ack.md`, the one to write), several, or a key-like line (its number, never the value) | write it at build item 6; several: ask which counts; a key-like line: take it out, and tell the user to replace that key at its provider |

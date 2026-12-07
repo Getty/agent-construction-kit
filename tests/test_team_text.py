@@ -5,6 +5,7 @@ import re
 import unittest
 
 from test_skill import REFS, SKILL, FENCE, read, squash, tables, spans
+from helpers import ROOT
 
 MORE = REFS / "more"
 GUARD = MORE / "team-guard.md"
@@ -184,7 +185,7 @@ class AdminAndPresetTest(unittest.TestCase):
 class GuardTest(unittest.TestCase):
     DENY = {"Read(.env)", "Read(.env.*)", "Read(!.env.example)", "Read(*.pem)", "Read(*.key)",
             "Read(~/.ssh/**)", "Read(~/.aws/**)"}
-    ASK = {"Bash(rm -*)", "Bash(/bin/rm *)", "Bash(bash -c *)", "Bash(find * -delete*)",
+    ASK = {"Bash(rm -*)", "Bash(/bin/rm *)", "Bash(bash -c *)", "Bash(sh -c *)", "Bash(find * -delete*)",
            "Bash(git push *)", "Bash(git * push *)", "Bash(git reset --hard*)", "Bash(git clean *)",
            "Bash(sudo *)", "Bash(npm publish*)", "Bash(sh)", "Bash(bash)"}
 
@@ -199,10 +200,10 @@ class GuardTest(unittest.TestCase):
         self.assertTrue(self.DENY <= set(guard_lists()["deny"]), self.DENY - set(guard_lists()["deny"]))
         self.assertTrue(all(e.startswith("Read(") for e in guard_lists()["deny"]))
 
-    def test_the_ask_list_is_the_twelve_entries(self):
-        # G2 (mutation: drop `Bash(git * push *)` or `Bash(/bin/rm *)`, or add a thirteenth)
+    def test_the_ask_list_is_the_thirteen_entries(self):
+        # G2 (mutation: drop `Bash(sh -c *)` or `Bash(/bin/rm *)`, or add a fourteenth)
         ask = guard_lists()["ask"]
-        self.assertEqual(len(ask), 12)
+        self.assertEqual(len(ask), 13)
         self.assertEqual(set(ask), self.ASK)
         self.assertNotIn("Bash(ssh *)", ask)       # the door belongs to a team that reaches systems
 
@@ -211,7 +212,7 @@ class GuardTest(unittest.TestCase):
         guard = squash(read(GUARD))
         self.assertIn("A `deny` rule never asks: it blocks in every permission mode, `bypassPermissions` included", guard)
         self.assertIn("Each asks in every permission mode, `bypassPermissions` included; where nobody can "
-                      "answer (a headless run, `dontAsk`) it is refused, so such a run cannot use them", guard)
+                      "answer (a headless run without a prompt tool, `dontAsk`) it is refused, so such a run cannot use them", guard)
         self.assertNotIn("cannot push or delete", guard)
         self.assertIn("A pattern catches only the forms it matches", guard)
         self.assertIn("It is a brake, not a lock", guard)
@@ -225,12 +226,54 @@ class GuardTest(unittest.TestCase):
         self.assertRegex(rules, r"Every team gets two short `permissions` lists, merged in and named in the plan: "
                                 r"`deny` for reading secrets \(it blocks in every mode\) and `ask` for destroying "
                                 r"and publishing commands \(each asks in every mode, `bypassPermissions` included, "
-                                r"and is refused where nobody can answer: a headless run, `dontAsk`\)")
+                                r"and is refused where nobody can answer: a headless run without a prompt tool, "
+                                r"`dontAsk`\)")
         self.assertIn("Keep the user's own `allow`, `ask` and `deny` entries", rules)
         self.assertIn("No hook by default: a PreToolUse hook that reads the whole command catches forms no "
                       "pattern names (not a script that deletes or pushes from inside)", rules)
         self.assertNotIn("catches every form", rules)
         self.assertIn("`disallowedTools` in an agent takes only editing tools and `Agent`", rules)
+
+    def test_the_forms_that_slip_past_are_named_and_the_list_touches_no_other_tool(self):
+        # c86 N1 (mutation: drop `sh -c` from the slip list, or one of the two closing sentences)
+        guard = squash(read(GUARD))
+        self.assertIn("`/bin/rm`, `bash -c`, `sh -c`, `git -C <folder> push`", guard)
+        self.assertIn("A form no line names runs as before: `rm <file>` without a dash, `/usr/bin/rm` or "
+                      "another full path.", guard)
+        self.assertIn("The list touches no other tool: Write and Edit, or an MCP tool that publishes, "
+                      "run as before.", guard)
+
+    def test_this_repos_own_settings_carry_the_guard_lists_of_the_text(self):
+        # c86 (mutation: add or drop an entry in .claude/settings.json or in team-guard.md, not in both)
+        own = json.loads(read(ROOT / ".claude" / "settings.json"))["permissions"]
+        lists = guard_lists()
+        self.assertEqual(sorted(own["deny"]), sorted(lists["deny"]))
+        self.assertEqual(sorted(own["ask"]), sorted(lists["ask"]))
+
+    def test_the_hand_over_names_the_settings_lists_as_enforced(self):
+        # c87 N2 (mutation: say "blocks" without "or asks about", drop "the forms it names", or cut the lists)
+        team = squash(read(REFS / "using-the-team.md"))
+        self.assertIn("the commands `.claude/settings.json` blocks or asks about, in the forms it names", team)
+        self.assertIn("the `deny` and `ask` lists in `.claude/settings.json` for the forms they name", team)
+
+    def test_the_homelab_names_no_few_agents_and_its_system_agents_start_no_agents(self):
+        # c87 N3, c88 (mutation: write "few agents" back, or drop the `Agent` sentence)
+        lab = squash(read(TOPICS / "homelab.md"))
+        self.assertNotIn("few agents", lab)
+        self.assertIn("and below it the agents: one per system the user names", lab)
+        self.assertIn("Each runs no agents (`Agent` in `disallowedTools`) and starts read-only", lab)
+        self.assertIn("every homelab system agent (`<lab>-proxmox` and the rest", squash(read(REFS / "team-agents.md")))
+
+    def test_the_leaf_row_names_the_suffixes_of_the_code_and_the_guard_row_the_ask_list(self):
+        # c88 (mutation: change the suffix array in src/cmd/team.ts or the row in team-rules.md, or drop `ask`)
+        code = read(ROOT / "src" / "cmd" / "team.ts")
+        array = re.search(r"checkLeaf\(\): void \{\s*const leaf = \[(.*?)\];", code, re.S).group(1)
+        suffixes = re.findall(r'"([a-z-]+)"', array)
+        self.assertIn("proxmox", suffixes)
+        rows = {spans(row[0])[0]: row for _, row in tables(read(REFS / "team-rules.md"), "What")}
+        named = spans(rows["leaf"][1])
+        self.assertEqual(sorted(s[1:] for s in named if s.startswith("-")), sorted(suffixes))
+        self.assertIn("one of them has an `ask` list that is not empty", rows["guard"][1])
 
     def test_a_system_team_names_two_to_five_destroying_patterns_and_ssh_as_the_door(self):
         # G3 (mutation: drop "two to five" or the `ssh` door, in the guard or the homelab topic)

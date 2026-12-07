@@ -16,7 +16,8 @@ Revision history for agent-construction-kit
     Read rule for the file .env and one for the folder .ssh only inside
     permissions.deny (a Read(!...) negation and names like .envrc do not
     count), and warns when no settings file has an ask list. The new
-    reference more/team-guard.md holds both lists.
+    reference more/team-guard.md holds both lists and names the forms
+    they miss: rm without a dash, a full path, tools other than Bash.
   - Five agents are a hint, not a limit; a homelab team keeps one agent
     per system.
   - Teams hand work over with a brief; the reviewer checks against the
