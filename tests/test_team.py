@@ -772,9 +772,10 @@ class TeamTest(TeamBase):
         d = self.team()
         for env_rule in ("Read(.env)", "Read(.env.*)", "Read(./.env)", "Read(**/.env)"):
             for ssh_rule in ("Read(~/.ssh/**)", "Read(~/.ssh)"):
-                r = self.guard_run('{"permissions": {"deny": ["%s", "%s"], %s}}\n'
-                                   % (env_rule, ssh_rule, ASK), d=d)
-                self.one(r, "guard", "ok", ".claude/settings.json")
+                with self.subTest("%s + %s" % (env_rule, ssh_rule)):
+                    r = self.guard_run('{"permissions": {"deny": ["%s", "%s"], %s}}\n'
+                                       % (env_rule, ssh_rule, ASK), d=d)
+                    self.one(r, "guard", "ok", ".claude/settings.json")
 
     def test_guard_does_not_count_a_negation_beside_the_envrc_rule(self):
         r = self.guard_run('{"permissions": {"deny": ["Read(!.env.example)", "Read(.envrc)", '
@@ -789,16 +790,40 @@ class TeamTest(TeamBase):
     def test_guard_counts_every_glob_form_of_the_env_rule(self):
         d = self.team()
         for env_rule in self.ENV_GLOBS:
-            r = self.guard_run('{"permissions": {"deny": ["%s", "Read(~/.ssh/**)"], %s}}\n'
-                               % (env_rule, ASK), d=d)
-            self.one(r, "guard", "ok", ".claude/settings.json")
+            with self.subTest(env_rule):
+                r = self.guard_run('{"permissions": {"deny": ["%s", "Read(~/.ssh/**)"], %s}}\n'
+                                   % (env_rule, ASK), d=d)
+                self.one(r, "guard", "ok", ".claude/settings.json")
 
     def test_guard_counts_every_glob_form_of_the_ssh_rule(self):
         d = self.team()
         for ssh_rule in self.SSH_GLOBS:
-            r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
-                               % (ssh_rule, ASK), d=d)
-            self.one(r, "guard", "ok", ".claude/settings.json")
+            with self.subTest(ssh_rule):
+                r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
+                                   % (ssh_rule, ASK), d=d)
+                self.one(r, "guard", "ok", ".claude/settings.json")
+
+    # c92: a single file below .ssh is not the folder rule; the rare forms stay warn
+    def test_guard_warns_when_the_ssh_rule_names_one_file_below_the_folder(self):
+        d = self.team()
+        for ssh_rule in ("Read(~/.ssh/id_rsa)", "Read(~/.ssh/config)", "Read(**/.ssh/id_ed25519)"):
+            with self.subTest(ssh_rule):
+                r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
+                                   % (ssh_rule, ASK), d=d)
+                self.one(r, "guard", "warn", ".claude/settings.json")
+
+    def test_guard_counts_the_folder_forms_of_the_ssh_rule(self):
+        d = self.team()
+        for ssh_rule in ("Read(~/.ssh)", "Read(~/.ssh/)", "Read(~/.ssh/*)", "Read(~/.ssh/**)",
+                         "Read(~/.ssh*)", "Read(**/.ssh/**)"):
+            with self.subTest(ssh_rule):
+                r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
+                                   % (ssh_rule, ASK), d=d)
+                self.one(r, "guard", "ok", ".claude/settings.json")
+
+    def test_guard_warns_for_a_bare_read_glob_alone(self):
+        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(**)"], ' + ASK + '}}\n')
+        self.one(r, "guard", "warn", ".claude/settings.json")
 
     def test_guard_warns_when_a_glob_rule_stands_beside_a_look_alike_name(self):
         d = self.team()

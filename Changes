@@ -1,6 +1,9 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - ack-team check's guard line no longer counts a Read rule on a single
+    file below .ssh (Read(~/.ssh/id_rsa)) as the folder rule; only .ssh,
+    .ssh*, .ssh/, .ssh/* and .ssh/** count, rarer glob forms still warn.
 
 0.11.2    2026-12-07 09:22:58Z
   - Leaf roles (scout, researcher, reviewer, test-writer, doc-writer,

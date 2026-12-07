@@ -169,9 +169,13 @@ function permRules(text: string, list: "deny" | "ask"): string[] {
   return out;
 }
 
-/** c84, c89: a Read rule on the file .env, .env.<x> or a glob ending on .env/.env*, and one on the folder .ssh or .ssh*, not on longer names. */
+/**
+ * c84, c89, c91, c92: a Read rule on the file .env, .env.<x>, a glob `*.env` or `.env*`, and one
+ * on the folder .ssh as `.ssh`, `.ssh*`, `.ssh/`, `.ssh/*` or `.ssh/**`; not on longer names
+ * and not on a single file below .ssh.
+ */
 const ENV_RULE = /^Read\((?!!)(?:[^)]*\/)?\*?\.env(?:\*|\.[^)/]*)?\)$/;
-const SSH_RULE = /^Read\((?!!)(?:[^)]*\/)?\.ssh\*?(?:\/[^)]*)?\)$/;
+const SSH_RULE = /^Read\((?!!)(?:[^)]*\/)?\.ssh(?:\*|\/(?:\*\*?)?)?\)$/;
 
 /** `_segments`: "." and ".." resolved; null when strict and a ".." has nothing left to remove. */
 function segments(path: string, strict: boolean): string | null {
