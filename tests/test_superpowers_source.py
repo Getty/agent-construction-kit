@@ -9,7 +9,10 @@ SHORT_FORM = re.compile(r"marketplace\s+add\s+anthropics/")
 
 
 def shipped_files():
+    # c74: README.md and the eight docs/*.md it links (not docs/research, specs, superpowers, verification)
     files = [ROOT / "README.md", ROOT / "SETUP-PROVIDER.md", ROOT / "dist" / "ack.js"]
+    files += [ROOT / "docs" / (n + ".md") for n in ("install", "teams", "examples", "machine", "skills",
+                                                    "commands", "status", "feedback")]
     for sub in ("skills", "share", "src"):
         for p in sorted((ROOT / sub).rglob("*")):
             if p.is_file() and not p.name.endswith(".test.ts"):

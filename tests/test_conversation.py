@@ -2,7 +2,7 @@ import re
 import unittest
 
 from helpers import ROOT
-from test_skill import REFS, SKILL, MACHINE_SKILL, MACHINE, README, read, read_sheet, links, squash, tables, FENCE
+from test_skill import REFS, SKILL, MACHINE_SKILL, MACHINE, DOC, user_docs, doc_section, read, read_sheet, links, squash, tables, FENCE
 
 # The talk before the build: the flow, the topic overview and its cards, the user-level
 # system knowledge, other systems, the skill search. All text and data, no program: these
@@ -418,9 +418,10 @@ class ConversationTest(unittest.TestCase):
                       "with its exceptions; ask nothing beside it.", scan)
         self.assertIn('Is there a folder I must never open?" (the home folder: item 2)', scan)
         self.assertIn("One decision per message, never a form.", squash(read(REFS / "talking.md")))
-        readme = squash(read(ROOT / "README.md"))
+        readme = squash(doc_section(DOC["teams"], "Start in your home folder"))     # c74: moved from the README
         self.assertIn("Name any folder I must leave out.", readme)
-        self.assertNotIn("asks whether there is a folder it must never open. Then it asks", readme)
+        for doc in user_docs():
+            self.assertNotIn("asks whether there is a folder it must never open. Then it asks", squash(read(doc)))
 
     def test_the_network_question_names_its_three_ways(self):
         # runs 4, Kanzlei: "How shall I go on?" without the ways, then `ls` behind the question
@@ -696,7 +697,8 @@ class ConversationTest(unittest.TestCase):
                       "none without a job of its own", "no upper limit"):
             self.assertIn(words, intro)
         self.assertNotIn("`harbor-servers`", read(REFS / "team-home.md"))
-        self.assertNotIn("with one agent", read(ROOT / "README.md"))
+        for doc in user_docs():
+            self.assertNotIn("with one agent", read(doc), doc.name)
         talk = squash(read(REFS / "setup-conversation.md"))
         self.assertNotIn("more only with a stated reason", talk)
         self.assertNotIn("planned agents mostly never run", talk)
@@ -723,7 +725,7 @@ class ConversationTest(unittest.TestCase):
                       "exception, only on the user's own yes to that, never the default"):
             self.assertIn(words, admin)
         self.assertIn("An admin under another is an exception, only on your yes and never the default",
-                      squash(read(ROOT / "README.md")))
+                      squash(read(DOC["teams"])))      # c74: moved from the README
         self.assertNotIn("never both", admin)
         # review K1: a lab alone is a topic team, no hub; K8: what "on top" means
         self.assertIn("no `shape=hub` and no `AREAS` until a second area joins", home)
@@ -950,11 +952,10 @@ class ConversationTest(unittest.TestCase):
                       "Exit 2: a name Windows cannot take"):
             self.assertIn(words, step5)
         self.assertNotIn("recommended, as the setup wants Opus or Fable", step5)
-        readme = read(README)
-        removal = squash(readme.partition("\n## Remove everything")[2].partition("\n## ")[0])
+        removal = squash(doc_section(DOC["install"], "Remove everything"))   # c74: moved from the README
         self.assertIn("`ack-machine shortcut --remove` removes every entry the kit made", removal)
         self.assertNotIn("--name", removal)
-        commands = readme.partition("## The commands")[2].partition("\n## ")[0]
+        commands = doc_section(DOC["commands"], "The commands")
         self.assertRegex(commands, r"(?m)^- `ack-machine`")
         # a second start through the entry leads to the refresh question: it opens the admin
         home = squash(read(REFS / "team-home.md"))
@@ -972,7 +973,7 @@ class ConversationTest(unittest.TestCase):
         # the text leans on --show and on --remove without --name (review A-M3)
         head = "\n".join(l for l in read(ROOT / "bin" / "ack-machine").splitlines() if l.startswith("#"))
         named = set()
-        for path in [MACHINE_SKILL, MACHINE, REFS / "team-home.md", README]:
+        for path in [MACHINE_SKILL, MACHINE, REFS / "team-home.md"] + user_docs():
             for rest in re.findall(r"\back-machine shortcut([^`\n]*)", read(path)):
                 named |= set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", rest))
         self.assertIn("--show", named)

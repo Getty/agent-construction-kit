@@ -1,6 +1,13 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - The README opens with a short first screen for a first-time reader:
+    what the kit is, what to have before starting, install, first run, and
+    links under "More". The detail lives in eight files under docs/
+    (install, teams, examples, machine, skills, commands, status,
+    feedback); the README keeps the cost, what never happens, update,
+    uninstall and license.
+
 
 0.11.1    2026-12-07 03:56:14Z
   - Several admins stand side by side as equals, each with its own AREAS;

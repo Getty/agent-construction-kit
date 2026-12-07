@@ -2,7 +2,7 @@ import re
 import unittest
 
 from helpers import ROOT
-from test_skill import REFS, README, read, squash
+from test_skill import REFS, DOC, doc_section, read, squash
 
 try:
     import yaml
@@ -210,7 +210,7 @@ class SkillIndexTest(unittest.TestCase):
                           "nothing here knows NDA triage, so"):
                 self.assertIn(words.replace("`", ""), text.replace("`", ""))
         self.assertIn("Install only the skills that fill a named gap", read(REFS / "skill-search.md"))
-        reuse = read(README).partition("## Reusing skills")[2].partition("\n## ")[0]
+        reuse = doc_section(DOC["skills"], "Reusing skills")      # c74: moved from the README
         for text in (read(REFS / "skill-search.md"), read(INDEX), read(ACTIVITIES), reuse):
             # a pointer by topic reads as a shopping list to a weak model
             self.assertNotRegex(squash(text), r"(?i)skills (?:the topic really needs|of its topic)\b|"
@@ -249,7 +249,7 @@ class SkillIndexTest(unittest.TestCase):
                       squash(read(INDEX)))
         overview = read(ACTIVITIES)
         self.assertIn("share/skill-index.yaml", overview)
-        reuse = squash(read(README).partition("## Reusing skills")[2].partition("\n## ")[0])
+        reuse = squash(doc_section(DOC["skills"], "Reusing skills"))
         self.assertIn("share/skill-index.yaml", reuse)
         for repo in ("coreyhaines31/marketingskills", "phuryn/pm-skills", "K-Dense-AI/scientific-agent-skills",
                      "anthropics/knowledge-work-plugins", "anthropics/skills", "obsidianmd/obsidian-skills",
