@@ -28,7 +28,10 @@ the user may change it, and an update keeps their changes. Each entry with its r
 - the folders the user closed, and the `private` areas;
 - what the user declined (a history, a second copy, karr, a topic), so that no update offers
   it again as new;
-- preferences for the setup: the light form, the language, few questions.
+- preferences for the setup: the light form, the language, few questions;
+- whether the project is shared or own ("Reading the repository" in [team-analysis.md](team-analysis.md)): one line
+  `Project: shared` or `Project: own`, a comma, then the evidence; those two words stay English in any language,
+  since `ack-team check` reads them.
 
 The reasons of "Say why in your reply" (SKILL.md) that concern the team go here as well.
 
@@ -42,6 +45,7 @@ Written by agent-construction-kit; yours to change. Only the kit's commands read
 - Offered, not picked: `harbor-docs`, optional: worth it once the help pages grow.
 - Closed: `customers/`, never opened.
 - Declined: karr (the file board is enough); a hosted copy (the drive copy is enough).
+- Project: shared, public on GitHub, with a LICENSE and CONTRIBUTING.md.
 - Setup: in English, few questions.
 ```
 
@@ -58,4 +62,5 @@ The model services, the starters, the system and the yes to the scan stay in tho
   the team works without it.
 - The plan names it as a line; build item 6 writes it, item 9 commits it with the team
   ([team-analysis.md](team-analysis.md)). The light form writes it too, without a commit.
-- `ack-team check` names the one that counts, or each when there are several.
+- `ack-team check` names the one that counts, or each when there are several; with `Project: shared` it checks the
+  fixed files (`shared` in [team-rules.md](team-rules.md)).

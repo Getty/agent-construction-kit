@@ -31,18 +31,16 @@ members `house` lacks, other than the rule `board-karr` ([team-answer-sheet.md](
 
 ## The project rules file
 
-`.claude/rules/<prefix>-rules.md`, at most 70 lines once filled; every rule carries its
-reason in half a sentence. Only what is true here: no house rule, no skill text. The first
-line keeps the answers for a later run ([team-answer-sheet.md](team-answer-sheet.md)). During an
-approved first ACK adoption, add `<!-- ack-tune: since=<UTC-ISO-8601> schema=1 -->` immediately
-below it, using a UTC ISO-8601 timestamp from `date -u +"%Y-%m-%dT%H:%M:%SZ"`. On an update,
-preserve the original `ack-tune` marker; never move its timestamp forward. For an existing or
-legacy team without a marker, omit that line until the user confirms a historical start date: an
-upgrade's current time is not evidence of first adoption. It counts toward the 70-line limit.
-Every line written into a project reads without this kit: no host, service or answer about
-the user's system that is not the project's own, and no pointer to the kit's own knowledge
-([system-knowledge.md](system-knowledge.md)); a decision that is the project's own is written
-here in the project's words. Always write "With superpowers" on Claude Code: superpowers is there once Step 1 ran, since no team is built without it, so the section does not depend on an `ack-doctor` run (Codex or Hermes without superpowers: leave the section out); the board section is in [team-board.md](team-board.md).
+`.claude/rules/<prefix>-rules.md`, at most 70 lines once filled; every rule carries its reason in half a sentence. Only
+what is true here: no house rule, no skill text. The first line keeps the answers for a later run
+([team-answer-sheet.md](team-answer-sheet.md)). During an approved first ACK adoption, add
+`<!-- ack-tune: since=<UTC-ISO-8601> schema=1 -->` immediately below it, using a UTC ISO-8601 timestamp from
+`date -u +"%Y-%m-%dT%H:%M:%SZ"`. On an update, preserve the original `ack-tune` marker; never move its timestamp
+forward. For an existing or legacy team without a marker, omit that line until the user confirms a historical start
+date: an upgrade's current time is not evidence of first adoption. It counts toward the 70-line limit. Every line
+written into a project reads without this kit: no host, service or answer about the user's system that is not the
+project's own, and no pointer to the kit's own knowledge ([system-knowledge.md](system-knowledge.md)); a decision that
+is the project's own is written here in the project's words. Always write "With superpowers" on Claude Code: superpowers is there once Step 1 ran, since no team is built without it, so the section does not depend on an `ack-doctor` run (Codex or Hermes without superpowers: leave the section out); the board section is in [team-board.md](team-board.md).
 
 ```markdown
 <!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off -->
@@ -51,8 +49,7 @@ here in the project's words. Always write "With superpowers" on Claude Code: sup
 
 ## Lanes
 
-`OWNERS` is the authoritative write-path map. This table routes responsibility; it never
-copies paths from `OWNERS`.
+`OWNERS` is the authoritative write-path map. This table routes responsibility; it never copies paths from `OWNERS`.
 
 | Work | Agent |
 |---|---|
@@ -75,14 +72,13 @@ path wins); unknown ownership is fixed in `OWNERS` first. <The explicitly select
 
 ## With superpowers
 
-A plan runs in this folder on this branch (`main` too: the yes to the team covers it), no
-worktree, so the board stays here. Per task, the owning agent is told to skip the implementer
-prompt's commit step; the reviewer (none selected: the main agent) checks `git status` and
-`git diff HEAD`; then the committer writes history. Never `general-purpose`: built-in agents get
-none of the team's skills. Brainstorming and the plan stay with the main agent: they need the user.
-Before any software install and any new flow (an agent chain, an automation, a schedule): first
-brainstorming, then a plan and its steps, for every kind of work, writing and design too. Not for
-a small thing (a typo, a setting the user named): there one sentence on why not.
+A plan runs in this folder on this branch (`main` too: the yes to the team covers it), no worktree, so the board stays
+here. Per task, the owning agent is told to skip the implementer prompt's commit step; the reviewer (none selected: the
+main agent) checks `git status` and `git diff HEAD`; then the committer writes history. Never `general-purpose`:
+built-in agents get none of the team's skills. Brainstorming and the plan stay with the main agent: they need the user.
+Before any software install and any new flow (an agent chain, an automation, a schedule): first brainstorming, then a
+plan and its steps, for every kind of work, writing and design too. Not for a small thing (a typo, a setting the user
+named): there one sentence on why not.
 
 ## Outside input
 
@@ -112,7 +108,11 @@ Fill it like this:
   machine lacks: "Every report names the platforms that ran." A rule of an existing `CLAUDE.md` that is such a hazard
   moves here and leaves one line in `CLAUDE.md` pointing to the rules file. Accounts, portals or personal documents
   here: always the secrets hazard of [team-without-code.md](team-without-code.md). How to word one:
-  [more/team-practice.md](more/team-practice.md). None found: no section.
+  [more/team-practice.md](more/team-practice.md). None found: no section. A shared project's fixed files (`CLAUDE.md`,
+  `.claude/rules/`, the agents) name no machine, host, VM or access of the user. Never ask about the test environment;
+  one the user brings goes into `.claude/rules/.local.<name>.md`, which git does not keep (under an admin: into the
+  admin). An own project: you may ask about the test environment (other platforms, own VMs, test systems) and write
+  it here, one yes per system ([reaching-systems.md](reaching-systems.md)), with an agent of its own if needed.
 - `headless` `on`: one line "Starting sessions from a session: skills `claude-headless` and `model-routing`."
 
 ## `.claude/settings.json`
@@ -174,11 +174,10 @@ say who commits. Include a changelog or release check only when the selected res
 
 ## Verification
 
-Run `ack-team check` in the project folder; it only reads. One line per finding:
-`<what><TAB><status><TAB><file or name><TAB><text>`, status `ok`, `missing` or `warn`. Exit 0: no line is `missing`;
-1: at least one is; 2: usage error or unusable folder. Fix and run again until none is. A line that needs more than the
-plan holds, or is still `missing` after two fixes: stop that part and report it, hand nothing over as checked. Each
-`warn`: one sentence to the user.
+Run `ack-team check` in the project folder; it only reads. One line per finding, status `ok`, `missing` or `warn`:
+`<what><TAB><status><TAB><file or name><TAB><text>`. Exit 0: no line is `missing`; 1: at least one is; 2: usage error or
+unusable folder. Fix and run again until none is. A line needing more than the plan holds, or still `missing` after two
+fixes: stop that part and report it, hand nothing over as checked. Each `warn`: one sentence to the user.
 
 | What | Checks | On `missing` or `warn` |
 |---|---|---|
@@ -194,6 +193,7 @@ plan holds, or is still `missing` after two fixes: stop that part and report it,
 | `board` | karr refs, or `BOARD.md` with the four headings | add what the text names |
 | `claude-md` | `CLAUDE.md` names every agent | add the name to the section |
 | `ack` | the ACK file ([ack-file.md](ack-file.md)): the one that counts, readable, nothing in it that looks like a key; `warn` when there is none (its file is `.ack.md`, the one to write), several, or a key-like line (its number, never the value) | write it at build item 6; several: ask which counts; a key-like line: take it out, and tell the user to replace that key at its provider |
+| `shared` | only when the ACK file says `Project: shared`: `CLAUDE.md` and every `*.md` and `*.json` under `.claude/` that git keeps or would add (outside a repository: all but `.claude/worktrees/`; never `.local.*`, `settings.local.json`, `skilletor.local.json`, `skilletor.lock.json`) name no home path of the user, no host of this machine or its `~/.ssh/config`, no private IPv4 address; one line per file, at its first hit | `warn` only: move that line to `.claude/rules/.local.<name>.md`, which git does not keep (Hazards above) |
 | `git` | a repository, and a remote | no remote: fine when the user chose "only on this computer". `missing` with "git cannot read the repository: <reason>": the reason (dubious ownership, a broken `.git`); tell the user, change nothing until they fixed it |
 
 New agents start only in a new session (Claude Code reads agent files when a session starts); the hand-over says so ([using-the-team.md](using-the-team.md)).

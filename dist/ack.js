@@ -7,6 +7,7 @@ import { dirname as dirname7, join as join10 } from "path";
 // src/cmd/team.ts
 import { accessSync as accessSync3, constants as constants4, existsSync as existsSync6, lstatSync as lstatSync3, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync as statSync10, writeSync as writeSync4 } from "fs";
 import { spawnSync as spawnSync6 } from "child_process";
+import { hostname as osHostname } from "os";
 
 // src/lib/errors.ts
 class AckError extends Error {
@@ -4684,6 +4685,69 @@ function collapsePath(path) {
   return segments(path, true);
 }
 var DRIVE = /^[A-Za-z]:/;
+var SHARED_LINE = /^\s*(?:[-*]\s*)?project\s*:\s*shared\s*(?:,|$)/i;
+var OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+var PRIVATE_IP = new RegExp(`(?<![\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`);
+var FORGES = new Set(["github.com", "gitlab.com", "codeberg.org", "bitbucket.org", "ssh.github.com", "altssh.gitlab.com"]);
+function escapeRx(s) {
+  return s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+}
+function homePattern(home) {
+  const h = home.replace(/[/\\]+$/, "");
+  if (h === "" || /^[A-Za-z]:$/.test(h))
+    return null;
+  return h.split(/[/\\]+/).map(escapeRx).join("[/\\\\]+");
+}
+function machineName(h) {
+  return /^[a-z0-9._-]+$/.test(h) && /[.\-0-9]/.test(h) && !/^localhost6?(?:\.|$)/.test(h) && !FORGES.has(h);
+}
+function sshConfigNames(home) {
+  const text = home === "" ? null : readText(`${home}/.ssh/config`);
+  if (text === null)
+    return [];
+  const out = [];
+  for (const raw of lines(text)) {
+    const m = /^\s*(?:host|hostname)(?:\s*=\s*|\s+)(.*)$/i.exec(raw.replace(/\r$/, ""));
+    if (!m)
+      continue;
+    for (const v of m[1].replace(/(^|\s)#.*$/, "").trim().split(/\s+/)) {
+      const h = v.replace(/^["']|["']$/g, "");
+      if (h !== "" && !/[*?!%]/.test(h))
+        out.push(h);
+    }
+  }
+  return out;
+}
+function fixedFiles(dir, listed) {
+  const skip = new Set(["settings.local.json", "skilletor.local.json", "skilletor.lock.json"]);
+  const keeps = (rel) => {
+    const name = rel.slice(rel.lastIndexOf("/") + 1);
+    return /\.(?:md|json)$/.test(name) && !name.startsWith(".local.") && !skip.has(name) && isFile3(`${dir}/${rel}`);
+  };
+  let hits = [];
+  if (listed !== null)
+    hits = listed.filter((r) => r.startsWith(".claude/") && keeps(r));
+  else {
+    const walk = (rel) => {
+      let entries;
+      try {
+        entries = readdirSync5(`${dir}/${rel}`, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const r = `${rel}/${e.name}`;
+        if (e.isDirectory()) {
+          if (r !== ".claude/worktrees")
+            walk(r);
+        } else if (keeps(r))
+          hits.push(r);
+      }
+    };
+    walk(".claude");
+  }
+  return ["CLAUDE.md", ...[...new Set(hits)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))];
+}
 function findMd(root, kinds) {
   const hits = [];
   const walk = (dir) => {
@@ -4795,6 +4859,7 @@ class Team {
   io;
   self;
   shareDir;
+  hostname;
   rc = 0;
   dir = "";
   gitTop = "";
@@ -4810,11 +4875,12 @@ class Team {
   ruleDirs = [];
   ruleOwners = [];
   mapError = "";
-  constructor(env, io, self, shareDir) {
+  constructor(env, io, self, shareDir, hostname) {
     this.env = env;
     this.io = io;
     this.self = self;
     this.shareDir = shareDir;
+    this.hostname = hostname;
     this.home = env["HOME"] ?? "";
   }
   fail(code, what, todo) {
@@ -5174,8 +5240,8 @@ ack-team: ${todo}
     if (!bad)
       this.emit("claude-md", "ok", "CLAUDE.md", "");
   }
-  checkAck() {
-    const there = ACK_FILES.filter((rel) => {
+  ackFiles() {
+    return ACK_FILES.filter((rel) => {
       const p = `${this.dir}/${rel}`;
       try {
         lstatSync3(p);
@@ -5184,6 +5250,51 @@ ack-team: ${todo}
       }
       return !isDir2(p);
     });
+  }
+  checkShared() {
+    const counts = this.ackFiles()[0];
+    if (counts === undefined)
+      return;
+    const p = `${this.dir}/${counts}`;
+    const text = isFile3(p) && readable(p) ? readText(p) : null;
+    if (text === null || !lines(text).some((l) => SHARED_LINE.test(l.replace(/\r$/, ""))))
+      return;
+    const homes = [this.env["HOME"], this.env["USERPROFILE"]].flatMap((h) => homePattern(h ?? "") ?? []);
+    const home = homes.length === 0 ? null : new RegExp(`(?<![\\p{L}\\p{N}_.\\/\\\\-])(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
+    const machine = this.hostname ?? osHostname();
+    const names = [...new Set([machine, machine.split(".")[0], ...sshConfigNames(this.home)].map((h) => h.toLowerCase()))].filter(machineName);
+    const hosts = names.map((h) => new RegExp(`(?<![A-Za-z0-9_.-])${escapeRx(h)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`, "i"));
+    const ls = this.gitTop === "" ? null : this.git(this.dir, "ls-files", "-z", "-co", "--exclude-standard", "--", ".claude");
+    const files = fixedFiles(this.dir, ls?.ok ? ls.out.split("\x00").filter((r) => r !== "") : null);
+    let hit = false;
+    for (const rel of files) {
+      const f = `${this.dir}/${rel}`;
+      const body = isFile3(f) && readable(f) ? readText(f) : null;
+      if (body === null)
+        continue;
+      const all = lines(body);
+      for (let i = 0;i < all.length; i++) {
+        const line = all[i].replace(/\r$/, "");
+        let what = "";
+        let m;
+        if (home?.test(line))
+          what = "a home path";
+        else if (m = hosts.map((rx) => rx.exec(line)).find((x) => x !== null) ?? null)
+          what = `the host ${m[0]}`;
+        else if (m = PRIVATE_IP.exec(line))
+          what = `the address ${m[0]}`;
+        if (what === "")
+          continue;
+        this.emit("shared", "warn", rel, `line ${i + 1} names ${what}, and a shared project's fixed files name no machine of yours. Move it to .claude/rules/.local.<name>.md, which git does not keep.`);
+        hit = true;
+        break;
+      }
+    }
+    if (!hit)
+      this.emit("shared", "ok", counts, "");
+  }
+  checkAck() {
+    const there = this.ackFiles();
     if (there.length === 0) {
       this.emit("ack", "warn", ".ack.md", "no ACK file (ack.md, .ack.md or .claude/ack.md): /agent-setup writes .ack.md with this project's decisions.");
       return;
@@ -5596,6 +5707,7 @@ ack-team: ${todo}
     this.checkBoard();
     this.checkClaudeMd();
     this.checkAck();
+    this.checkShared();
     this.checkGit();
     this.checkOwners();
     this.checkAreas();
@@ -5628,8 +5740,8 @@ function globDirs(dir) {
     return [];
   }
 }
-function runTeam(args, env = process.env, io = stdio2(), shareDir) {
-  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"), shareDir);
+function runTeam(args, env = process.env, io = stdio2(), shareDir, hostname) {
+  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"), shareDir, hostname);
   try {
     return team.main(args);
   } catch (e) {

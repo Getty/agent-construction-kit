@@ -68,7 +68,7 @@ Each row's yes holds for this talk; every way of `/agent-setup` (new, existing, 
 | What you read | What allows it |
 |---|---|
 | names and metadata: folder and file names, sizes, dates, `git status`, counts (cards, commits), the survey's lines | the answer to the scan's question |
-| contents: text in files, board cards, commit subjects, notes | a yes per folder and kind: "May I look into the files in `<folder>`?" A repository's yes (the scan's question, or this one for an area) covers "Reading the repository" in team-analysis.md; in a folder without code, a yes that names the kind ("May I read the text documents here, not the pictures?") |
+| contents: text in files, board cards, commit subjects, notes | a yes per folder and kind: "May I look into the files in `<folder>`?" A repository's yes (the scan's question, or this one for an area) covers "Reading the repository" in team-analysis.md, its `gh`/`glab` query of the remote's visibility too; in a folder without code, a yes that names the kind ("May I read the text documents here, not the pictures?") |
 | an `AREAS` row marked `private` (kind-admin.md) | names and counts only; its contents only on a yes in this talk for that folder |
 | keys, tokens, `.env` files, password stores or browser profiles, a folder that holds them (`.ssh`, `.gnupg`), a folder the user closed | nothing: never read, never listed |
 

@@ -244,6 +244,165 @@ class TeamTest(TeamBase):
         self.assertEqual(row[0][:3], ["ack", "warn", "ack.md"])
         self.assertIn("also there: .claude/ack.md.", row[0][3])
 
+    # ---- c107: a shared project's fixed files name no machine of the user
+
+    def shared_team(self, line="- Project: shared, public on GitHub.\n", nl=None, name="harbor"):
+        d = self.team(name=name)
+        self.put(d, ".ack.md", "# harbor\n\n" + line, nl=nl)
+        return d
+
+    def claude(self, d, extra):
+        """CLAUDE.md naming all four agents, as the good team has it, plus one line at line 5."""
+        names = ", ".join("harbor-" + r for r in ROLES)
+        self.put(d, "CLAUDE.md", "# harbor\n\nAgents: %s.\n\n%s\n" % (names, extra))
+
+    def ssh_config(self, text):
+        self.put(self.home, ".ssh/config", text)
+
+    def test_no_shared_line_without_the_project_shared_line(self):
+        # mutation: let the check run for every project
+        d = self.team()
+        self.claude(d, "See %s/x." % self.home)
+        self.assertEqual(self.of(self.at("check", cwd=d), "shared"), [])
+        self.put(d, ".ack.md", "# harbor\n\n- Project: own, only me.\n")
+        self.assertEqual(self.of(self.at("check", cwd=d), "shared"), [])
+        os.remove(str(d / ".ack.md"))
+        self.assertEqual(self.of(self.at("check", cwd=d), "shared"), [])
+
+    def test_a_shared_project_with_clean_files_is_ok_in_any_spelling(self):
+        for i, (line, nl) in enumerate((("- Project: shared, public.\n", None),
+                                        ("- Project: shared, public.\n", "\r\n"),
+                                        ("* project: Shared, public.\n", None),
+                                        ("Project: shared, public.\n", None))):
+            d = self.shared_team(line, nl=nl, name="spell%d" % i)
+            r = self.at("check", cwd=d)
+            self.assertEqual(self.of(r, "shared"), [["shared", "ok", ".ack.md", ""]], repr(line))
+
+    def test_the_shared_line_comes_right_after_the_ack_line(self):
+        d = self.shared_team()
+        names = [x[0] for x in self.rows(self.at("check", cwd=d))]
+        self.assertEqual(names[names.index("ack") + 1], "shared")
+
+    def test_a_shared_project_naming_the_home_path_warns_with_its_line(self):
+        d = self.shared_team()
+        self.claude(d, "Run %s/bin/tool first." % self.home)
+        r = self.at("check", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        rows = self.of(r, "shared")
+        self.assertEqual(len(rows), 1, r.stdout)
+        self.assertEqual(rows[0][:2], ["shared", "warn"])
+        self.assertEqual(rows[0][2], "CLAUDE.md")
+        self.assertTrue(rows[0][3].startswith("line 5 names a home path"), rows[0][3])
+        self.assertIn(".claude/rules/.local.<name>.md", rows[0][3])
+
+    def test_a_home_path_that_only_starts_like_the_home_is_no_hit(self):
+        # followed by a character that continues a path name: "home dir2" is another folder
+        # USERPROFILE is the sandbox home: on Windows the real one is a prefix of the sandbox
+        d = self.shared_team()
+        self.claude(d, "See %s2/x." % self.home)
+        self.assertEqual(self.of(self.at("check", cwd=d, env={"USERPROFILE": str(self.home)}), "shared"),
+                         [["shared", "ok", ".ack.md", ""]])
+
+    def test_a_host_of_the_ssh_config_in_a_fixed_file_warns(self):
+        self.ssh_config("Host build-vm-01\n  HostName nas.example.lan\n")
+        for name in ("build-vm-01", "nas.example.lan"):
+            d = self.shared_team(name="host-" + name[:3])
+            self.put(d, ".claude/rules/x.md", "Deploy to %s.\n" % name)
+            r = self.at("check", cwd=d)
+            rows = self.of(r, "shared")
+            self.assertEqual(len(rows), 1, r.stdout)
+            self.assertEqual(rows[0][:3], ["shared", "warn", ".claude/rules/x.md"])
+            self.assertTrue(rows[0][3].startswith("line 1 names the host " + name), rows[0][3])
+            self.assertEqual(r.returncode, 0)
+
+    def test_the_host_name_in_a_local_rule_is_fine(self):
+        self.ssh_config("Host build-vm-01\n")
+        d = self.shared_team()
+        self.put(d, ".claude/rules/.local.env.md", "Deploy to build-vm-01.\n")
+        self.assertEqual(self.of(self.at("check", cwd=d), "shared"),
+                         [["shared", "ok", ".ack.md", ""]])
+
+    def test_a_bare_alias_and_a_public_forge_host_are_no_hit(self):
+        self.ssh_config("Host dev\n  HostName github.com\nHost github.com\nHost *.lan\n")
+        d = self.shared_team()
+        self.put(d, ".claude/rules/x.md", "The dev branch lives on github.com.\n")
+        self.assertEqual(self.of(self.at("check", cwd=d), "shared"),
+                         [["shared", "ok", ".ack.md", ""]])
+
+    def test_a_private_address_in_an_agent_file_warns_and_loopback_does_not(self):
+        d = self.shared_team()
+        self.put(d, ".claude/agents/harbor-worker.md",
+                 agent_text("harbor-worker", extra="# reach 192.168.1.20 for the NAS"))
+        r = self.at("check", cwd=d)
+        rows = self.of(r, "shared")
+        self.assertEqual(len(rows), 1, r.stdout)
+        self.assertEqual(rows[0][:3], ["shared", "warn", ".claude/agents/harbor-worker.md"])
+        self.assertIn("the address 192.168.1.20", rows[0][3])
+        d2 = self.shared_team(name="second")
+        self.put(d2, ".claude/rules/x.md", "Serve on 127.0.0.1 and 8.8.8.8 and 172.32.0.1.\n")
+        self.assertEqual(self.of(self.at("check", cwd=d2), "shared"),
+                         [["shared", "ok", ".ack.md", ""]])
+
+    def test_one_warn_per_file_at_its_first_hit_and_one_per_file(self):
+        d = self.shared_team()
+        self.put(d, ".claude/rules/a.md", "fine\nat 10.0.0.5 and\n%s/x\n" % self.home)
+        self.put(d, ".claude/rules/b.md", "at 172.16.3.4\n")
+        r = self.at("check", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        rows = self.of(r, "shared")
+        self.assertEqual(sorted(x[2] for x in rows),
+                         [".claude/rules/a.md", ".claude/rules/b.md"], r.stdout)
+        a = [x for x in rows if x[2].endswith("a.md")][0]
+        self.assertTrue(a[3].startswith("line 2 names the address 10.0.0.5"), a[3])
+        self.assertTrue(all(x[1] == "warn" for x in rows))
+
+    def hits(self, d):
+        """A private address in a doc and in a package.json, below .claude/worktrees/x/."""
+        self.put(d, ".claude/worktrees/x/docs/net.md", "NAS at 192.168.1.20\n")
+        self.put(d, ".claude/worktrees/x/node_modules/a/package.json", '{"host": "192.168.1.20"}\n')
+
+    def test_a_shared_check_skips_what_git_ignores(self):
+        # mutation: walk the folder instead of asking git (`git ls-files -co --exclude-standard`)
+        d = self.shared_team()
+        self.put(d, ".gitignore", ".claude/worktrees/\n")
+        self.hits(d)
+        r = self.at("check", cwd=d)
+        self.assertEqual(self.of(r, "shared"), [["shared", "ok", ".ack.md", ""]], r.stdout)
+
+    def test_a_shared_check_without_git_skips_the_worktrees_folder(self):
+        # mutation: drop the fixed skip of .claude/worktrees and node_modules outside git
+        d = self.shared_team()
+        rmtree_force(d / ".git")
+        self.hits(d)
+        r = self.at("check", cwd=d)
+        self.assertEqual(self.of(r, "shared"), [["shared", "ok", ".ack.md", ""]], r.stdout)
+
+    def test_an_untracked_file_git_does_not_ignore_still_warns(self):
+        # mutation: read tracked files only (`git ls-files` without -o)
+        d = self.shared_team()
+        self.put(d, ".gitignore", ".claude/worktrees/\n")
+        self.put(d, ".claude/rules/new.md", "NAS at 192.168.1.20\n")
+        r = self.at("check", cwd=d)
+        rows = self.of(r, "shared")
+        self.assertEqual(len(rows), 1, r.stdout)
+        self.assertEqual(rows[0][:3], ["shared", "warn", ".claude/rules/new.md"])
+
+    def test_a_path_that_only_ends_like_the_home_is_no_hit(self):
+        # a home path inside another path ("/srv" + home) is no home path
+        # USERPROFILE is the sandbox home: on Windows the real one differs from it
+        d = self.shared_team()
+        self.put(d, ".claude/rules/x.md", "Run /srv%s/bin first.\n" % str(self.home).replace("\\", "/"))
+        r = self.at("check", cwd=d, env={"USERPROFILE": str(self.home)})
+        self.assertEqual(self.of(r, "shared"), [["shared", "ok", ".ack.md", ""]], r.stdout)
+
+    def test_localhost_localdomain_is_no_host_of_the_user(self):
+        # mutation: count localhost.localdomain as a private host
+        self.ssh_config("Host box\n  HostName localhost.localdomain\n")
+        d = self.shared_team()
+        self.put(d, ".claude/rules/x.md", "Serve on localhost.localdomain.\n")
+        r = self.at("check", cwd=d)
+        self.assertEqual(self.of(r, "shared"), [["shared", "ok", ".ack.md", ""]], r.stdout)
+
     def test_default_directory_is_the_current_one(self):
         d = self.team()
         self.assertEqual(self.at("check", cwd=d).stdout, self.at("check", str(d)).stdout)

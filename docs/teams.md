@@ -176,6 +176,12 @@ Good to know:
   question.
 - A folder that already has agents: `/agent-setup` checks that team, says what is missing
   and builds only that; it changes an agent file only with your yes.
+- A shared project (public, or open to other contributors) keeps no trace of your own
+  machines: the team's files name no host, VM or path of yours, the kit does not ask how
+  you test on other systems (the project's CI covers the platforms this computer lacks),
+  and an environment you bring anyway goes into `.claude/rules/.local.<name>.md`, which
+  git does not keep. In a project only you or your team work on, the kit may ask about
+  your test machines and build them into the team. `.ack.md` keeps which of the two it is.
 - `/agent-setup` checks what a team needs and, with your yes, installs what is missing.
   `/agent-machine` is for the starters on other model services and local models, before
   or after.

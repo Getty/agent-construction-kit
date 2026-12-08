@@ -2450,6 +2450,48 @@ class SkillTest(Sandbox):
         self.assertRegex(text, r"(?i)config file[^.]*\b(?:location|path|where)\b[^.]*\bnever\b[^.]*\bvalue\b")
         self.assertRegex(text, r"(?i)otherwise[^.]*\bSSH\b")
 
+    # c107: shared or own project (the choices are the main agent's, /tmp/c107-spec.md)
+
+    def test_the_analysis_decides_shared_or_own_and_names_its_evidence(self):
+        # mutation: drop the paragraph, or one of its evidence sources
+        analysis = squash(read(REFS / "team-analysis.md"))
+        self.assertTrue("**Shared or own.**" in analysis, "no **Shared or own.** paragraph")
+        para = analysis.partition("**Shared or own.**")[2][:1500]
+        for words in ("`Project: shared`", "`Project: own`", "`LICENSE`", "`CONTRIBUTING*`"):
+            self.assertTrue(words in para, words)
+        self.assertTrue(re.search(r"(?i)\bgh\b.*\bglab\b|\bglab\b.*\bgh\b", para), "no gh/glab")
+        self.assertTrue(re.search(r"(?i)visibility", para), "no visibility")
+
+    def test_a_shared_projects_hazards_name_no_machine_and_never_ask_about_tests(self):
+        # mutation: bring back the bare "CI on platforms this machine lacks" fill, or drop a branch
+        raw = read(REFS / "team-rules.md")
+        rules = squash(raw)
+        hazards = squash(raw.partition("- **Hazards**:")[2].partition("\n## ")[0].partition("\n- **")[0])
+        for words in ("name no machine, host, VM or access of the user",
+                      "Every report names the platforms that ran.",
+                      "Never ask about the test environment",
+                      "`.claude/rules/.local.<name>.md`"):
+            self.assertTrue(words in hazards, words)
+        # the own-project branch may sit in Hazards or in "Check and commits": anywhere in the file
+        self.assertTrue(re.search(r"(?i)own project[^.]*: you may ask about the test environment", rules), "no own-project branch")
+        self.assertTrue("one yes per system" in rules, "no 'one yes per system'")
+        self.assertTrue("[reaching-systems.md](reaching-systems.md)" in rules, "no link to reaching-systems.md")
+        self.assertTrue((REFS / "reaching-systems.md").is_file())
+
+    def test_the_ack_file_holds_the_project_line(self):
+        # mutation: drop the bullet, or the example line
+        ack = read(REFS / "ack-file.md")
+        flat_ack = squash(ack)
+        self.assertTrue("`Project: shared`" in flat_ack, "ack-file.md names no `Project: shared`")
+        self.assertTrue("`Project: own`" in flat_ack, "ack-file.md names no `Project: own`")
+        example = [b for b in FENCE.findall(ack) if "# Agent setup of" in b][0]
+        self.assertRegex(example, r"(?m)^- Project: shared, ")
+
+    def test_the_what_table_lists_the_shared_line_after_ack(self):
+        whats = [spans(row[0])[0] for _, row in tables(read(REFS / "team-rules.md"), "What")]
+        self.assertIn("shared", whats)
+        self.assertEqual(whats.index("shared"), whats.index("ack") + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

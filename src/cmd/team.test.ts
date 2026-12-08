@@ -588,6 +588,208 @@ describe("pinned answers", () => {
     });
   });
 
+  // c107: a shared project (the ACK file says `Project: shared`) names no machine of the user
+  // in its fixed files: CLAUDE.md and the .md and .json files below .claude/.
+  describe("a shared project (c107)", () => {
+    const TAIL = ", and a shared project's fixed files name no machine of yours. Move it to .claude/rules/.local.<name>.md, which git does not keep.";
+    const OK = ["shared", "ok", ".ack.md", ""];
+    /** The shared lines of a check, with this machine's name given as HOST. */
+    const shared = (d: string, o: { host?: string; extra?: Record<string, string>; code?: number } = {}): string[][] => {
+      const a: Answer = { out: "", err: "", code: 0 };
+      const was = process.cwd();
+      process.chdir(d);
+      try {
+        a.code = runTeam(["check"], { ...env(o.extra), PWD: d }, { out: (t) => (a.out += t), err: (t) => (a.err += t) }, undefined, o.host ?? "nohost");
+      } finally {
+        process.chdir(was);
+      }
+      expect(a.code).toBe(o.code ?? 0);
+      return a.out.split("\n").filter((l) => l.startsWith("shared\t")).map((l) => l.split("\t"));
+    };
+    const sharedTeam = (line = "- Project: shared, public on GitHub.\n"): string => {
+      const d = team();
+      put(d, ".ack.md", `# harbor\n\n${line}`);
+      return d;
+    };
+    const withSsh = (text: string, f: () => void): void => {
+      put(sb.home, ".ssh/config", text);
+      try {
+        f();
+      } finally {
+        rmSync(join(sb.home, ".ssh"), { recursive: true, force: true });
+      }
+    };
+
+    test("no shared line without the line `Project: shared`", () => {
+      const d = team();
+      put(d, "CLAUDE.md", `# harbor\n\nAgents: harbor-scout, harbor-worker, harbor-test-writer, harbor-reviewer.\nSee ${sb.home}/x.\n`);
+      expect(shared(d)).toEqual([]);
+      put(d, ".ack.md", "# harbor\n\n- Project: own, only me.\n");
+      expect(shared(d)).toEqual([]);
+      put(d, ".ack.md", "# harbor\n\n- Project: shared-ish.\nThe project is shared, says nobody.\n");
+      expect(shared(d)).toEqual([]);
+      // the ACK file that counts decides: ack.md comes before .ack.md
+      put(d, ".ack.md", "- Project: shared, public.\n");
+      put(d, "ack.md", "- Project: own, only me.\n");
+      expect(shared(d)).toEqual([]);
+    });
+
+    test("clean files: ok, in any spelling of the line, with and without \\r; right after the ack line", () => {
+      for (const line of ["- Project: shared, public.\n", "- Project: shared, public.\r\n", "* project: SHARED, public.\n", "  Project:shared\n"]) {
+        expect(shared(sharedTeam(line))).toEqual([OK]);
+      }
+      const d = sharedTeam();
+      const a = port(["check"], d, env());
+      const names = a.out.split("\n").map((l) => l.split("\t")[0]);
+      expect(names[names.indexOf("ack") + 1]).toBe("shared");
+    });
+
+    test("a home path: HOME and USERPROFILE, in the / and the \\ spelling, never the value itself", () => {
+      const back = sb.home.replaceAll("/", "\\");
+      const fwd = sb.home.replaceAll("\\", "/");
+      for (const text of [`${fwd}/bin/tool`, `${back}\\bin\\tool`, `in ${fwd}.`, `"${fwd}"`, fwd]) {
+        const d = sharedTeam();
+        put(d, ".claude/rules/x.md", `fine\nRun ${text} first.\n`);
+        const rows = shared(d);
+        expect(rows).toEqual([["shared", "warn", ".claude/rules/x.md", `line 2 names a home path${TAIL}`]]);
+      }
+      // a longer name that only starts like the home is another folder
+      for (const text of [`${fwd}2/x`, `${fwd}-old/x`, `${fwd}.bak/x`]) {
+        const d = sharedTeam();
+        put(d, ".claude/rules/x.md", `Run ${text} first.\n`);
+        expect(shared(d)).toEqual([OK]);
+      }
+      const profile = "C:\\Users\\Jane Doe";
+      const d = sharedTeam();
+      put(d, ".claude/settings.json", `{"x": "C:/Users/Jane Doe/.cache"}\n`);
+      expect(shared(d, { extra: { USERPROFILE: profile } })).toEqual([["shared", "warn", ".claude/settings.json", `line 1 names a home path${TAIL}`]]);
+      expect(shared(d)).toEqual([OK]);
+      // a JSON-escaped path doubles every \\: still the home
+      const esc = sharedTeam();
+      put(esc, ".claude/settings.json", `{"x": "C:\\\\Users\\\\Jane Doe\\\\bin"}\n`);
+      expect(shared(esc, { extra: { USERPROFILE: profile } })).toEqual([["shared", "warn", ".claude/settings.json", `line 1 names a home path${TAIL}`]]);
+      // a path that only ends like the home is another folder
+      for (const text of [`/srv${fwd}/bin`, `x${fwd}/bin`, `.${fwd}/bin`, `\\srv${back}\\bin`]) {
+        const other = sharedTeam();
+        put(other, ".claude/rules/x.md", `Run ${text} first.\n`);
+        expect(shared(other)).toEqual([OK]);
+      }
+      // a HOME of / or empty names nothing
+      const root = sharedTeam();
+      put(root, ".claude/rules/x.md", "Run /bin/tool.\n");
+      expect(shared(root, { extra: { USERPROFILE: "/" } })).toEqual([OK]);
+      expect(shared(root, { extra: { USERPROFILE: "" } })).toEqual([OK]);
+    });
+
+    test("a home path in other case counts on Windows only", () => {
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "Run C:\\USERS\\JANE DOE\\x.\n");
+      const rows = shared(d, { extra: { USERPROFILE: "C:\\Users\\Jane Doe" } });
+      if (posix) expect(rows).toEqual([OK]);
+      else expect(rows).toEqual([["shared", "warn", ".claude/rules/x.md", `line 1 names a home path${TAIL}`]]);
+    });
+
+    test("this machine's name, full and before the first dot, as a whole word", () => {
+      for (const [text, name] of [["Deploy to build-box.example.lan.", "build-box.example.lan"], ["Deploy to BUILD-BOX now.", "BUILD-BOX"]] as const) {
+        const d = sharedTeam();
+        put(d, "CLAUDE.md", `# harbor\n\nAgents: harbor-scout, harbor-worker, harbor-test-writer, harbor-reviewer.\n${text}\n`);
+        expect(shared(d, { host: "build-box.example.lan" })).toEqual([["shared", "warn", "CLAUDE.md", `line 4 names the host ${name}${TAIL}`]]);
+      }
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "No build-boxes, no my-build-box, no build-box2.\n");
+      expect(shared(d, { host: "build-box.example.lan" })).toEqual([OK]);
+      // a bare word and localhost are no machine names
+      put(d, ".claude/rules/x.md", "The dev branch on localhost.\n");
+      expect(shared(d, { host: "dev" })).toEqual([OK]);
+      expect(shared(d, { host: "localhost" })).toEqual([OK]);
+      // nor are localhost.localdomain, localhost6 and localhost6.localdomain6
+      put(d, ".claude/rules/x.md", "Serve on localhost.localdomain, localhost6 and localhost6.localdomain6.\n");
+      for (const host of ["localhost.localdomain", "localhost6", "localhost6.localdomain6"]) expect(shared(d, { host })).toEqual([OK]);
+    });
+
+    test("the hosts of ~/.ssh/config: Host and HostName, no patterns, no bare word, no forge", () => {
+      withSsh("# my hosts\r\nHost nas build-vm-01 *.lan !x\r\n  HostName = 10.1.2.3\r\nHost=gitbox\r\n  HostName git.home.arpa\r\nHost dev\n  HostName github.com\nInclude other.conf\n", () => {
+        for (const name of ["build-vm-01", "git.home.arpa", "10.1.2.3"]) {
+          const d = sharedTeam();
+          put(d, ".claude/agents/harbor-worker.md", agentText("harbor-worker", { extra: `# reach ${name} first` }));
+          expect(shared(d)).toEqual([["shared", "warn", ".claude/agents/harbor-worker.md", `line 6 names the host ${name}${TAIL}`]]);
+        }
+        const d = sharedTeam();
+        put(d, ".claude/rules/x.md", "The nas, the dev branch, gitbox, github.com and other.conf.\n");
+        expect(shared(d)).toEqual([OK]);
+      });
+      // an ssh config that is a folder is no error
+      mkdirSync(join(sb.home, ".ssh", "config"), { recursive: true });
+      try {
+        expect(shared(sharedTeam())).toEqual([OK]);
+      } finally {
+        rmSync(join(sb.home, ".ssh"), { recursive: true, force: true });
+      }
+    });
+
+    test("a private address, whole; a public one, loopback and longer numbers are none", () => {
+      for (const ip of ["10.0.0.5", "172.16.3.4", "172.31.255.255", "192.168.1.20"]) {
+        const d = sharedTeam();
+        put(d, ".claude/rules/x.md", `at ${ip}:8080.\n`);
+        expect(shared(d)).toEqual([["shared", "warn", ".claude/rules/x.md", `line 1 names the address ${ip}${TAIL}`]]);
+      }
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "127.0.0.1 8.8.8.8 172.32.0.1 172.15.0.1 110.0.0.1 10.0.0.256 10.0.0.1.5 1.10.0.0.1 192.168.1\n");
+      expect(shared(d)).toEqual([OK]);
+    });
+
+    test("one warn per file at its first hit; local files and settings.local.json are not read", () => {
+      const d = sharedTeam();
+      put(d, ".claude/rules/a.md", `fine\nat 10.0.0.5 and\n${sb.home}/x\n`);
+      put(d, ".claude/b/c/d.json", `{"at": "172.16.3.4"}\n`);
+      put(d, ".claude/b/c/d.txt", "at 172.16.3.4\n");
+      for (const f of [".claude/rules/.local.env.md", ".claude/settings.local.json", ".claude/skilletor.local.json", ".claude/skilletor.lock.json"]) put(d, f, "at 10.0.0.9\n");
+      expect(shared(d)).toEqual([
+        ["shared", "warn", ".claude/b/c/d.json", `line 1 names the address 172.16.3.4${TAIL}`],
+        ["shared", "warn", ".claude/rules/a.md", `line 2 names the address 10.0.0.5${TAIL}`],
+      ]);
+      // a file outside CLAUDE.md and .claude/ is no fixed file of the team
+      const e = sharedTeam();
+      put(e, "notes/x.md", "at 10.0.0.5\n");
+      expect(shared(e)).toEqual([OK]);
+    });
+
+    /** Hits in a checkout below .claude/worktrees/x/, which is no fixed file of the team. */
+    const worktreeHits = (d: string, wt = ".claude/worktrees/x"): void => {
+      put(d, `${wt}/docs/net.md`, "net 192.168.1.0/24\n");
+      put(d, `${wt}/node_modules/a/package.json`, `{"host": "10.0.0.1"}\n`);
+    };
+
+    test("in a repository the files are git's: ignored ones, a nested worktree's are not read", () => {
+      const d = sharedTeam();
+      put(d, ".gitignore", ".claude/worktrees/\n.claude/cache/\n");
+      worktreeHits(d);
+      put(d, ".claude/cache/x.md", "at 10.0.0.7\n");
+      expect(shared(d)).toEqual([OK]);
+      // a real worktree is a nested checkout: git lists none of its files
+      const e = sharedTeam();
+      git(e, "worktree", "add", "-q", ".claude/worktrees/y");
+      worktreeHits(e, ".claude/worktrees/y");
+      expect(shared(e)).toEqual([OK]);
+      // an untracked file git would add still counts
+      put(e, ".claude/rules/new.md", "at 10.0.0.5\n");
+      expect(shared(e)).toEqual([["shared", "warn", ".claude/rules/new.md", `line 1 names the address 10.0.0.5${TAIL}`]]);
+    });
+
+    test("outside a repository every file below .claude/ is read but .claude/worktrees/", () => {
+      const d = sharedTeam();
+      rmSync(join(d, ".git"), { recursive: true, force: true });
+      worktreeHits(d);
+      expect(shared(d, { code: 1 })).toEqual([OK]);
+      put(d, ".claude/rules/a.md", "at 10.0.0.5\n");
+      put(d, ".claude/worktrees-old/b.md", "at 10.0.0.6\n");
+      expect(shared(d, { code: 1 })).toEqual([
+        ["shared", "warn", ".claude/rules/a.md", `line 1 names the address 10.0.0.5${TAIL}`],
+        ["shared", "warn", ".claude/worktrees-old/b.md", `line 1 names the address 10.0.0.6${TAIL}`],
+      ]);
+    });
+  });
+
   describe("leaf and guard (c77, c79)", () => {
     const rows = (d: string, what: string): string[][] =>
       port(["check"], d, env()).out.split("\n").filter((l) => l.startsWith(`${what}\t`)).map((l) => l.split("\t"));

@@ -63,7 +63,9 @@ type them. For the curious, they sit in the plugin's `bin/` folder:
   address.
 
 - `ack-team` checks a finished team: every agent, every skill it names, the rules, the
-  board, the ACK file, and that every skill an agent names exists:
+  board, the ACK file, and that every skill an agent names exists; in a shared project
+  (`Project: shared` in `.ack.md`) it warns when `CLAUDE.md` or a file under `.claude/` that
+  git keeps names a path in your home folder, one of your hosts or a private address:
 
   ```
   ack-team check

@@ -1,6 +1,15 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `/agent-setup` sorts a project as shared (public or with outside
+    contributors) or own and keeps it as the `.ack.md` line `Project:
+    shared` or `Project: own`. In a shared project the fixed files name no
+    machine, host, VM or access of the user and the kit asks nothing about
+    the test environment; one the user brings goes to
+    `.claude/rules/.local.<name>.md`. In an own project it may ask and
+    build the test environment in. `ack-team check` has a `shared` line
+    (warn only) for a home path, a host of this machine or a private
+    address in `CLAUDE.md` or the files under `.claude/`.
   - `ack-machine upgrade` updates the kit's tools and the installed plugins
     every day: `--schedule[=HH:MM]` sets a systemd user timer, a launchd
     agent or a Task Scheduler task, `--remove` takes it away, `--status`

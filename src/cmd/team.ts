@@ -11,6 +11,7 @@
 // ACK_TEAM_SELF, which is what `$0` was in the bash script.
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, statSync, writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { hostname as osHostname } from "node:os";
 import { absDir, gitRefused, onPath, sameDir, trim, type Env } from "../lib/index.ts";
 import { Redactor } from "./feedback.ts";
 
@@ -200,6 +201,94 @@ function collapsePath(path: string): string | null {
 
 const DRIVE = /^[A-Za-z]:/;
 
+// ----------------------------------------------------------------------- shared or own (c107)
+
+/** The ACK file's line `Project: shared, <evidence>`: any case, a leading `-` or `*` optional. */
+const SHARED_LINE = /^\s*(?:[-*]\s*)?project\s*:\s*shared\s*(?:,|$)/i;
+
+const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+/** A whole private IPv4 address: 10.x.x.x, 172.16-31.x.x, 192.168.x.x. */
+const PRIVATE_IP = new RegExp(
+  `(?<![\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`,
+);
+
+/** Public forge hosts: naming one names no machine of the user. */
+const FORGES = new Set(["github.com", "gitlab.com", "codeberg.org", "bitbucket.org", "ssh.github.com", "altssh.gitlab.com"]);
+
+function escapeRx(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+}
+
+/**
+ * A home folder as a regex source: its parts joined by one or more `/` or `\` (so a JSON-escaped
+ * `C:\\Users\\x` counts too); null when unset, empty, `/` or a bare drive.
+ */
+function homePattern(home: string): string | null {
+  const h = home.replace(/[/\\]+$/, "");
+  if (h === "" || /^[A-Za-z]:$/.test(h)) return null;
+  return h.split(/[/\\]+/).map(escapeRx).join("[/\\\\]+");
+}
+
+/**
+ * A host name that names a machine: with a `.`, `-` or digit (a bare word would match prose), no
+ * forge, and no loopback name: localhost or localhost6, alone or with a domain after a `.`.
+ */
+function machineName(h: string): boolean {
+  return /^[a-z0-9._-]+$/.test(h) && /[.\-0-9]/.test(h) && !/^localhost6?(?:\.|$)/.test(h) && !FORGES.has(h);
+}
+
+/** The Host and HostName values of HOME/.ssh/config, no patterns; no Include followed; none when unreadable. */
+function sshConfigNames(home: string): string[] {
+  const text = home === "" ? null : readText(`${home}/.ssh/config`);
+  if (text === null) return [];
+  const out: string[] = [];
+  for (const raw of lines(text)) {
+    const m = /^\s*(?:host|hostname)(?:\s*=\s*|\s+)(.*)$/i.exec(raw.replace(/\r$/, ""));
+    if (!m) continue;
+    for (const v of m[1]!.replace(/(^|\s)#.*$/, "").trim().split(/\s+/)) {
+      const h = v.replace(/^["']|["']$/g, "");
+      if (h !== "" && !/[*?!%]/.test(h)) out.push(h);
+    }
+  }
+  return out;
+}
+
+/**
+ * The fixed files of DIR, in C order after CLAUDE.md: CLAUDE.md and the .md and .json files below
+ * .claude/, but .local.*, settings.local.json and skilletor.{local,lock}.json, which git does not
+ * keep. LISTED is git's list (`ls-files -co --exclude-standard`): tracked files and untracked ones
+ * not ignored, so nothing in an ignored folder or a nested checkout (.claude/worktrees/<x>/ of a
+ * `git worktree add`) is read. Null (no repository, git missing or failing): the folder is walked,
+ * all of .claude/ but .claude/worktrees/, where checkouts of other branches live.
+ */
+function fixedFiles(dir: string, listed: string[] | null): string[] {
+  const skip = new Set(["settings.local.json", "skilletor.local.json", "skilletor.lock.json"]);
+  const keeps = (rel: string): boolean => {
+    const name = rel.slice(rel.lastIndexOf("/") + 1);
+    return /\.(?:md|json)$/.test(name) && !name.startsWith(".local.") && !skip.has(name) && isFile(`${dir}/${rel}`);
+  };
+  let hits: string[] = [];
+  if (listed !== null) hits = listed.filter((r) => r.startsWith(".claude/") && keeps(r));
+  else {
+    const walk = (rel: string): void => {
+      let entries;
+      try {
+        entries = readdirSync(`${dir}/${rel}`, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const r = `${rel}/${e.name}`;
+        if (e.isDirectory()) {
+          if (r !== ".claude/worktrees") walk(r);
+        } else if (keeps(r)) hits.push(r);
+      }
+    };
+    walk(".claude");
+  }
+  return ["CLAUDE.md", ...[...new Set(hits)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))];
+}
+
 /** find DIR -name '*.md' with `-type f -o -type l`, in C order of the whole path. */
 function findMd(root: string, kinds: "file-or-link" | "file"): string[] {
   const hits: string[] = [];
@@ -337,6 +426,8 @@ class Team {
     private readonly self: string,
     /** The kit's share/ folder (share/homelab/index.yaml); none: the leaf line knows only its fixed list. */
     private readonly shareDir?: string,
+    /** This machine's name for the shared line; none: os.hostname(). Tests set it. */
+    private readonly hostname?: string,
   ) {
     this.home = env["HOME"] ?? "";
   }
@@ -665,13 +756,9 @@ class Team {
     if (!bad) this.emit("claude-md", "ok", "CLAUDE.md", "");
   }
 
-  /**
-   * The ACK file: the setup's decisions for this project (agents, what was left out and why,
-   * locked folders, preferences), read by the kit's commands only. The first of ACK_FILES
-   * counts. One line: which one counts, the others there, a line that looks like a key.
-   */
-  checkAck(): void {
-    const there = ACK_FILES.filter((rel) => {
+  /** The ACK files there, in the order of ACK_FILES: the first one counts. */
+  ackFiles(): string[] {
+    return ACK_FILES.filter((rel) => {
       const p = `${this.dir}/${rel}`;
       try {
         lstatSync(p);
@@ -680,6 +767,60 @@ class Team {
       }
       return !isDir(p);
     });
+  }
+
+  /**
+   * c107: a shared project (the ACK file that counts has the line `Project: shared`) names no
+   * machine of the user in its fixed files, CLAUDE.md and the .md and .json files below .claude/
+   * (not the ones git does not keep: .local.*, settings.local.json, skilletor.local.json,
+   * skilletor.lock.json). One warn per file at its first line naming a home path, a host of this
+   * machine or ~/.ssh/config, or a private IPv4 address; none: one ok line. No line at all for
+   * any other project.
+   */
+  checkShared(): void {
+    const counts = this.ackFiles()[0];
+    if (counts === undefined) return;
+    const p = `${this.dir}/${counts}`;
+    const text = isFile(p) && readable(p) ? readText(p) : null;
+    if (text === null || !lines(text).some((l) => SHARED_LINE.test(l.replace(/\r$/, "")))) return;
+    const homes = [this.env["HOME"], this.env["USERPROFILE"]].flatMap((h) => homePattern(h ?? "") ?? []);
+    // the whole home: no character that continues a path before it (so /srv/home/jane is
+    // another folder), none that continues the last name after it
+    const home = homes.length === 0 ? null : new RegExp(`(?<![\\p{L}\\p{N}_.\\/\\\\-])(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
+    const machine = this.hostname ?? osHostname();
+    const names = [...new Set([machine, machine.split(".")[0]!, ...sshConfigNames(this.home)].map((h) => h.toLowerCase()))].filter(machineName);
+    const hosts = names.map((h) => new RegExp(`(?<![A-Za-z0-9_.-])${escapeRx(h)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`, "i"));
+    const ls = this.gitTop === "" ? null : this.git(this.dir, "ls-files", "-z", "-co", "--exclude-standard", "--", ".claude");
+    const files = fixedFiles(this.dir, ls?.ok ? ls.out.split("\0").filter((r) => r !== "") : null);
+    let hit = false;
+    for (const rel of files) {
+      const f = `${this.dir}/${rel}`;
+      const body = isFile(f) && readable(f) ? readText(f) : null;
+      if (body === null) continue;
+      const all = lines(body);
+      for (let i = 0; i < all.length; i++) {
+        const line = all[i]!.replace(/\r$/, "");
+        let what = "";
+        let m: RegExpExecArray | null;
+        if (home?.test(line)) what = "a home path";
+        else if ((m = hosts.map((rx) => rx.exec(line)).find((x) => x !== null) ?? null)) what = `the host ${m[0]}`;
+        else if ((m = PRIVATE_IP.exec(line))) what = `the address ${m[0]}`;
+        if (what === "") continue;
+        this.emit("shared", "warn", rel, `line ${i + 1} names ${what}, and a shared project's fixed files name no machine of yours. Move it to .claude/rules/.local.<name>.md, which git does not keep.`);
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) this.emit("shared", "ok", counts, "");
+  }
+
+  /**
+   * The ACK file: the setup's decisions for this project (agents, what was left out and why,
+   * locked folders, preferences), read by the kit's commands only. The first of ACK_FILES
+   * counts. One line: which one counts, the others there, a line that looks like a key.
+   */
+  checkAck(): void {
+    const there = this.ackFiles();
     if (there.length === 0) {
       this.emit("ack", "warn", ".ack.md", "no ACK file (ack.md, .ack.md or .claude/ack.md): /agent-setup writes .ack.md with this project's decisions.");
       return;
@@ -1088,6 +1229,7 @@ class Team {
     this.checkBoard();
     this.checkClaudeMd();
     this.checkAck();
+    this.checkShared();
     this.checkGit();
     this.checkOwners();
     this.checkAreas();
@@ -1124,8 +1266,8 @@ function globDirs(dir: string): string[] {
 }
 
 /** `ack team ARGS`: returns the exit code. */
-export function runTeam(args: string[], env: Env = process.env, io: TeamIo = stdio(), shareDir?: string): number {
-  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"), shareDir);
+export function runTeam(args: string[], env: Env = process.env, io: TeamIo = stdio(), shareDir?: string, hostname?: string): number {
+  const team = new Team(env, io, slashes(env["ACK_TEAM_SELF"] || "ack-team"), shareDir, hostname);
   try {
     return team.main(args);
   } catch (e) {

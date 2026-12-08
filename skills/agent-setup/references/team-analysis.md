@@ -17,24 +17,20 @@ the questions), and explain a word like "worker" in half a sentence the first ti
 
 Run `ack-repo inspect` in the project folder; it only reads, offline. One fact per line:
 
-- `git<TAB>ok<TAB><dir>`: this folder is the top of a repository. `git<TAB>missing<TAB><dir>`: none yet, or a bare one
-  (a store for copies, without files to work on).
-- `git<TAB>inside<TAB><top>`: the folder lies inside the repository `<top>`. Before anything else ask whether the team
-  belongs to `<top>` (then the user starts Claude there, as in Step 2 of SKILL.md) or to this folder alone (question 1).
-  `git<TAB>home<TAB><top>`: that repository is the user's home folder kept in git; never build in it: question 1, or
-  Step 2 of SKILL.md when `<top>` is this folder (hub mode). Neither prints `commits`, `branch`, `dirty` or `remote`
-  lines; the other lines are this folder's. `home<TAB><dir>`: this folder is the home folder itself, in git or not; no
-  line follows: hub mode, Step 2 of SKILL.md.
-- `git<TAB>refused<TAB><dir><TAB><reason>`: git refuses to read the `.git` in `<dir>` (dubious ownership, a broken
-  `.git`). Tell the user and stop until it is fixed, by them: nothing is built, `ack-repo init` writes nothing there,
-  and you never change their global git config.
+- `git<TAB>ok<TAB><dir>`: the top of a repository. `git<TAB>missing<TAB><dir>`: none yet, or a bare one (no work files).
+- `git<TAB>inside<TAB><top>`: the folder lies inside the repository `<top>`. First ask whether the team belongs to
+  `<top>` (the user then starts Claude there: Step 2 of SKILL.md) or to this folder alone (question 1).
+  `git<TAB>home<TAB><top>`: the user's home folder, kept in git; never build in it: question 1, or Step 2 of SKILL.md
+  when `<top>` is this folder (hub mode). Neither prints `commits`, `branch`, `dirty` or `remote`; the other lines are
+  this folder's. `home<TAB><dir>`: the home folder itself, in git or not; no line follows: hub mode, Step 2 of SKILL.md.
+- `git<TAB>refused<TAB><dir><TAB><reason>`: git refuses `<dir>/.git` (dubious ownership, broken). Tell the user and stop
+  until it is fixed, by them: nothing is built or initialised there; never change their global git config.
 - `branch<TAB><name>`: `detached` means no branch is checked out; ask which branch the team commits to. `dirty<TAB><n>`:
   files changed or untracked now; keep the list `git status --short -uall` prints: they stay the user's (build item 9),
   named in the plan. `commits<TAB>0` (normal when new): every file is the user's, for a first commit.
 - `remote<TAB><name><TAB><kind><TAB><url>`: where copies of the history go; `<kind>` is `github`, `codeberg`, `gitlab`,
   `forge` (a self-hosted server), `disk` or `other`.
-- `signal<TAB><kind><TAB><file>`: how it is built (`perl`, `node`, `python`, `go`, `rust`, `make`, `ci`); that file has
-  the build, test and release commands. None: question 5.
+- `signal<TAB><kind><TAB><file>`: how it is built; that file has the build, test and release commands. None: question 5.
 - `tests<TAB><dir><TAB><n><TAB>nested`: tests in subfolders (not helpers like `fixtures/`), which many runners skip:
   check that the test command reaches them. `flat`: one folder.
 - `team<TAB>agents<TAB><n>`, `team<TAB>rules<TAB><n>`, `team<TAB>skills<TAB><n>`: team parts. `team<TAB>board<TAB>karr`,
@@ -48,11 +44,15 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
   project's manifest wins (`prefix` in [team-answer-sheet.md](team-answer-sheet.md)).
 
 After the yes of "What you read" in [setup-conversation.md](setup-conversation.md), read in a folder with code:
-`README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`, `docs/adr/`, design material, signals and CI config:
-deliverables; planned/existing code/runtime parts; commands, traps, release path, conventions, checks, dependencies,
-tools/data and authority. A folder without code: only after the yes that names the kind of files; a folder the user
-closed, never. `ack-doctor` `tool:karr` decides the board; superpowers is the base skill set (Step 1),
-`plugin:mattpocock-skills` only an extra.
+`README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`, `docs/adr/`, design material, signals and CI config: deliverables;
+planned/existing code/runtime parts; commands, traps, release path, conventions, checks, dependencies, tools/data and
+authority. A folder without code: only after the yes that names the kind of files; a folder the user closed, never.
+`ack-doctor` `tool:karr` decides the board; superpowers is the base (Step 1), `plugin:mattpocock-skills` only an extra.
+
+**Shared or own.** Shared: public or with outside contributors; own: only the user or their team. Evidence: the remote's
+visibility (`gh` or `glab`, with an `account` line of that source), `LICENSE`, `CONTRIBUTING*`, a release to a registry
+or marketplace. Unclear: one question, with a recommendation. The ACK file keeps `Project: shared` or `Project: own`.
+Shared: never ask about the test environment; own: you may (Hazards in [team-rules.md](team-rules.md)).
 
 ## An existing team
 
