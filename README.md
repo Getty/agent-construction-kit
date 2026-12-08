@@ -78,7 +78,7 @@ the kit's own commands.
 
 ## Update
 
-Fixes come as 0.11.x through the `getty` marketplace. Claude Code keeps auto-update off
+Fixes come through the `getty` marketplace. Claude Code keeps auto-update off
 for marketplaces that are not Anthropic's; to turn it on, type `/plugin`, open the
 Marketplaces tab, select `getty` and enable auto-update. `/agent-machine` offers more: a
 daily update of Claude Code, the plugins and the skills, started by your computer's own
