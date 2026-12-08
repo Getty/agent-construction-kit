@@ -21,6 +21,10 @@ Revision history for agent-construction-kit
     a schedule, `ok` with one that runs, `warn` only when the last run
     failed or warned, is older than 48 hours, or has not happened 48 hours
     after the schedule was set up.
+  - `/agent-setup` proposes the skills of an agent host (Claude Code, Codex,
+    Hermes Agent, getty-bun) onto the worker and the reviewer of a software
+    project that builds an agent or an extension for it, with the reason;
+    `getty-bun-integration` comes from `Getty/agent-bun-runtime`, pinned.
 
 0.12.0    2026-12-07 13:05:32Z
   - The homelab and social media topic cards are cut by the catalogs and

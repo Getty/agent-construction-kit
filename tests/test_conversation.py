@@ -103,6 +103,44 @@ class ConversationTest(unittest.TestCase):
             linked |= {t.split("/")[-1] for t in links(path) if t.startswith("depth/")}
         self.assertEqual(linked, {p.name for p in DEPTH.glob("*.md")}, "a depth file nobody loads")
 
+    def test_the_software_card_indexes_the_skills_of_each_agent_host(self):
+        # c112: a project for an agent host gets that host's skills, named per host in one table
+        card = TOPICS / "software-development.md"
+        section = doc_section(card, "Agent hosts")
+        self.assertTrue(section, "software-development.md has no `## Agent hosts` section")
+        rows = [dict(zip(head, cells)) for head, cells in tables(section, "Host")]
+        for row in rows:
+            self.assertEqual(list(row), ["Host", "Hints", "Skills", "Source"])
+        self.assertEqual([r["Host"] for r in rows], ["Claude Code", "Codex", "Hermes Agent", "getty-bun"])
+        want = {
+            "Claude Code": ({"claude-code-plugin-engineering", "claude-headless", "claude-cross-session"}, "Getty/skills"),
+            "Codex": ({"codex-plugin-engineering", "codex-headless", "codex-cross-session"}, "Getty/skills"),
+            "Hermes Agent": ({"hermes-agent-docs", "hermes-plugin-engineering"}, "Getty/skills"),
+            "getty-bun": ({"getty-bun-integration"}, "Getty/agent-bun-runtime"),
+        }
+        for row in rows:
+            host = row["Host"]
+            self.assertTrue(row["Hints"].strip(), host + ": no hints")
+            self.assertTrue(row["Skills"].strip(), host + ": no skills")
+            names = set(re.findall(r"`([a-z0-9]+(?:-[a-z0-9]+)*)`", row["Skills"]))
+            self.assertEqual(names, want[host][0], host)
+            # the source name opens the cell, backticked; a note after it ("(its `skills/`)") stays free
+            self.assertTrue(row["Source"].startswith("`%s`" % want[host][1]), "%s: source %s" % (host, row["Source"]))
+            # the conditions sit in the Skills cell of their own row, not somewhere in the section
+            if host in ("Claude Code", "Codex"):
+                self.assertIn("only when the project starts or reaches sessions", squash(row["Skills"]), host)
+            if host == "Hermes Agent":
+                self.assertIn("for a plugin", squash(row["Skills"]), host)
+        text = squash(section)
+        # the runtime's source is pinned like any other; only the kit's own sources follow a branch
+        self.assertRegex(text, r"`Getty/agent-bun-runtime`.{0,120}is pinned like every other source")
+        self.assertNotRegex(text, r"agent-bun-runtime`[^.;|]{0,80}follows its branch")
+        for words in ("worker and the reviewer", "named gap", "never every role",
+                      "several hosts", "the skills of each host",
+                      "hints", "never a verdict", "which host", "`skilletor available`",
+                      "say so and propose the rest"):
+            self.assertIn(words, text)
+
     def test_the_new_files_are_short_english_and_hold_nothing_real(self):
         for path in new_files():
             text = read(path)

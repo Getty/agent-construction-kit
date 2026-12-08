@@ -662,11 +662,12 @@ class SkillTest(Sandbox):
         # one machine or person
         # Getty/skills and Getty/karr are skilletor sources, named `getty` and `karr`;
         # the house rules and their bundle carry the names that source gives them
+        # Getty/agent-bun-runtime is the source of the getty-bun skills in the software card (c112)
         # `~/.getty` is where the shared runtime getty-bun lives; the raw link of
         # SETUP-PROVIDER.md and the update command of the marketplace are public too
         allowed = ("github.com/Getty/", "githubusercontent.com/Getty/", "marketplace update getty",
                    "marketplace:getty",
-                   "Getty/skills", "Getty/karr", "@getty", '"getty"', "`getty`", "getty=",
+                   "Getty/skills", "Getty/karr", "Getty/agent-bun-runtime", "@getty", '"getty"', "`getty`", "getty=",
                    "getty-bun", "`~/.getty`")
         files = [p for top in ("skills", "share") for p in (ROOT / top).rglob("*") if p.is_file()]
         files += user_docs()
