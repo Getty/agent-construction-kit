@@ -17,7 +17,10 @@ Revision history for agent-construction-kit
     prints the command to run by hand (exit 3). The starter and entry sit
     in a stable copy under `<GETTY_HOME>/ack-upgrade/`, refreshed from the
     installed plugin on every run. `/agent-machine` offers it as Step 2,
-    and `ack-doctor` has an `upgrade` line (ok or warn, never missing).
+    and `ack-doctor` has an `upgrade` line (never missing): `info` without
+    a schedule, `ok` with one that runs, `warn` only when the last run
+    failed or warned, is older than 48 hours, or has not happened 48 hours
+    after the schedule was set up.
 
 0.12.0    2026-12-07 13:05:32Z
   - The homelab and social media topic cards are cut by the catalogs and

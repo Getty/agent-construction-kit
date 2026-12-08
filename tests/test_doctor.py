@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 
 from helpers import FAKE_SKILLETOR, ROOT, Sandbox
@@ -680,7 +681,7 @@ class RuntimeTest(Sandbox):
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "the schedule is read from systemd's unit files: Linux only")
 class UpgradeLineTest(Sandbox):
-    """The `upgrade` line (c105): ok, or warn; never missing, never in the exit code."""
+    """The `upgrade` line (c105, c110): ok, info or warn; never missing, never in the exit code."""
 
     def setUp(self):
         super().setUp()
@@ -704,10 +705,15 @@ class UpgradeLineTest(Sandbox):
         self.assertEqual(len(hits[0]), 3, hits[0])
         return hits[0]
 
-    def schedule(self):
+    def schedule(self, hours_ago=None):
         self.units.mkdir(parents=True, exist_ok=True)
-        (self.units / "getty-bun-upgrade.service").write_text("[Service]\nExecStart=/bin/sh x run dist/upgrade.js\n")
-        (self.units / "getty-bun-upgrade.timer").write_text("[Timer]\nOnCalendar=*-*-* 04:00:00\n")
+        files = (self.units / "getty-bun-upgrade.service", self.units / "getty-bun-upgrade.timer")
+        files[0].write_text("[Service]\nExecStart=/bin/sh x run dist/upgrade.js\n")
+        files[1].write_text("[Timer]\nOnCalendar=*-*-* 04:00:00\n")
+        if hours_ago is not None:  # the set-up time the doctor reads is the files' mtime
+            then = time.time() - hours_ago * 3600
+            for f in files:
+                os.utime(str(f), (then, then))
 
     def last_run(self, *steps, result="ok", hours_ago=1):
         when = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours_ago)
@@ -716,22 +722,68 @@ class UpgradeLineTest(Sandbox):
         self.log.write_text("%s\n%s\nupgrade: %s\n" % (stamp, "\n".join(steps), result))
         return stamp[:10]
 
-    def test_no_schedule_is_a_warning_that_does_not_turn_the_exit_code(self):
+    def test_no_schedule_is_info_that_does_not_turn_the_exit_code(self):
         baseline = self.doc()
         row = self.row(baseline)
-        self.assertEqual(row[1], "warn", baseline.stdout)
+        self.assertEqual(row[1], "info", baseline.stdout)
         self.assertIn("ack-machine upgrade --schedule", row[2])
         self.assertEqual(baseline.returncode, 0, baseline.stdout)
 
     def test_the_doctor_never_calls_systemctl_or_launchctl_on_linux(self):
         # without a schedule (where a probe would ask the manager), then with one
-        self.assertEqual(self.row(self.doc())[1], "warn")
+        self.assertEqual(self.row(self.doc())[1], "info")
         self.schedule()
         self.last_run("ok      claude auth - x")
         self.assertEqual(self.row(self.doc())[1], "ok")
         for tool in ("systemctl", "launchctl"):
             called = self.home / (tool + ".calls")
             self.assertFalse(called.exists(), "the doctor called %s: %s" % (tool, called.read_text() if called.exists() else ""))
+
+    def test_no_schedule_stays_info_whatever_the_log_says(self):
+        # a run by hand that failed, warned or is ancient is no reason to warn: no schedule is the user's no
+        cases = {
+            "failed": lambda: self.last_run("failed  claude update - network unreachable", result="FAILED"),
+            "warned": lambda: self.last_run("warn    claude auth - login expires 2026-12-10; run: claude auth login",
+                                            result="ok with warnings"),
+            "500 hours old": lambda: self.last_run("ok      claude auth - x", hours_ago=500),
+        }
+        for name, setup in cases.items():
+            with self.subTest(name):
+                day = setup()
+                r = self.doc()
+                row = self.row(r)
+                self.assertEqual(row[1], "info", r.stdout)
+                self.assertIn("ack-machine upgrade --schedule", row[2])
+                self.assertIn(day, row[2])  # the result still shows in the detail
+                self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_a_schedule_set_up_over_48_hours_ago_that_never_ran_is_a_warning(self):
+        # also the unit files a failed `systemctl enable` left behind (c106)
+        self.schedule(hours_ago=72)
+        r = self.doc()
+        row = self.row(r)
+        self.assertEqual(row[1], "warn", r.stdout)
+        self.assertIn("48 hours", row[2])
+        self.assertIn("ack-machine upgrade --status", row[2])
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_a_schedule_set_up_a_day_ago_that_never_ran_is_ok(self):
+        self.schedule(hours_ago=24)
+        self.assertEqual(self.row(self.doc())[1], "ok")
+
+    def test_a_failed_run_is_read_under_a_getty_home_with_a_blank(self):
+        # the log below a GETTY_HOME with a space is found: a blank path read as two would give `ok`
+        spaced = self.root / "get ty"
+        spaced.mkdir()
+        os.symlink(str(self.getty / "runtimes"), str(spaced / "runtimes"))
+        self.env["GETTY_HOME"] = str(spaced)
+        self.log = spaced / "logs" / "upgrade.log"
+        self.schedule()
+        day = self.last_run("failed  claude update - network unreachable", result="FAILED")
+        row = self.row(self.doc())
+        self.assertEqual(row[1], "warn", row)
+        self.assertIn(day, row[2])
+        self.assertIn("claude update", row[2])
 
     def test_a_schedule_without_a_run_yet_is_ok(self):
         self.schedule()
@@ -782,6 +834,7 @@ class UpgradeLineTest(Sandbox):
         good = self.doc().returncode
         cases = {
             "nothing": lambda: None,
+            "stale schedule": lambda: self.schedule(hours_ago=72),
             "failed run": lambda: (self.schedule(), self.last_run("failed  claude update - x", result="FAILED")),
             "old run": lambda: self.last_run("ok      claude auth - x", hours_ago=500),
         }
@@ -789,7 +842,7 @@ class UpgradeLineTest(Sandbox):
             with self.subTest(name):
                 setup()
                 r = self.doc()
-                self.assertIn(self.row(r)[1], ("ok", "warn"), r.stdout)
+                self.assertIn(self.row(r)[1], ("ok", "info", "warn"), r.stdout)
                 self.assertEqual(r.returncode, good, r.stdout)
 
 

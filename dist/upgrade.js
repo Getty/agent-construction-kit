@@ -90,7 +90,7 @@ async function guarded(io, body) {
 }
 
 // src/cmd/upgrade.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
+import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync, rmSync as rmSync2, statSync as statSync2, writeFileSync as writeFileSync2 } from "fs";
 import { dirname as dirname2, join as join3, resolve } from "path";
 
 // node_modules/@getty/agent-bun-runtime/dist/upgrade.js
@@ -579,6 +579,13 @@ function fileTime(method, text) {
   const m = /<key>Minute<\/key>\s*<integer>(\d+)<\/integer>/.exec(text)?.[1];
   return h !== undefined && m !== undefined ? `${two(h)}:${two(m)}` : "-";
 }
+function taskTime(text) {
+  const m = /^\s*(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?\s*$/.exec(text ?? "");
+  if (m === null)
+    return null;
+  const at = Date.parse(m[1] + (m[2] ?? ""));
+  return Number.isNaN(at) ? null : at;
+}
 async function noMethod(platform, run) {
   const method = methodOf(platform);
   if (method === null)
@@ -602,8 +609,10 @@ async function scheduleState(o) {
   if (method === "schtasks") {
     const q = await o.run("schtasks", ["/Query", "/TN", SCHEDULE_NAME, "/XML"]);
     if (q.code === 0) {
-      const t = /<StartBoundary>[^<]*T(\d\d):(\d\d)/.exec(q.out.replaceAll("\x00", ""));
-      return { state: "yes", method, time: t ? `${t[1]}:${t[2]}` : "-", reason: "" };
+      const xml = q.out.replaceAll("\x00", "");
+      const t = /<StartBoundary>[^<]*T(\d\d):(\d\d)/.exec(xml);
+      const since = taskTime(/<RegistrationInfo>[\s\S]*?<Date>([^<]*)<\/Date>[\s\S]*?<\/RegistrationInfo>/.exec(xml)?.[1]) ?? taskTime(/<StartBoundary>([^<]*)<\/StartBoundary>/.exec(xml)?.[1]);
+      return { state: "yes", method, time: t ? `${t[1]}:${t[2]}` : "-", reason: "", since };
     }
     if (q.code === 127 && o.probe)
       return { state: "no-method", method, time: "-", reason: "schtasks is not on PATH" };
@@ -612,14 +621,18 @@ async function scheduleState(o) {
   const files = schedulePlan({ platform: corePlatform(o.platform), command: [], home: o.home }).files.map((f) => join3(o.home, f.path));
   if (files.some((f) => existsSync3(f))) {
     let time = "-";
+    let since = null;
     for (const f of files) {
       try {
         const t = fileTime(method, readFileSync2(f, "utf8"));
         if (t !== "-")
           time = t;
       } catch {}
+      try {
+        since = Math.max(since ?? 0, statSync2(f).mtimeMs);
+      } catch {}
     }
-    return { state: "yes", method, time, reason: "" };
+    return { state: "yes", method, time, reason: "", since };
   }
   const why = o.probe ? await noMethod(o.platform, o.run) : null;
   return why === null ? { state: "no", method, time: "-", reason: "" } : { state: "no-method", method, time: "-", reason: why };

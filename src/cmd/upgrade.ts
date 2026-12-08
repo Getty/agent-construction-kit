@@ -8,7 +8,7 @@
 // dist/upgrade.js), never the plugin cache, which the run itself updates, nor a versioned Bun.
 // The core's own lines pass through unchanged; the lines added here are tab separated. The
 // header of bin/ack-machine describes them and the exit codes.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { isTime, parsePluginList, schedulePlan, scheduledCommand, type Platform, type Runner } from "@getty/agent-bun-runtime/upgrade";
 import { bunRunner, cli, type CliOptions } from "@getty/agent-bun-runtime/upgrade-cli";
@@ -140,6 +140,8 @@ export interface ScheduleState {
   time: string;
   /** Why there is no method (state no-method only). */
   reason: string;
+  /** When the schedule was set up (ms since the epoch); null or absent where unknown. Not in --status. */
+  since?: number | null;
 }
 
 const two = (n: string): string => n.padStart(2, "0");
@@ -150,6 +152,17 @@ function fileTime(method: Method, text: string): string {
   const h = /<key>Hour<\/key>\s*<integer>(\d+)<\/integer>/.exec(text)?.[1];
   const m = /<key>Minute<\/key>\s*<integer>(\d+)<\/integer>/.exec(text)?.[1];
   return h !== undefined && m !== undefined ? `${two(h)}:${two(m)}` : "-";
+}
+
+/**
+ * A Task Scheduler date-time (local time unless it carries a zone; Windows writes up to seven
+ * fraction digits, which Date.parse may refuse) as ms, null when it is no date.
+ */
+function taskTime(text: string | undefined): number | null {
+  const m = /^\s*(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?\s*$/.exec(text ?? "");
+  if (m === null) return null;
+  const at = Date.parse(m[1]! + (m[2] ?? ""));
+  return Number.isNaN(at) ? null : at;
 }
 
 /** Why the platform cannot schedule (null: it can); asks the runner, changes nothing. */
@@ -179,8 +192,13 @@ export async function scheduleState(o: { platform: string; home: string; run: Ru
     const q = await o.run("schtasks", ["/Query", "/TN", SCHEDULE_NAME, "/XML"]);
     if (q.code === 0) {
       // the XML may come as UTF-16: the NULs between the characters go
-      const t = /<StartBoundary>[^<]*T(\d\d):(\d\d)/.exec(q.out.replaceAll("\0", ""));
-      return { state: "yes", method, time: t ? `${t[1]}:${t[2]}` : "-", reason: "" };
+      const xml = q.out.replaceAll("\0", "");
+      const t = /<StartBoundary>[^<]*T(\d\d):(\d\d)/.exec(xml);
+      // set up: the registration date, else the start boundary (/Create without /SD: that day)
+      const since =
+        taskTime(/<RegistrationInfo>[\s\S]*?<Date>([^<]*)<\/Date>[\s\S]*?<\/RegistrationInfo>/.exec(xml)?.[1]) ??
+        taskTime(/<StartBoundary>([^<]*)<\/StartBoundary>/.exec(xml)?.[1]);
+      return { state: "yes", method, time: t ? `${t[1]}:${t[2]}` : "-", reason: "", since };
     }
     if (q.code === 127 && o.probe) return { state: "no-method", method, time: "-", reason: "schtasks is not on PATH" };
     return { state: "no", method, time: "-", reason: "" };
@@ -188,6 +206,7 @@ export async function scheduleState(o: { platform: string; home: string; run: Ru
   const files = schedulePlan({ platform: corePlatform(o.platform), command: [], home: o.home }).files.map((f) => join(o.home, f.path));
   if (files.some((f) => existsSync(f))) {
     let time = "-";
+    let since: number | null = null;
     for (const f of files) {
       try {
         const t = fileTime(method, readFileSync(f, "utf8"));
@@ -195,24 +214,37 @@ export async function scheduleState(o: { platform: string; home: string; run: Ru
       } catch {
         // unreadable: the time stays unknown
       }
+      try {
+        // set up: the newest of the files the core wrote
+        since = Math.max(since ?? 0, statSync(f).mtimeMs);
+      } catch {
+        // missing or unreadable: no set-up time from this one
+      }
     }
-    return { state: "yes", method, time, reason: "" };
+    return { state: "yes", method, time, reason: "", since };
   }
   const why = o.probe ? await noMethod(o.platform, o.run) : null;
   return why === null ? { state: "no", method, time: "-", reason: "" } : { state: "no-method", method, time: "-", reason: why };
 }
 
-/** The ack-doctor line `upgrade`: ok or warn, never missing. */
-export function doctorLine(s: ScheduleState, last: LastRun, now: Date): { status: "ok" | "warn"; detail: string } {
+/**
+ * The ack-doctor line `upgrade`: ok, info or warn, never missing. No schedule is info, whatever
+ * the log says (the user's choice, not a fault); a schedule warns on a failed or warning run, on
+ * a last run older than 48 hours, and on no run yet more than 48 hours after it was set up (an
+ * unknown set-up time never warns).
+ */
+export function doctorLine(s: ScheduleState, last: LastRun, now: Date): { status: "ok" | "info" | "warn"; detail: string } {
   const parts: string[] = [];
   let warn = false;
   if (s.state === "yes") parts.push(`daily at ${s.time} (${s.method})`);
-  else {
-    warn = true;
-    parts.push("no daily update is scheduled; set it up with: ack-machine upgrade --schedule");
-  }
-  if (last.status === "none") parts.push("no run yet");
-  else if (last.status === "ok") parts.push(`last run ${last.date} ok`);
+  else parts.push("no daily update is scheduled; set it up with: ack-machine upgrade --schedule");
+  if (last.status === "none") {
+    const since = s.state === "yes" ? (s.since ?? null) : null;
+    if (since !== null && now.getTime() - since > 2 * DAY_MS) {
+      warn = true;
+      parts.push("no run yet, set up more than 48 hours ago; check it with: ack-machine upgrade --status");
+    } else parts.push("no run yet");
+  } else if (last.status === "ok") parts.push(`last run ${last.date} ok`);
   else {
     warn = true;
     parts.push(`last run ${last.date} ${last.status === "warn" ? "ended with warnings" : "FAILED"}: ${last.detail}`);
@@ -222,6 +254,7 @@ export function doctorLine(s: ScheduleState, last: LastRun, now: Date): { status
     warn = true;
     parts.push("that is more than 48 hours ago; check it with: ack-machine upgrade --status");
   }
+  if (s.state !== "yes") return { status: "info", detail: parts.join("; ") };
   return { status: warn ? "warn" : "ok", detail: parts.join("; ") };
 }
 

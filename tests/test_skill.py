@@ -378,11 +378,20 @@ class SkillTest(Sandbox):
         # the doctor rows: ok, and warn that is never missing and never the exit code
         prov = squash(read(PROVIDERS))
         has(prov, "providers.md",
-            "| `upgrade` | `ok` | the daily update is scheduled and its last run went through, or it has not run yet; nothing to do |",
-            "| `upgrade` | `warn` | never `missing`, never in the exit code. No schedule: Step 2 of SKILL.md offers it (step 6 of [machine.md](machine.md)).",
+            "| `upgrade` | `ok` |",
+            "| `upgrade` | `info` |",
             "name `loginctl enable-linger <user>` for them to run (never run it yourself)",
             "older than 48 hours")
         self.assertNotIn("| `upgrade` | `missing` |", prov)
+        rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| `upgrade` \| `(\w+)` \|.*$", read(PROVIDERS), re.M)}
+        self.assertEqual(sorted(rows), ["info", "ok", "warn"], rows)
+        info, warn = squash(rows["info"]), squash(rows["warn"])
+        self.assertIn("user's choice", info)
+        self.assertIn("Step 2 of SKILL.md", info)  # no schedule: the skill offers it
+        self.assertIn("never `missing`", warn)
+        self.assertIn("never in the exit code", warn)
+        self.assertNotIn("No schedule", warn)  # no schedule is not a warning any more
+        self.assertRegex(warn, r"48 hours.*set up|set up.*48 hours")
         # the README says the user can have it and take it away again
         readme = squash(read(ROOT / "README.md"))
         has(readme, "README.md",

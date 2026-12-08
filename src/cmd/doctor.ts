@@ -539,8 +539,8 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
 
   // ---------------------------------------------------------------- upgrade
   // The daily update (ack-machine upgrade): its schedule and the last run in its log, read as
-  // --status reads them. Advice only: never missing, never the exit code. Windows' schedule is
-  // asked of schtasks through the bounded runner.
+  // --status reads them. Advice only: ok, info (no schedule) or warn, never missing, never the
+  // exit code. Windows' schedule is asked of schtasks through the bounded runner.
   const platform = opts.platform ?? process.platform;
   const home = upgradeHome(env, platform);
   const ask = async (cmd: string, args: string[]) => {

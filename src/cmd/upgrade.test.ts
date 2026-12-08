@@ -2,11 +2,12 @@
 // runMachine with a platform and a fake runner, so no launchd agent or scheduled task is ever
 // made for real. Linux end to end is tests/test_upgrade.py.
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Runner } from "@getty/agent-bun-runtime/upgrade";
 import { Sandbox } from "../lib/testlib.ts";
 import { doctor } from "./doctor.ts";
+import { doctorLine } from "./upgrade.ts";
 import { runMachine } from "./machine.ts";
 import { runIn } from "./testcmd.ts";
 
@@ -203,7 +204,7 @@ describe("ack-machine upgrade on Windows (schtasks)", () => {
 
 describe("ack-doctor line `upgrade` on Windows", () => {
   /** The whole doctor with the bounded runner replaced; only the `upgrade` line matters here. */
-  async function doc(answers: Record<string, { code: number; out: string }>, now = new Date("2026-12-07T12:00:00Z")) {
+  async function doc(answers: Record<string, { code: number; out: string }>, now = new Date("2026-12-07T12:00:00Z"), platform: NodeJS.Platform = "win32") {
     const asked: string[][] = [];
     const bounded = async (_secs: number, cmd: string, args: string[]) => {
       asked.push([cmd, ...args]);
@@ -212,7 +213,7 @@ describe("ack-doctor line `upgrade` on Windows", () => {
     };
     let out = "";
     const env = { ...sb.env({ PATH: `${sb.bin}:/usr/bin:/bin`, GETTY_HOME: getty, USERPROFILE: home }) };
-    const code = await doctor(env, { out: (t) => (out += t), err: () => {} }, { root: join(import.meta.dir, "..", ".."), bounded, platform: "win32", now });
+    const code = await doctor(env, { out: (t) => (out += t), err: () => {} }, { root: join(import.meta.dir, "..", ".."), bounded, platform, now });
     return { code, asked, row: lines(out, "upgrade") };
   }
   const writeLog = (stamp: string, result = "ok") => {
@@ -230,11 +231,64 @@ describe("ack-doctor line `upgrade` on Windows", () => {
     expect(r.row[0]![2]).toContain("2026-12-07T02:00:00.000Z ok");
   });
 
-  test.skipIf(!posix)("no task is a warning, never missing, and does not turn the exit code", async () => {
+  test.skipIf(!posix)("no task is info, never missing, and does not turn the exit code", async () => {
     const r = await doc({ "schtasks /Query /TN getty-bun-upgrade /XML": { code: 1, out: "ERROR: The system cannot find the file specified." } });
-    expect(r.row[0]![1]).toBe("warn");
+    expect(r.row[0]![1]).toBe("info");
     expect(r.row[0]![2]).toContain("ack-machine upgrade --schedule");
-    expect(r.row[0]![1]).not.toBe("missing");
+  });
+
+  const taskXml = (inner: string) => `<?xml version="1.0"?><Task>${inner}</Task>`;
+  const registered = (date: string) => `<RegistrationInfo><Date>${date}</Date></RegistrationInfo>`;
+  const boundary = (date: string) => `<Triggers><CalendarTrigger><StartBoundary>${date}</StartBoundary></CalendarTrigger></Triggers>`;
+  const QUERY = "schtasks /Query /TN getty-bun-upgrade /XML";
+
+  test.skipIf(!posix)("a task registered 3 days ago that never ran is a warning with the 48 hours and the --status hint", async () => {
+    const r = await doc({ [QUERY]: { code: 0, out: taskXml(registered("2026-12-04T12:00:00") + boundary("2026-12-08T04:00:00")) } });
+    expect(r.row[0]![1]).toBe("warn");
+    expect(r.row[0]![2]).toContain("48 hours");
+    expect(r.row[0]![2]).toContain("ack-machine upgrade --status");
+  });
+
+  test.skipIf(!posix)("a task registered 1 day ago that never ran is ok", async () => {
+    const r = await doc({ [QUERY]: { code: 0, out: taskXml(registered("2026-12-06T12:00:00") + boundary("2026-12-08T04:00:00")) } });
+    expect(r.row[0]![1]).toBe("ok");
+  });
+
+  test.skipIf(!posix)("without RegistrationInfo the StartBoundary date is the set-up time: 3 days old and never ran is a warning", async () => {
+    const r = await doc({ [QUERY]: { code: 0, out: taskXml(boundary("2026-12-04T04:00:00")) } });
+    expect(r.row[0]![1]).toBe("warn");
+    expect(r.row[0]![2]).toContain("48 hours");
+  });
+
+  test.skipIf(!posix)("unparsable or absent dates leave the set-up time unknown: ok, no never-ran warning", async () => {
+    for (const xml of [taskXml(registered("not a date") + boundary("later")), taskXml(""), taskXml(boundary(""))]) {
+      const r = await doc({ [QUERY]: { code: 0, out: xml } });
+      expect(r.row[0]![1]).toBe("ok");
+    }
+  });
+
+  // What schtasks /XML really answers: UTF-16 (BOM FF FE, a NUL after each character), which the runner
+  // decodes as UTF-8, so the BOM arrives as two U+FFFD; Windows writes seven fraction digits.
+  const utf16 = (xml: string) => "\uFFFD\uFFFD" + [...xml].join("\0") + "\0";
+
+  test.skipIf(!posix)("the real form: UTF-16 and seven fraction digits in RegistrationInfo, 3 days old and never ran, is a warning", async () => {
+    const xml = utf16(taskXml(registered("2026-12-04T12:00:00.1234567") + boundary("2026-12-08T04:00:00")));
+    const r = await doc({ [QUERY]: { code: 0, out: xml } });
+    expect(r.row[0]![1]).toBe("warn");
+    expect(r.row[0]![2]).toContain("48 hours");
+  });
+
+  test.skipIf(!posix)("the real form: UTF-16 and seven fraction digits in StartBoundary alone, 3 days old and never ran, is a warning", async () => {
+    const xml = utf16(taskXml(boundary("2026-12-04T04:00:00.1234567")));
+    const r = await doc({ [QUERY]: { code: 0, out: xml } });
+    expect(r.row[0]![1]).toBe("warn");
+    expect(r.row[0]![2]).toContain("48 hours");
+  });
+
+  test.skipIf(!posix)("the real form with a date 1 day old stays ok", async () => {
+    const xml = utf16(taskXml(registered("2026-12-06T12:00:00.1234567") + boundary("2026-12-08T04:00:00")));
+    const r = await doc({ [QUERY]: { code: 0, out: xml } });
+    expect(r.row[0]![1]).toBe("ok");
   });
 
   test.skipIf(!posix)("a task whose last run is older than 48 hours is a warning that names the age", async () => {
@@ -242,5 +296,59 @@ describe("ack-doctor line `upgrade` on Windows", () => {
     const r = await doc({ "schtasks /Query /TN getty-bun-upgrade /XML": { code: 0, out: TASK_XML } });
     expect(r.row[0]![1]).toBe("warn");
     expect(r.row[0]![2]).toContain("48 hours");
+  });
+});
+
+// skipIf(!posix): the core joins the plist path by the host's rules (as the launchd block above).
+describe.skipIf(!posix)("ack-doctor line `upgrade` on macOS: the set-up time is the plist's mtime", () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const plistAge = async (hours: number) => {
+    mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
+    writeFileSync(plist, "<plist><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict></plist>");
+    const at = new Date(now.getTime() - hours * 3600_000);
+    utimesSync(plist, at, at);
+    const bounded = async () => ({ code: 0, out: "", err: "" });
+    let out = "";
+    const env = { ...sb.env({ PATH: `${sb.bin}:/usr/bin:/bin`, GETTY_HOME: getty, USERPROFILE: home }) };
+    await doctor(env, { out: (t) => (out += t), err: () => {} }, { root: join(import.meta.dir, "..", ".."), bounded, platform: "darwin", now });
+    return lines(out, "upgrade")[0]!;
+  };
+
+  test("a plist 72 hours old and no log is a warning with the 48 hours", async () => {
+    const row = await plistAge(72);
+    expect(row[1]).toBe("warn");
+    expect(row[2]).toContain("48 hours");
+  });
+
+  test("a plist 24 hours old and no log is ok", async () => {
+    const row = await plistAge(24);
+    expect(row[1]).toBe("ok");
+  });
+});
+
+describe("doctorLine", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  const yes = { state: "yes", method: "systemd", time: "04:00", reason: "" } as const;
+  const no = { state: "no", method: "systemd", time: "-", reason: "" } as const;
+
+  test("a schedule whose last run ended with skilletor's untrusted-source warning is a warning", () => {
+    const last = { status: "warn", date: "2026-12-08T04:00:00.000Z", detail: "skilletor sync - untrusted source getty" } as const;
+    const l = doctorLine(yes, last, now);
+    expect(l.status).toBe("warn");
+    expect(l.detail).toContain("untrusted source");
+  });
+
+  test("no schedule is info whatever the last run was, and the run still shows", () => {
+    for (const last of [
+      { status: "none", date: "-", detail: "-" },
+      { status: "failed", date: "2026-12-08T04:00:00.000Z", detail: "claude update - network unreachable" },
+      { status: "warn", date: "2026-12-08T04:00:00.000Z", detail: "claude auth - login expires" },
+      { status: "ok", date: "2026-11-01T04:00:00.000Z", detail: "-" },
+    ] as const) {
+      const l = doctorLine(no, last, now);
+      expect(l.status).toBe("info");
+      expect(l.detail).toContain("ack-machine upgrade --schedule");
+      if (last.status !== "none") expect(l.detail).toContain(last.date);
+    }
   });
 });

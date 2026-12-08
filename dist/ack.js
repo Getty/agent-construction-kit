@@ -5,7 +5,7 @@ import { tmpdir as tmpdir2 } from "os";
 import { dirname as dirname7, join as join10 } from "path";
 
 // src/cmd/team.ts
-import { accessSync as accessSync3, constants as constants4, existsSync as existsSync6, lstatSync as lstatSync3, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync as statSync10, writeSync as writeSync4 } from "fs";
+import { accessSync as accessSync3, constants as constants4, existsSync as existsSync6, lstatSync as lstatSync3, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync as statSync11, writeSync as writeSync4 } from "fs";
 import { spawnSync as spawnSync6 } from "child_process";
 import { hostname as osHostname } from "os";
 
@@ -881,14 +881,14 @@ function exists2(p) {
 }
 // src/cmd/feedback.ts
 import { spawnSync as spawnSync5 } from "child_process";
-import { closeSync as closeSync4, fchmodSync, existsSync as existsSync5, openSync as openSync4, readdirSync as readdirSync4, readFileSync as readFileSync8, realpathSync as realpathSync4, statSync as statSync9, writeSync as writeSync3 } from "fs";
+import { closeSync as closeSync4, fchmodSync, existsSync as existsSync5, openSync as openSync4, readdirSync as readdirSync4, readFileSync as readFileSync8, realpathSync as realpathSync4, statSync as statSync10, writeSync as writeSync3 } from "fs";
 import { isIPv6 } from "net";
 import * as os from "os";
 import { basename, join as join7 } from "path";
 
 // src/cmd/doctor.ts
 import { spawnSync as spawnSync4 } from "child_process";
-import { accessSync as accessSync2, constants as constants2, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync7 } from "fs";
+import { accessSync as accessSync2, constants as constants2, readFileSync as readFileSync6, realpathSync as realpathSync2, statSync as statSync8 } from "fs";
 import { join as join5 } from "path";
 
 // src/cmd/sysio.ts
@@ -913,7 +913,7 @@ var stdio = {
 };
 
 // src/cmd/upgrade.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync5, renameSync, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync5, renameSync, rmSync as rmSync2, statSync as statSync7, writeFileSync as writeFileSync2 } from "fs";
 import { dirname as dirname3, join as join4, resolve as resolve2 } from "path";
 
 // node_modules/@getty/agent-bun-runtime/dist/upgrade.js
@@ -1455,6 +1455,13 @@ function fileTime(method, text) {
   const m = /<key>Minute<\/key>\s*<integer>(\d+)<\/integer>/.exec(text)?.[1];
   return h !== undefined && m !== undefined ? `${two(h)}:${two(m)}` : "-";
 }
+function taskTime(text) {
+  const m = /^\s*(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?\s*$/.exec(text ?? "");
+  if (m === null)
+    return null;
+  const at = Date.parse(m[1] + (m[2] ?? ""));
+  return Number.isNaN(at) ? null : at;
+}
 async function noMethod(platform, run) {
   const method = methodOf(platform);
   if (method === null)
@@ -1478,8 +1485,10 @@ async function scheduleState(o) {
   if (method === "schtasks") {
     const q = await o.run("schtasks", ["/Query", "/TN", SCHEDULE_NAME, "/XML"]);
     if (q.code === 0) {
-      const t = /<StartBoundary>[^<]*T(\d\d):(\d\d)/.exec(q.out.replaceAll("\x00", ""));
-      return { state: "yes", method, time: t ? `${t[1]}:${t[2]}` : "-", reason: "" };
+      const xml = q.out.replaceAll("\x00", "");
+      const t = /<StartBoundary>[^<]*T(\d\d):(\d\d)/.exec(xml);
+      const since = taskTime(/<RegistrationInfo>[\s\S]*?<Date>([^<]*)<\/Date>[\s\S]*?<\/RegistrationInfo>/.exec(xml)?.[1]) ?? taskTime(/<StartBoundary>([^<]*)<\/StartBoundary>/.exec(xml)?.[1]);
+      return { state: "yes", method, time: t ? `${t[1]}:${t[2]}` : "-", reason: "", since };
     }
     if (q.code === 127 && o.probe)
       return { state: "no-method", method, time: "-", reason: "schtasks is not on PATH" };
@@ -1488,14 +1497,18 @@ async function scheduleState(o) {
   const files = schedulePlan({ platform: corePlatform(o.platform), command: [], home: o.home }).files.map((f) => join4(o.home, f.path));
   if (files.some((f) => existsSync4(f))) {
     let time = "-";
+    let since = null;
     for (const f of files) {
       try {
         const t = fileTime(method, readFileSync5(f, "utf8"));
         if (t !== "-")
           time = t;
       } catch {}
+      try {
+        since = Math.max(since ?? 0, statSync7(f).mtimeMs);
+      } catch {}
     }
-    return { state: "yes", method, time, reason: "" };
+    return { state: "yes", method, time, reason: "", since };
   }
   const why = o.probe ? await noMethod(o.platform, o.run) : null;
   return why === null ? { state: "no", method, time: "-", reason: "" } : { state: "no-method", method, time: "-", reason: why };
@@ -1505,13 +1518,16 @@ function doctorLine(s, last, now) {
   let warn = false;
   if (s.state === "yes")
     parts.push(`daily at ${s.time} (${s.method})`);
-  else {
-    warn = true;
+  else
     parts.push("no daily update is scheduled; set it up with: ack-machine upgrade --schedule");
-  }
-  if (last.status === "none")
-    parts.push("no run yet");
-  else if (last.status === "ok")
+  if (last.status === "none") {
+    const since = s.state === "yes" ? s.since ?? null : null;
+    if (since !== null && now.getTime() - since > 2 * DAY_MS) {
+      warn = true;
+      parts.push("no run yet, set up more than 48 hours ago; check it with: ack-machine upgrade --status");
+    } else
+      parts.push("no run yet");
+  } else if (last.status === "ok")
     parts.push(`last run ${last.date} ok`);
   else {
     warn = true;
@@ -1522,6 +1538,8 @@ function doctorLine(s, last, now) {
     warn = true;
     parts.push("that is more than 48 hours ago; check it with: ack-machine upgrade --status");
   }
+  if (s.state !== "yes")
+    return { status: "info", detail: parts.join("; ") };
   return { status: warn ? "warn" : "ok", detail: parts.join("; ") };
 }
 async function through(io, body) {
@@ -1916,7 +1934,7 @@ var firstLine = (s) => s.split(`
 `)[0];
 function isReadable(p) {
   try {
-    if (!statSync7(p).isFile())
+    if (!statSync8(p).isFile())
       return false;
     accessSync2(p, constants2.R_OK);
     return true;
@@ -1933,7 +1951,7 @@ async function doctor(env, io, opts) {
   const share = join5(opts.root, "share");
   const bounded = opts.bounded ?? runBounded;
   try {
-    if (!statSync7(share).isDirectory())
+    if (!statSync8(share).isDirectory())
       throw new Error;
   } catch {
     io.err(`ack-doctor: cannot find the share directory next to bin/.
@@ -2274,7 +2292,7 @@ function runDoctor(root) {
 }
 
 // src/cmd/signals.ts
-import { closeSync as closeSync3, constants as constants3, fstatSync, lstatSync as lstatSync2, openSync as openSync3, readdirSync as readdirSync3, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync8 } from "fs";
+import { closeSync as closeSync3, constants as constants3, fstatSync, lstatSync as lstatSync2, openSync as openSync3, readdirSync as readdirSync3, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync9 } from "fs";
 import { availableParallelism, totalmem } from "os";
 import { delimiter as delimiter2, join as join6 } from "path";
 
@@ -3180,7 +3198,7 @@ function commandCheck(pathEnv, platform, localDrives = []) {
       for (const d of dirs) {
         for (const e of exts) {
           try {
-            const st = statSync8(join6(d, name + e));
+            const st = statSync9(join6(d, name + e));
             if (st.isFile() && (win || (st.mode & 73) !== 0)) {
               ok = true;
               break outer;
@@ -4165,7 +4183,7 @@ function sshConfigHosts(home) {
   let text = "";
   try {
     const p = join7(home, ".ssh", "config");
-    if (!statSync9(p).isFile())
+    if (!statSync10(p).isFile())
       return [];
     text = readFileSync8(p, "utf8");
   } catch {
@@ -4573,14 +4591,14 @@ function readText(path) {
 }
 function isFile3(p) {
   try {
-    return statSync10(p).isFile();
+    return statSync11(p).isFile();
   } catch {
     return false;
   }
 }
 function isDir2(p) {
   try {
-    return statSync10(p).isDirectory();
+    return statSync11(p).isDirectory();
   } catch {
     return false;
   }
@@ -5791,7 +5809,7 @@ function libCheck(share, env) {
 
 // src/cmd/machine.ts
 import { spawnSync as spawnSync7 } from "child_process";
-import { statSync as statSync11 } from "fs";
+import { statSync as statSync12 } from "fs";
 var SETUP_PROMPT = "/agent-construction-kit:agent-setup";
 var SHORTCUT_MARK = "agent-construction-kit shortcut";
 var DESCRIPTION = { setup: `Claude Code with ${SETUP_PROMPT} [${SHORTCUT_MARK} v1]`, open: `Claude Code [${SHORTCUT_MARK} v1]` };
@@ -5860,7 +5878,7 @@ try {
 var winPath = (p) => p.replaceAll("/", "\\");
 var isDir3 = (p) => {
   try {
-    return statSync11(p).isDirectory();
+    return statSync12(p).isDirectory();
   } catch {
     return false;
   }
@@ -6108,7 +6126,7 @@ async function runMachine(argv, ctx, platform = process.platform, upgrade = {}) 
 
 // src/cmd/survey.ts
 import { spawnSync as spawnSync9 } from "child_process";
-import { existsSync as existsSync7, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync11, statSync as statSync12 } from "fs";
+import { existsSync as existsSync7, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync11, statSync as statSync13 } from "fs";
 import { dirname as dirname4, join as join8 } from "path";
 
 // src/cmd/signals-ollama.ts
@@ -6170,7 +6188,7 @@ class Fail extends Error {
 var byteCmp2 = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function isDir4(p) {
   try {
-    return statSync12(p).isDirectory();
+    return statSync13(p).isDirectory();
   } catch {
     return false;
   }
@@ -6473,7 +6491,7 @@ function runSurvey(args, root) {
 
 // src/cmd/repo.ts
 import { spawnSync as spawnSync11 } from "child_process";
-import { accessSync as accessSync4, constants as constants5, existsSync as existsSync8, lstatSync as lstatSync6, readdirSync as readdirSync8, readFileSync as readFileSync13, rmSync as rmSync3, statSync as statSync13, writeFileSync as writeFileSync3, writeSync as writeSync5 } from "fs";
+import { accessSync as accessSync4, constants as constants5, existsSync as existsSync8, lstatSync as lstatSync6, readdirSync as readdirSync8, readFileSync as readFileSync13, rmSync as rmSync3, statSync as statSync14, writeFileSync as writeFileSync3, writeSync as writeSync5 } from "fs";
 
 // src/lib/sync.ts
 import { spawnSync as spawnSync10 } from "child_process";
@@ -6683,14 +6701,14 @@ class Exit2 extends Error {
 }
 function isDir5(p) {
   try {
-    return statSync13(p).isDirectory();
+    return statSync14(p).isDirectory();
   } catch {
     return false;
   }
 }
 function isFileAt(p) {
   try {
-    return statSync13(p).isFile();
+    return statSync14(p).isFile();
   } catch {
     return false;
   }
@@ -7355,7 +7373,7 @@ function writeAll2(fd, text) {
 }
 
 // src/cmd/claude-with.ts
-import { statSync as statSync14 } from "fs";
+import { statSync as statSync15 } from "fs";
 
 // src/lib/replace-process.ts
 import { dlopen, FFIType } from "bun:ffi";
@@ -7671,7 +7689,7 @@ async function main(argv, ctx) {
 }
 function warnReadable(ctx, keyfile) {
   try {
-    const mode = statSync14(keyfile).mode;
+    const mode = statSync15(keyfile).mode;
     if ((mode & 32) !== 0 || (mode & 4) !== 0) {
       ctx.io.err(`claude-with: warning: key file '${keyfile}' is readable by other users.
 `);
@@ -8047,7 +8065,7 @@ import {
   renameSync as renameSync2,
   rmSync as rmSync5,
   rmdirSync,
-  statSync as statSync15,
+  statSync as statSync16,
   writeFileSync as writeFileSync5
 } from "fs";
 import { request as httpRequest } from "http";
@@ -8062,14 +8080,14 @@ var WIN = process.platform === "win32";
 var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
 var isDir6 = (p) => {
   try {
-    return statSync15(p).isDirectory();
+    return statSync16(p).isDirectory();
   } catch {
     return false;
   }
 };
 var isFile4 = (p) => {
   try {
-    return statSync15(p).isFile();
+    return statSync16(p).isFile();
   } catch {
     return false;
   }
@@ -8507,7 +8525,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       return `${p} (not a regular file)`;
     let st;
     try {
-      st = statSync15(p);
+      st = statSync16(p);
     } catch {
       return p;
     }

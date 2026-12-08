@@ -94,6 +94,10 @@ type them. For the curious, they sit in the plugin's `bin/` folder:
   ack-machine upgrade --status
   ```
 
+  `ack-doctor` shows it on its line `upgrade`: `info` without a schedule (your choice),
+  `warn` only when the schedule's last run failed or warned, is more than 48 hours old, or
+  has not happened in the 48 hours since you set it up.
+
 - `ack-feedback` lists the kit's sessions and writes the export described in
   [Give feedback](feedback.md#give-feedback); it changes no other file:
 
