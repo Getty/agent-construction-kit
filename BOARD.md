@@ -54,6 +54,7 @@ one at a time. A card moves by moving its row to another table.
 
 | ID | Card | Owner | Notes |
 |---|---|---|---|
+| c117 | Host names out of the tests: the feedback tests use a made-up host (`nimbus`) instead of a real one; then stamp release 0.12.1 | ack-test-writer, ack-worker-scripts, ack-release-manager | From agent-developer brief 2026-12-10 (host names and release). Hits before: 3 files, 8 lines; `tests/test_skill.py` keeps the names as search patterns. Rename done in `tests/test_feedback.py` and `src/cmd/feedback.test.ts` (Linux: Bun 498 pass/2 skip, Python 931 OK/7 skip, per the worker). Current step: review (ack-reviewer). |
 
 ## Done
 

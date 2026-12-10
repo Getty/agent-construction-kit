@@ -400,13 +400,13 @@ describe("ack-feedback write", () => {
     t.session("cccccccc-3333", sb.home, [
       user(command("agent-setup"), "2026-12-05T10:00:00Z"),
       ai([call("Bash", { command: 'ssh bob@windows uptime; python3 -c "run([\'ssh\', \'-J\', \'jump\', \'all\'])"; ssh build01 true; git clone git@git.corp-x.de:a/b.git' })], "2026-12-05T10:00:01Z"),
-      result("windows by all jump bob; pikachu up; replace_pikachu; work-gh and server; build01 ok; nas.lan printer.local sb.home self.home", "2026-12-05T10:00:02Z"),
+      result("windows by all jump bob; nimbus up; replace_nimbus; work-gh and server; build01 ok; nas.lan printer.local sb.home self.home", "2026-12-05T10:00:02Z"),
     ]);
-    sb.write("home dir/.ssh/config", "Host pikachu\n  HostName 192.168.1.7\nHost work-gh\n  HostName github.com\nHost server\n  HostName 192.168.1.8\n");
+    sb.write("home dir/.ssh/config", "Host nimbus\n  HostName 192.168.1.7\nHost work-gh\n  HostName github.com\nHost server\n  HostName 192.168.1.8\n");
     const r = await run(sb, ["write"]);
     const { text } = written(r);
     const body = text.slice(text.indexOf("## Session"));
-    expect(body).toContain("<hidden:host> up; replace_pikachu; work-gh and server; <hidden:host> ok; <hidden:host> <hidden:host> sb.home self.home");
+    expect(body).toContain("<hidden:host> up; replace_nimbus; work-gh and server; <hidden:host> ok; <hidden:host> <hidden:host> sb.home self.home");
     expect(body).toContain("windows by all jump bob;");
     expect(body).toContain("ssh bob@windows uptime");
     expect(body).toContain("git@<hidden:host>:a/b.git");

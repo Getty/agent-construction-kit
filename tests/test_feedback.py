@@ -327,12 +327,12 @@ class FeedbackTest(Sandbox):
         self.session("eeeeeeee-5555", [
             self.user(self.command("agent-setup"), "2026-12-05T10:00:00Z"),
             self.ai([{"type": "tool_use", "id": "t1", "name": "Bash",
-                      "input": {"command": "ssh bob@windows uptime; ssh pikachu true"}}], "2026-12-05T10:00:01Z"),
+                      "input": {"command": "ssh bob@windows uptime; ssh nimbus true"}}], "2026-12-05T10:00:01Z"),
             self.user([{"type": "tool_result", "tool_use_id": "t1",
-                        "content": "windows by all bob; pikachu up; work-gh ok\n%s\n%s" % (pgp, img)}],
+                        "content": "windows by all bob; nimbus up; work-gh ok\n%s\n%s" % (pgp, img)}],
                       "2026-12-05T10:00:02Z"),
         ])
-        self.write(".ssh/config", "Host pikachu\n  HostName 192.0.2.7\nHost work-gh\n  HostName github.com\n")
+        self.write(".ssh/config", "Host nimbus\n  HostName 192.0.2.7\nHost work-gh\n  HostName github.com\n")
         r = self.run_fb("write")
         self.assertEqual(r.returncode, 0, r.stderr)
         path = [x for x in self.rows(r) if x[0] == "file"][0][1]
@@ -340,7 +340,7 @@ class FeedbackTest(Sandbox):
             text = fh.read()
         self.assertIn("windows by all bob; <hidden:host> up; work-gh ok", text)
         self.assertIn("ssh bob@windows uptime", text)
-        self.assertNotIn("pikachu", text)
+        self.assertNotIn("nimbus", text)
         self.assertIn(pgp, text)
         self.assertIn(img, text)
 
