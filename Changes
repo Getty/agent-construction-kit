@@ -25,6 +25,12 @@ Revision history for agent-construction-kit
     Hermes Agent, getty-bun) onto the worker and the reviewer of a software
     project that builds an agent or an extension for it, with the reason;
     `getty-bun-integration` comes from `Getty/agent-bun-runtime`, pinned.
+  - The kit runs on agent-bun-runtime 0.3.3 and its getty-bun starters come
+    from v0.3.3. On Linux without Info-ZIP unzip, bsdtar or python3 the first
+    command fetches unzip from the distribution's signed package (Debian and
+    Ubuntu; Fedora and the RHEL family when not root). Installs stage per
+    Bun version and target, and the Windows starter ends Bun with PowerShell
+    (job object).
 
 0.12.0    2026-12-07 13:05:32Z
   - The homelab and social media topic cards are cut by the catalogs and

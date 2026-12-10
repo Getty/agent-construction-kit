@@ -19,9 +19,12 @@ everything again. Back to the [README](../README.md).
   **[SETUP-PROVIDER.md](../SETUP-PROVIDER.md)**).
 - The internet at the first start: the kit's first command fetches its runtime (Bun) into
   `~/.getty`, once. On Linux that download needs `curl` or `wget`, and one of Info-ZIP
-  `unzip`, `bsdtar` or `python3` to unpack it. A minimal system can lack all three: the
-  first command then stops with a `getty-bun:` line naming them; install one (Debian and
-  Ubuntu: `sudo apt install unzip`) and run it again. macOS and Windows bring what it needs.
+  `unzip`, `bsdtar` or `python3` to unpack it. A minimal system can lack all three: on
+  Debian and Ubuntu, and on Fedora and the RHEL family when not run as root, the first
+  command then fetches Info-ZIP `unzip` from the distribution's own signed package for that
+  one install, without root. Where it cannot, it stops with a `getty-bun:` line naming the
+  tools and, on a distribution it knows, the package command; install one and run it again.
+  macOS and Windows bring what it needs.
 
 On a fresh Debian or Ubuntu, `sudo apt install git curl unzip` covers git, the Claude Code
 installer and the first start.

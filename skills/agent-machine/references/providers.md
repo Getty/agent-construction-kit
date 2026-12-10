@@ -25,10 +25,11 @@ means the kit's own files are incomplete. Then offer to reinstall the kit
 `marketplace:getty`) and start over in a new Claude Code
 session. Exit 1 with no lines and stderr starting with `getty-bun:`: the starter could not
 load Bun (often neither curl nor wget, or none of Info-ZIP unzip, bsdtar and python3 to
-unpack it): pass the message on word for word, have one of the tools it names installed
-with a yes, run again. A package command (Debian and Ubuntu: `sudo apt-get install unzip`)
-you show the user and run only after their yes, or they type it themselves with `! ` in
-front. Statuses: `ok`, `missing`, `warn`, `info`.
+unpack it, and it could not fetch unzip itself as it does on Debian, Ubuntu, Fedora and the
+RHEL family): pass the message on word for word, have one of the tools it names installed
+with a yes, run again. When the line ends with the distribution's package command, take
+that command from the line, show it to the user and run it only after their yes, or they type it
+themselves with `! ` in front. Statuses: `ok`, `missing`, `warn`, `info`.
 
 | Line | Status | Meaning and next step |
 |---|---|---|
