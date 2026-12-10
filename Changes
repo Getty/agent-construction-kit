@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+
+0.12.1    2026-12-10 07:09:17Z
   - `/agent-setup` sorts a project as shared (public or with outside
     contributors) or own and keeps it as the `.ack.md` line `Project:
     shared` or `Project: own`. In a shared project the fixed files name no
