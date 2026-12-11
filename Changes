@@ -2,6 +2,10 @@ Revision history for agent-construction-kit
 
 {{$NEXT}}
 
+0.12.2    2026-12-11 04:48:45Z
+  - Starters on agent-bun-runtime 0.3.4: they follow only https redirects
+    from an https mirror; getty-bun.sh names a missing uname under Git Bash.
+
 0.12.1    2026-12-10 07:09:17Z
   - `/agent-setup` sorts a project as shared (public or with outside
     contributors) or own and keeps it as the `.ack.md` line `Project:
