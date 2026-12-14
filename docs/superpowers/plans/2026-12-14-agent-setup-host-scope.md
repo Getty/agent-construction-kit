@@ -8,7 +8,7 @@
 
 **Tech Stack:** Markdown skills and Python `unittest` text/conversation tests.
 
-**Spec:** `/home/getty/dev/agent-developer/docs/briefs/2026-12-14-ack-agent-setup-host-scope.md`
+**Spec:** the agent-developer hub brief `docs/briefs/2026-12-14-ack-agent-setup-host-scope.md`
 
 ## Global Constraints
 
@@ -90,7 +90,7 @@ Run the two Task 1 commands. Expected: all tests pass, with existing skips repor
 **Files:**
 - Modify: `Changes`
 - Modify: `BOARD.md`
-- Create: `/home/getty/dev/agent-developer/docs/briefs/2026-12-14-ack-agent-setup-host-scope.report.md`
+- Write outside this repo: the report named by the agent-developer hub brief
 
 **Interfaces:**
 - Consumes: the complete uncommitted candidate from Tasks 1 and 2.
