@@ -1972,20 +1972,47 @@ class SkillTest(Sandbox):
                 self.assertNotIn("superpowers", ctx.lower(), "%s: ...%s..." % (f.name, ctx))
 
     def test_every_superpowers_line_of_the_doctor_is_documented(self):
-        # the Codex and Hermes lines are templated in doctor.ts (`plugin:superpowers:${id}`),
-        # so the line-name scan above cannot see them: read the harness ids instead
+        # The Codex and Hermes lines are templated in doctor.ts (`plugin:superpowers:${id}`),
+        # so the line-name scan above cannot see them: read the harness ids instead.
+        # Mutations: add an other-host repair exception to agent-setup Step 1, or remove the
+        # full cross-host doctor contract from agent-machine.
         doctor = read(ROOT / "src" / "cmd" / "doctor.ts")
         ids = re.findall(r'^\s*id: "([a-z]+)",\n\s*bin: ', doctor, re.M)
         self.assertEqual(sorted(ids), ["codex", "hermes"])
         step1 = squash(re.search(r"^## Step 1:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
         for name in ["plugin:superpowers:" + i for i in ids]:
-            for where, text in (("Step 1", step1), ("machine.md", squash(read(MACHINE))),
+            self.assertNotIn("`%s`" % name, step1,
+                             "agent-setup Step 1 must not repair other-host `%s`" % name)
+            for where, text in (("machine.md", squash(read(MACHINE))),
                                 ("providers.md", squash(read(PROVIDERS)))):
                 self.assertIn("`%s`" % name, text, "%s does not name `%s`" % (where, name))
-        # Codex and Hermes only warn: the doctor never marks those lines required
+        # Codex and Hermes only warn: the doctor never marks those lines required.
         self.assertNotRegex(doctor, r'emit\(name, "missing"')
         for gone in ("tool:curl", "tool:download"):
             self.assertNotIn(gone, doctor + read(PROVIDERS) + read(MACHINE) + read(SKILL))
+
+    def test_setup_keeps_other_hosts_out_of_prerequisites_and_handoff(self):
+        # Mutations: treat every doctor finding as a setup prerequisite, repair another host,
+        # make the host rule Claude-only, or replace the final handoff with a repair question.
+        step0 = squash(re.search(r"^## Step 0:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
+        self.assertIn("Only the current host's prerequisites are setup prerequisites.", step0)
+        self.assertIn("Other-host findings do not block this setup and are never repaired here.", step0)
+        step1 = squash(re.search(r"^## Step 1:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
+        self.assertIn("On every supported host, `/agent-setup` uses only that current host's prerequisites.",
+                      step1)
+        self.assertRegex(
+            step1,
+            r"(?:On|In|For) Claude Code\b.*?`claude`, `git`, `marketplace:getty`, "
+            r"`plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor`.*?`/reload-plugins`",
+            "Step 1 must put the Claude prerequisites and reload in an explicit Claude Code branch")
+        self.assertIn("A project that develops Codex or Hermes may still create their project agent files.",
+                      step1)
+        next_steps = doc_section(REFS / "using-the-team.md", "Next steps")
+        pointer = re.search(r"[^.]*other host[^.]*\.", next_steps, re.I)
+        self.assertIsNotNone(pointer, "the handoff does not point later other-host work to /agent-machine")
+        pointer = squash(pointer.group(0))
+        self.assertIn("`/agent-machine`", pointer)
+        self.assertNotRegex(pointer, r"\?|(?i:ack-doctor)")
 
     def test_superpowers_is_required_and_mattpocock_skills_an_extra(self):
         machine = squash(read(MACHINE))

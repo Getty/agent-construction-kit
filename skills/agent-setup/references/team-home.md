@@ -185,12 +185,10 @@ Asked in the admin's folder for a new team or an update, the admin says that the
 `/agent-setup` there: Claude cannot start it. Then:
 
 1. One question, what to refresh now, before the survey or any check:
-   - the machine and its model services: the user types `/agent-machine`;
    - this admin's own agents (a new system in the lab: a new agent for it, by its topic
      card): `ack-team check` here, then "An existing team" of team-analysis.md;
    - a team in an `AREAS` row: the user types `/agent-setup` in that folder, not here;
-   - a new area: steps 2 to 4;
-   - everything checked once: `ack-team check` here and in each `AREAS` folder.
+   - a new area: steps 2 to 4.
 2. A new area: list the open proposal cards (`Todo` in `BOARD.md`, with karr `karr board`);
    the user picks one or names a new one. New projects: the survey after its question ("Scan").
 3. Build the chosen one by the three sections from "The questions, in order" on, asking only

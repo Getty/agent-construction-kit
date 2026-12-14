@@ -126,6 +126,8 @@ After the hand-over, a sentence or two each, for what applies; nothing else:
 - Always: "Something went wrong or felt odd? Type `/agent-feedback`: it writes one file for
   the kit's developer, on this computer; nothing is sent."
 
+- Later work for any other host belongs to `/agent-machine`; it is outside this setup.
+
 - After real work has accumulated, recommend: "You can manually type `/agent-tune`
   (in full `/agent-construction-kit:agent-tune`) to review this team's project-scoped work
   and propose improvements before any change." Claude cannot start it; the user types it. It

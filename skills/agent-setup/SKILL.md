@@ -47,14 +47,15 @@ plugin caches for one: none listed, no preset; load every one yourself (Skill to
 Call each by its full path, `bash` in front: `bash "<skill base dir>/../../bin/ack-doctor"`; no `bash` (Windows): say so, offer
 `winget install Git.Git`, then a restart. A non-zero exit is an answer, not a crash; a line or exit code the step does not explain
 is in the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)).
-
 ## Step 0: the model of this session
-
-Run `ack-doctor` (it changes none of the user's files; skilletor may fetch its program). Say its findings in everyday words, never
-"marketplace", "plugin" or "registry" unexplained: "One free add-on the setup needs is missing: <its effect, one sentence>. May I
-set it up? I recommend yes." Use the user's language once they wrote, before that the system's (`LANG`), or ask. Line
-`session-model` names the model (`default`: the name your system prompt gives) and, after `via`, a provider's host. Judge it by
-that name alone: no web search or fetch, no search in the kit's files or the machine's configuration.
+Run `ack-doctor` (it changes none of the user's files; skilletor may fetch its program).
+Only the current host's prerequisites are setup prerequisites.
+Other-host findings do not block this setup and are never repaired here. Say its findings
+in everyday words only for this current host/project setup, never "marketplace", "plugin" or "registry"
+unexplained: "One free add-on the setup needs is missing: <its effect, one sentence>. May I set it up? I recommend yes."
+Use the user's language once they wrote, before that the system's (`LANG`), or ask.
+Line `session-model` names the model (`default`: the name your system prompt gives) and, after `via`, a provider's host.
+Judge it by that name alone: no web search or fetch, no search in the kit's files or the machine's configuration.
 
 - The name says Opus or Fable, no host after `via`: go on. Any other name, or none: one sentence (a smaller model gets more of the
   setup's lasting decisions wrong) and one question: "Shall I go on with this model, build small and leave what is uncertain as a
@@ -62,15 +63,17 @@ that name alone: no web search or fetch, no search in the kit's files or the mac
   enough. A host after `via`: no `/model` part; say Opus and Fable need a Claude account, a provider's slots are often one model.
 
 ## Step 1: the prerequisites
-
-`claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor` all `ok`: skip this step,
-unless `plugin:superpowers:codex` or `plugin:superpowers:hermes` warns. Else fix only those, each in one question as in Step 0, by
-step 1 of [machine.md](../agent-machine/references/machine.md) (Codex and Hermes: its "superpowers"). On Claude Code superpowers
-is required: no yes, no team. Then the user types `/reload-plugins`. These and the kit's own sources follow their branch, a plan
-line; every other source is pinned ("Trust and freshness" in [skill-search.md](references/skill-search.md)).
+On every supported host, `/agent-setup` uses only that current host's prerequisites.
+For Claude Code, `claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`,
+`runtime:skilletor` all `ok`: skip this step.
+Else fix only current-host Claude Code prerequisites, each in one question as in Step 0, by step 1 of
+[machine.md](../agent-machine/references/machine.md).
+A project that develops Codex or Hermes may still create their project agent files.
+On Claude Code, superpowers is required: no yes, no team. Then the user types `/reload-plugins`.
+These and the kit's own sources follow their branch, a plan line; every other source is pinned
+("Trust and freshness" in [skill-search.md](references/skill-search.md)).
 
 ## Step 2: where the command was typed
-
 `ack-repo inspect` here, then the ACK file ([ack-file.md](references/ack-file.md)): what it decided is not asked again. The lines
 are read with the plan; only a `git` line other than `ok` or `missing` sends you to "Reading the repository" in team-analysis.md
 now; `ack-repo init` and `ack-repo disk-remote` are offers after the understanding.
@@ -81,13 +84,11 @@ now; `ack-repo init` and `ack-repo disk-remote` are offers after the understandi
   before Step 3: its refresh question comes before any scan. Building an admin: [kind-admin.md](references/kind-admin.md).
 - A desktop or drive is no project: ask where, or suggest a new folder ("Where folders go" in team-home.md); `/agent-setup` there.
 - Agents exist, in no admin folder: read "An existing team" in team-analysis.md now; no survey, topics or brainstorming. Built by
-  the kit (a committed rules file whose first line starts `<!-- ack:`): an update. After Step 1 ask first what to refresh now: the
-  machine and its model services (`/agent-machine`), a new area (`/agent-setup` in the home folder), this team, or everything
-  checked once (`ack-doctor`, then this team). By hand: no refresh question. Then the scan's question (Step 3, stage 1), after its
-  answer `ack-team check`; never overwrite an agent file unasked. A change: its plan and yes (stage 5), Steps 4 to 6.
+  the kit (a committed rules file whose first line starts `<!-- ack:`): an update. After Step 1 ask first what to refresh now:
+  this team or a new area. By hand: no refresh question. Then the scan's question (Step 3, stage 1),
+  after its answer `ack-team check`; never overwrite an agent file unasked. A change: its plan and yes (stage 5), Steps 4 to 6.
 
 ## Step 3: talk first, then the plan
-
 No `team-*.md` before the confirmed understanding unless Step 2 sends you there; Step 4's build files wait for the plan's yes.
 "Only the bare minimum", said at any point: one question, then item 5 in the light form.
 
@@ -100,7 +101,6 @@ No `team-*.md` before the confirmed understanding unless Step 2 sends you there;
 | 5. **The plan** | "From one sentence to a structure", "The questions, in order" and "The plan", which ends "Shall I build it?"; only a yes leads on | [team-analysis.md](references/team-analysis.md) to the end of "The plan", and what its questions name ([team-answer-sheet.md](references/team-answer-sheet.md), [team-second-copy.md](references/team-second-copy.md)); hub mode: the files of Step 2 |
 
 ## Step 4: build
-
 The light form ("The light form" in setup-conversation.md): its agreed files, its check by hand, then Step 6. A team: "After the
 yes: build order" in team-analysis.md, items 1 to 7 in order, each with the file it links:
 [team-agents.md](references/team-agents.md) (more patterns: [team-patterns.md](references/team-patterns.md), outside web pages

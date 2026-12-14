@@ -782,37 +782,37 @@ class ConversationTest(unittest.TestCase):
         self.assertIn("the admin of the area that covers the rest, else the assistant, only as an offer", talk)
 
     def test_a_second_run_asks_first_what_to_refresh(self):
-        # Getty: no update command; /agent-setup and /agent-machine typed again check the situation
-        # (mutation: drop the question, a way, or bring in a new command)
+        # Getty: no update command; /agent-setup and /agent-machine typed again check the situation.
+        # Mutations: offer a machine/model-service refresh, repeat ack-doctor, or remove the
+        # current team/project or new-area choice from either setup path.
         step2 = squash(re.search(r"^## Step 2:.*?(?=^## )", read(SKILL), re.S | re.M).group(0))
         for words in ("`<!-- ack:`): an update", "After Step 1 ask first what to refresh now",
-                      "the machine and its model services", "this team", "a new area",
-                      "everything checked once"):
+                      "this team", "a new area"):
             self.assertIn(words, step2)
-        # review2 K1: each way names where it leads (mutation: drop a target)
-        for words in ("the machine and its model services (`/agent-machine`)",
-                      "a new area (`/agent-setup` in the home folder)",
-                      "everything checked once (`ack-doctor`, then this team)"):
-            self.assertIn(words, step2)
-        # review2 K5 (hub decision): in the home folder starters alone ask nothing
+        self.assertIn("After Step 1 ask first what to refresh now: this team or a new area", step2)
+        for forbidden in ("the machine", "model services", "`ack-doctor`", "everything checked once"):
+            self.assertNotIn(forbidden, step2)
+        # Review K1: in the home folder starters alone ask nothing.
         self.assertIn("Starting there selects no admin and asks no refresh question: the kit's starters "
                       "alone are no earlier setup", step2)
-        # review2 K2: Step 2 may send to a team-*.md before Step 3; the ban says so
+        # Review K2: Step 2 may send to a team-*.md before Step 3; the ban says so.
         step3 = squash(re.search(r"^## Step 3:.*?(?=^## )", read(SKILL), re.S | re.M).group(0))
         self.assertIn("No `team-*.md` before the confirmed understanding unless Step 2 sends you there", step3)
-        # review2 M1: the admin's own agents take "An existing team", as "Again in the admin" says
+        # Review M1: the admin's own agents take "An existing team", as "Again in the admin" says.
         hub = squash(read(REFS / "team-home.md").partition("\n## When hub mode runs")[2].partition("\n## ")[0])
         self.assertIn("\"An existing team\" of team-analysis.md does not apply, except to this admin's own "
                       "agents (\"Again in the admin\")", hub)
-        # review2 K4: the refresh ways in the admin are short points (mutation: one sentence again)
+        # The admin may refresh its team/project or add another area, never the machine.
         raw_again = read(REFS / "team-home.md").partition("\n## Again in the admin")[2]
-        for way in ("the machine and its model services", "this admin's own agents", "a team",
-                    "a new area", "everything checked once"):
+        for way in ("this admin's own agents", "a team in an `AREAS` row", "a new area"):
             self.assertRegex(raw_again, r"(?m)^   - %s" % re.escape(way), way)
-        # review B1: in an admin folder the refresh question comes first, before Step 3
+        again = squash(raw_again)
+        for forbidden in ("the machine", "model services", "`ack-doctor`", "everything checked once"):
+            self.assertNotIn(forbidden, again)
+        # Review B1: in an admin folder the refresh question comes first, before Step 3.
         self.assertIn("An admin folder (its rules header holds `shape=hub`): the kit was here before; "
                       "\"Again in the admin\" of team-home.md first, before Step 3", step2)
-        # review M1: only a setup the kit built asks; a team built by hand takes the usual way
+        # Review M1: only a setup the kit built asks; a team built by hand takes the usual way.
         self.assertIn("Built by the kit (a committed rules file whose first line starts "
                       "`<!-- ack:`): an update", step2)
         self.assertIn("By hand: no refresh question", step2)
@@ -820,27 +820,25 @@ class ConversationTest(unittest.TestCase):
         self.assertNotIn("the refresh question of Step 2 of SKILL.md", mirror)
         rows = {r[0]: r[1] for _, r in tables(read(REFS / "survey-lines.md"), "Survey line")}
         self.assertIn("there it first asks what to refresh", rows["`hub`"])
-        again = squash(read(REFS / "team-home.md").partition("\n## Again in the admin")[2])
         first = again.index("what to refresh now")
         self.assertLess(first, again.index("`ack-team check`"))
         self.assertLess(first, again.index("survey"))
         self.assertIn("before the survey or any check", again)
-        # review M6: the admin's own agents have a way too
+        # Review M6: the admin's own agents have a way too.
         self.assertIn("this admin's own agents (a new system in the lab: a new agent for it", again)
         machine = squash(read(MACHINE_SKILL))
         for words in ("The kit was here before", "an update", "first one question: what to refresh now",
                       "the plugins", "a starter", "a new model service", "everything checked once"):
             self.assertIn(words, machine)
-        # Getty (hub note, 2026-12-06): /agent-machine stays its own command, started from any folder
+        # Getty (hub note, 2026-12-06): /agent-machine stays its own command, started from any folder.
         self.assertIn("Typed in any folder, a project's subfolder too, it checks the machine the same way",
                       machine)
-        # no update command, no merge: both commands keep their own skill (mutation: fold one in)
+        # No update command, no merge: both commands keep their own skill (mutation: fold one in).
         dirs = {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}
         self.assertLessEqual({"agent-machine", "agent-setup"}, dirs)
         self.assertFalse({d for d in dirs if "update" in d or "refresh" in d}, dirs)
         self.assertIn("name: agent-machine", read(MACHINE_SKILL))
-        later = squash(read(REFS / "team-home.md").partition("\n## Again in the admin")[2])
-        self.assertIn("what to refresh now", later)
+        self.assertIn("what to refresh now", again)
 
     def test_the_plan_says_what_it_leaves_out_and_why(self):
         # agent-developer brief ack-reasons: the plan carries the reasons, so it also says what is
