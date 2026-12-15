@@ -1,4 +1,5 @@
-// `ack repo`: read a directory's git state, create a repository, create a disk remote.
+// `ack repo`: read a directory's git state and evidence, list the accounts, create a repository,
+// create a disk remote.
 // The port of bin/ack-repo (the header, now REPO_HELP, documents the output). Output is
 // collected in `Io`, so a test reads what a run printed; exit codes and the two-line
 // errors ("ack-repo: <what>", "ack-repo: <what to do>") are those of the bash script.
@@ -6,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { absDir, gitRefused, kebab, onPath, physDir, sameDir, shown, stripUrl, type Env } from "../lib/index.ts";
 import { regOneDrive, syncService } from "../lib/sync.ts";
+import { clean, normSkip, safeName, scanDir } from "./evidence.ts";
 import { REPO_HELP } from "./repo-help.ts";
 
 export interface Io {
@@ -71,6 +73,8 @@ const chomp = (s: string): string => s.replace(/\n+$/, "");
 
 interface GitResult {
   ok: boolean;
+  /** git's exit code; null when it did not exit on its own */
+  code: number | null;
   out: string;
   stderr: string;
 }
@@ -102,14 +106,14 @@ class Run {
   }
 
   usageErr(what: string): never {
-    return this.fail(2, what, `usage: ack-repo inspect|init|disk-remote (see the header of ${this.self}).`);
+    return this.fail(2, what, `usage: ack-repo inspect|accounts|evidence|init|disk-remote (see the header of ${this.self}).`);
   }
 
   /** `git ARGS`, the stdout without trailing newlines; `cd` is a working directory with its logical PWD. */
   git(args: string[], cd?: string): GitResult {
     const env: Env = cd === undefined ? this.env : { ...this.env, PWD: cd };
     const r = spawnSync("git", args, { env: env as NodeJS.ProcessEnv, ...(cd === undefined ? {} : { cwd: cd }), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    return { ok: r.status === 0, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
+    return { ok: r.status === 0, code: r.status, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
 
   /** _toplevel: the repository's top directory; null outside a repository. */
@@ -238,12 +242,11 @@ function cmdInspect(r: Run, args: string[]): void {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    const st = spawnSync("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    // core.fsmonitor names a command the repository's own config may set: never run it here
+    const st = spawnSync("git", ["-C", top, "-c", "core.fsmonitor=false", "status", "--porcelain", "-uall"], { env: r.env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split("\n").length - 1));
-    for (const name of r.git(["-C", top, "remote"]).out.split("\n")) {
-      if (name === "") continue;
-      const g = r.git(["-C", top, "remote", "get-url", name]);
-      const url = stripUrl(g.ok ? g.out : "");
+    for (const [name, raw] of localRemotes(r, top)) {
+      const url = stripUrl(raw);
       r.line("remote", name, kindOf(url), url);
     }
   } else {
@@ -251,7 +254,7 @@ function cmdInspect(r: Run, args: string[]): void {
     if (refused !== null) r.line("git", "refused", shown(refused.at), refused.reason);
     else r.line("git", "missing", shown(base));
   }
-  // the home folder itself: no signal, test, team, sibling or account read
+  // the home folder itself: no signal, test, team or sibling read
   if (sameDir(base, r.home, r.env)) {
     r.line("home", shown(base));
     return;
@@ -306,17 +309,38 @@ function cmdInspect(r: Run, args: string[]): void {
     // a case-blind glob for the prefix: each small letter matches itself and its capital
     const pat = [...mine].map((c) => (/[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c.replace(/[^a-z0-9]/g, "\\$&"))).join("");
     const re = new RegExp(`^(?:|[Pp]5[-_.]|[Nn][Oo][Dd][Ee][-_.]|[Pp][Yy][-_.])${pat}`);
+    let more = 0;
     for (const e of glob(parent)) {
       const s = `${parent}/${e}`;
       if (s === base) continue;
       if (!re.test(e)) continue;
       if (!isDir(s) || !existsSync(`${s}/.git`)) continue;
       if (kebab(e).split("-")[0] !== mine) continue;
-      r.line("sibling", shown(s));
+      if (more++ < MAX_SIBLINGS) r.line("sibling", shown(s));
     }
+    if (more > MAX_SIBLINGS) r.line("sibling-more", String(more - MAX_SIBLINGS));
   }
   r.line("prefix", n);
-  accounts(r);
+}
+
+/** At most this many `sibling` lines; the rest is counted in `sibling-more`. */
+const MAX_SIBLINGS = 10;
+
+/**
+ * The remotes of the repository's own config file, in its order, each with its first URL as
+ * written there: no global or system remote, no url.<x>.insteadOf rewrite.
+ */
+function localRemotes(r: Run, top: string): [string, string][] {
+  const g = r.git(["-C", top, "config", "--local", "-z", "--get-regexp", "^remote\\..+\\.url$"]);
+  const seen = new Map<string, string>();
+  for (const entry of g.ok ? g.out.split("\0") : []) {
+    const nl = entry.indexOf("\n");
+    const key = nl < 0 ? entry : entry.slice(0, nl);
+    if (!key.startsWith("remote.") || !key.endsWith(".url")) continue;
+    const name = key.slice("remote.".length, -".url".length);
+    if (name !== "" && !seen.has(name)) seen.set(name, nl < 0 ? "" : entry.slice(nl + 1));
+  }
+  return [...seen];
 }
 
 /**
@@ -438,6 +462,81 @@ function accounts(r: Run): void {
     }
     if (src !== "") r.line("account", svc, src, name);
   }
+}
+
+function cmdAccounts(r: Run, args: string[]): void {
+  if (args.length > 0) r.usageErr("accounts takes no argument.");
+  accounts(r);
+}
+
+// ---------------------------------------------------------------- evidence
+
+function cmdEvidence(r: Run, args: string[]): void {
+  let dir = "";
+  const skips: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--skip") {
+      if (i + 1 >= args.length) r.usageErr("--skip needs a value.");
+      const raw = args[++i]!;
+      const s = normSkip(raw, process.platform === "win32");
+      if (!s.ok) {
+        const what = s.why === "absolute" ? "is an absolute path" : s.why === "parent" ? "climbs out with '..'" : "names no path below DIR";
+        r.fail(2, `--skip '${raw}' ${what}.`, "pass a path inside DIR, relative to it, such as --skip docs.");
+      }
+      skips.push(s.path);
+      continue;
+    }
+    if (a.startsWith("-") && !isDir(a)) r.usageErr(`unknown option '${a}'.`);
+    if (dir !== "") r.usageErr("evidence takes at most one directory.");
+    dir = a;
+  }
+  if (dir === "") dir = ".";
+  if (!isDir(dir)) r.fail(2, `'${dir}' is not a directory.`, "pass an existing directory.");
+  const base = absDir(dir, r.env);
+  if (base === null) r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
+  if (sameDir(base, r.home, r.env)) {
+    r.fail(2, `'${shown(base)}' is your home folder, which is no project.`, "run ack-repo evidence in the project's folder.");
+  }
+  const s = scanDir(base, skips);
+  // git answers about the identity and the authors; their values stay here, never printed
+  // exit 1 is git's "no such key"; any other failure (an unreadable config) leaves it unknown
+  const identity = (key: string): string[] => {
+    const g = r.git(["config", "--get", key], base);
+    if (g.ok) return ["observed", key, g.out.trim() !== "" ? "set" : "missing"];
+    return g.code === 1 ? ["observed", key, "missing"] : ["unknown", key, "-"];
+  };
+  let authors: string[] = ["unknown", "-", "-"];
+  if (r.toplevel(base) !== null) {
+    let n = 0;
+    let known = true;
+    if (r.git(["rev-parse", "--verify", "-q", "HEAD"], base).ok) {
+      const g = r.git(["shortlog", "-s", "HEAD"], base);
+      known = g.ok;
+      n = g.out.split("\n").filter((l) => l.trim() !== "").length;
+    }
+    if (known) authors = ["observed", "git", String(n)];
+  }
+  const at = (f: { file: string; line: number }): string => `${safeName(f.file)}:${f.line}`;
+  r.line("evidence", shown(base));
+  for (const f of s.check) r.line("check", "declared", at(f), clean(f.value));
+  if (s.check.length === 0) r.line("check", "unknown", "-", "-");
+  for (const f of s.run) r.line("run", "declared", at(f), clean(f.value));
+  r.line("identity", ...identity("user.name"));
+  r.line("identity", ...identity("user.email"));
+  r.line("authors", ...authors);
+  for (const f of s.contributing) r.line("contributing", "observed", safeName(f), "yes");
+  if (s.contributing.length === 0) r.line("contributing", "observed", "-", "no");
+  for (const f of s.license) r.line("license", "observed", safeName(f), "yes");
+  if (s.license.length === 0) r.line("license", "observed", "-", "no");
+  for (const f of s.ci) r.line("ci", "declared", at(f), clean(f.value));
+  if (s.ci.length === 0) r.line("ci", "unknown", "-", "-");
+  for (const f of s.prefix) r.line("prefix", "declared", at(f), clean(f.value));
+  if (s.prefix.length === 0) r.line("prefix", "unknown", "-", "-");
+  for (const f of s.read) r.line("read", safeName(f));
+  for (const p of skips) r.line("skipped", clean(p), "excluded");
+  for (const [f, why] of s.skipped) r.line("skipped", safeName(f), why);
+  for (const [f, n] of s.partial) r.line("partial", safeName(f), String(n));
 }
 
 // ---------------------------------------------------------------- init
@@ -637,6 +736,12 @@ export function runRepo(args: string[], ctx: RepoContext, io: Io): number {
     switch (sub) {
       case "inspect":
         cmdInspect(r, rest);
+        break;
+      case "accounts":
+        cmdAccounts(r, rest);
+        break;
+      case "evidence":
+        cmdEvidence(r, rest);
         break;
       case "init":
         cmdInit(r, rest);

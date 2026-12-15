@@ -4,9 +4,9 @@ Question 2 of [team-analysis.md](team-analysis.md), asked only once this folder 
 repository of its own (`git` `ok`, or `created` by question 1) and `ack-repo inspect`
 printed no `remote` line: a second copy of the history, so that a broken disk loses
 nothing. Offer it with your recommendation; each way needs the user's yes. A folder of code:
-the first way below that fits. A folder without code (documents, letters, photos): a drive
-first, and a hosted copy only when the user asks for one, since it puts those files on a
-service's computers.
+run `ack-repo accounts` first, then offer the first way below that fits. A folder without
+code (documents, letters, photos): a drive first, and a hosted copy only when the user asks
+for one (then `ack-repo accounts`), since it puts those files on a service's computers.
 
 ## Contents
 
@@ -15,6 +15,12 @@ service's computers.
 - Only on this computer
 
 ## A hosted copy
+
+`ack-repo accounts` is part of reaching this question, so it runs only after the yes of
+"What you read" in [setup-conversation.md](setup-conversation.md). It prints one
+`account<TAB><service><TAB><source><TAB><name>` line per account at `github`, `gitlab` or
+`codeberg` on this machine: source `gh` or `glab`, that tool is signed in as `<name>`; `ssh`
+or `gitconfig`, only the host is known. No line: no account. The lines decide:
 
 - An `account` line with source `gh`: "You have an account at GitHub as `<name>`. I
   suggest a private copy of this project there. Shall I create it? That sends only the

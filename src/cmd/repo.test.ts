@@ -200,20 +200,49 @@ describe("inspect", () => {
   });
 
   test("accounts: gh by file (a token is never shown), ssh by known_hosts, gitconfig by url/credential", () => {
-    const d = repo();
     sb.write("bin/gh", "#!/bin/sh\nexit 99\n", 0o755);
     put(sb.home, ".config/gh/hosts.yml", "github.com:\n    oauth_token: ghp_SECRET123\n    user: octo # c\n    git_protocol: https\n");
     put(sb.home, ".ssh/known_hosts", "|1|x|y ssh-rsa A\n[gitlab.com]:22,1.2.3.4 ssh-rsa A\n");
     writeFileSync(gitconfig, '[credential "https://codeberg.org"]\n\thelper = store\n');
-    const o = ar(["inspect", d], { PATH: `${sb.bin}:${process.env["PATH"] ?? ""}` });
+    const path = `${sb.bin}:${process.env["PATH"] ?? ""}`;
+    const o = ar(["accounts"], { PATH: path });
+    expect(o.rows.map((r) => r[0])).toEqual(["account", "account", "account"]);
     expect(fact(o, "account")).toEqual([["account", "github", "gh", "octo"], ["account", "gitlab", "ssh", ""], ["account", "codeberg", "gitconfig", ""]]);
     expect(JSON.stringify(o.rows)).not.toContain("SECRET");
+    // inspect reads none of it any more
+    expect(fact(ar(["inspect", repo()], { PATH: path }), "account")).toEqual([]);
+    expect(ar(["accounts", work]).code).toBe(2);
     writeFileSync(gitconfig, "");
     // without the tool a hosts file counts for nothing
     if (!posix) return;
     mkdirSync(join(sb.root, "gitonly"));
     symlinkSync(Bun.which("git") ?? "git", join(sb.root, "gitonly", "git"));
-    expect(fact(ar(["inspect", d], { PATH: join(sb.root, "gitonly") }), "account").map((r) => r[1])).toEqual(["gitlab"]);
+    expect(fact(ar(["accounts"], { PATH: join(sb.root, "gitonly") }), "account").map((r) => r[1])).toEqual(["gitlab"]);
+  });
+
+  test("remotes: the repository's own config only, in its order, the first URL, no insteadOf", () => {
+    const d = repo();
+    git(d, "remote", "add", "zeta", "gh:o/r.git");
+    git(d, "remote", "add", "a.b", "https://u:tok@example.org/x.git?private_token=t#f");
+    git(d, "remote", "set-url", "--add", "zeta", "https://second.example.org/x.git");
+    writeFileSync(gitconfig, '[url "https://github.com/"]\n\tinsteadOf = gh:\n[remote "glob"]\n\turl = https://global.invalid/g.git\n');
+    const o = ar(["inspect", d]);
+    writeFileSync(gitconfig, "");
+    expect(fact(o, "remote")).toEqual([
+      ["remote", "zeta", "other", "gh:o/r.git"],
+      ["remote", "a.b", "other", "https://example.org/x.git"],
+    ]);
+  });
+
+  test("siblings: at most ten, the rest counted in sibling-more", () => {
+    const d = repo("acme");
+    for (let i = 1; i <= 12; i++) repo(`acme-${String(i).padStart(2, "0")}`);
+    const o = ar(["inspect", d]);
+    expect(fact(o, "sibling").length).toBe(10);
+    expect(fact(o, "sibling")[9]![1]).toBe(shown(join(work, "acme-10")));
+    expect(fact(o, "sibling-more")).toEqual([["sibling-more", "2"]]);
+    const keys = o.rows.map((r) => r[0]);
+    expect(keys.indexOf("sibling-more")).toBe(keys.lastIndexOf("sibling") + 1);
   });
 
   test("usage errors: two lines, exit 2, nothing on stdout", () => {
@@ -235,6 +264,79 @@ describe("inspect", () => {
     expect(out).toBe(REPO_HELP.join("\n") + "\n");
     expect(out).toContain("ack-repo init [--own] [DIR]");
     expect(out).toContain("--dir DIR");
+    expect(out).toContain("ack-repo accounts");
+    expect(out).toContain("ack-repo evidence [--skip PATH]... [DIR]");
+    expect(out).toContain("sibling-more<TAB>N");
+  });
+});
+
+describe("evidence", () => {
+  test("the lines in their order; the identity and the authors only as set|missing and a count", () => {
+    const d = repo();
+    put(d, "package.json", '{\n  "name": "@x/Demo",\n  "scripts": {"test": "bun test"}\n}\n');
+    put(d, ".github/workflows/ci.yml", "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n");
+    put(d, "LICENSE");
+    writeFileSync(gitconfig, "[user]\n\tname = Secret Name QZ\n");
+    const o = ar(["evidence", "--skip", "docs\\", d]);
+    writeFileSync(gitconfig, "");
+    expect(o.code).toBe(0);
+    expect(o.rows).toEqual([
+      ["evidence", shown(d)],
+      ["check", "declared", "package.json:3", "bun test"],
+      ["run", "declared", ".github/workflows/ci.yml:5", "make"],
+      ["identity", "observed", "user.name", "set"],
+      ["identity", "observed", "user.email", "missing"],
+      ["authors", "observed", "git", "1"],
+      ["contributing", "observed", "-", "no"],
+      ["license", "observed", "LICENSE", "yes"],
+      ["ci", "declared", ".github/workflows/ci.yml:3", "runs-on=ubuntu-latest"],
+      ["prefix", "declared", "package.json:2", "demo"],
+      ["read", "package.json"],
+      ["read", ".github/workflows/ci.yml"],
+      ["skipped", "docs", "excluded"],
+    ]);
+    expect(JSON.stringify(o)).not.toContain("QZ");
+  });
+
+  test("outside a repository: authors unknown, the identity still observed; zero commits: 0", () => {
+    const d = join(work, "plain");
+    mkdirSync(d);
+    expect(fact(ar(["evidence", d]), "authors")).toEqual([["authors", "unknown", "-", "-"]]);
+    expect(fact(ar(["evidence", d]), "identity").map((r) => r[1])).toEqual(["observed", "observed"]);
+    const e = ar(["evidence", repo("empty", false)]);
+    expect(fact(e, "authors")).toEqual([["authors", "observed", "git", "0"]]);
+    expect(e.err).toEqual([]);
+  });
+
+  test("a git config git cannot read: the identity unknown, not missing", () => {
+    const d = repo();
+    writeFileSync(gitconfig, "[user\nbroken\n");
+    const o = ar(["evidence", d]);
+    writeFileSync(gitconfig, "");
+    expect(fact(o, "identity")).toEqual([
+      ["identity", "unknown", "user.name", "-"],
+      ["identity", "unknown", "user.email", "-"],
+    ]);
+  });
+
+  test("refusals: the home folder, a bad --skip, an unknown option, two folders: exit 2, two lines", () => {
+    const d = repo();
+    for (const [args, what] of [
+      [["evidence", sb.home], "home folder"],
+      [["evidence", "--skip", "/abs", d], "absolute"],
+      [["evidence", "--skip", "a/../../b", d], "'..'"],
+      [["evidence", "--skip", "./", d], "no path below"],
+      [["evidence", d, "--skip"], "--skip needs a value"],
+      [["evidence", "--zz", d], "unknown option '--zz'"],
+      [["evidence", d, d], "at most one directory"],
+      [["evidence", join(work, "nope")], "is not a directory"],
+    ] as const) {
+      const o = ar([...args]);
+      expect(o.code).toBe(2);
+      expect(o.rows).toEqual([]);
+      expect(o.err.length).toBe(2);
+      expect(o.err[0]).toContain(what);
+    }
   });
 });
 

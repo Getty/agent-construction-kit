@@ -269,5 +269,60 @@ class ReviewFixesTest(unittest.TestCase):
         has(self, "question 3 of team-analysis.md decides the family, in the plan's dialog", near)
 
 
+SECOND_COPY = REFS / "team-second-copy.md"
+
+
+class AccountsAfterTheYesTest(unittest.TestCase):
+    """c124 plan C: `ack-repo inspect` prints no `account` line any more; `ack-repo accounts`
+    does, run only after the yes of "What you read" and only where its answer is needed."""
+
+    def reading(self):
+        text = part(ANALYSIS, "Reading the repository")
+        self.assertTrue(text, "team-analysis.md has no section 'Reading the repository'")
+        return text
+
+    def test_the_reading_section_has_no_account_line_bullet_any_more(self):
+        # (mutation: put the `account<TAB>...` bullet back into the list of inspect's lines)
+        text = self.reading()
+        self.assertNotIn("`account<TAB>", text)
+
+    def test_the_reading_section_names_ack_repo_accounts_after_the_yes_and_where_needed(self):
+        # (mutation: drop the sentence, or let it run before the yes)
+        text = self.reading()
+        has(self, "`ack-repo accounts`", text, "Reading the repository")
+        i = text.index("`ack-repo accounts`")
+        near = text[max(0, i - 400): i + 400]
+        has(self, "What you read", near)
+        has(self, "second copy", near)
+
+    def test_the_reading_section_names_sibling_more(self):
+        # (mutation: forget the cap line in the list of inspect's lines)
+        has(self, "`sibling-more", self.reading(), "Reading the repository")
+
+    def test_the_shared_or_own_evidence_gets_its_account_from_ack_repo_accounts(self):
+        text = self.reading()
+        i = text.index("**Shared or own.**")
+        tail = text[i:]
+        has(self, "remote visibility", tail)
+        has(self, "`ack-repo accounts`", tail, "the Shared or own paragraph")
+
+    def test_the_second_copy_runs_ack_repo_accounts_before_it_reads_an_account_line(self):
+        # (mutation: the text reads `account` lines of inspect again, or never runs the command)
+        text = squash(read(SECOND_COPY))
+        has(self, "`ack-repo accounts`", text, "team-second-copy.md")
+        self.assertLess(text.index("`ack-repo accounts`"), text.index("An `account` line with source"),
+                        "run `ack-repo accounts` before the first `account` bullet")
+        self.assertNotIn("`ack-repo inspect` printed an `account`", text)
+
+
+class NoSurveyInARepositoryTest(unittest.TestCase):
+    def test_repository_talk_keeps_no_survey_signals_in_a_repository_with_code(self):
+        # c124 plan A6, pinned: the hardware line is not part of a project's reading
+        # (mutation: delete the sentence, or let the reading run `ack-survey signals`)
+        text = talk()
+        has(self, "There is no `ack-survey signals` in a repository with code", text)
+        has(self, "the machine's hardware", text)
+
+
 if __name__ == "__main__":
     unittest.main()

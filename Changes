@@ -7,6 +7,13 @@ Revision history for agent-construction-kit
     dialog (who commits, second copy, build). Inside a repository it asks
     only whole repository or this folder, never about the home folder;
     neighbour repositories are read only after a yes that names them.
+  - `ack-repo inspect` reads metadata only: no account lines, remotes from
+    the repository's own config, at most ten sibling lines, and its
+    `git status` runs no `core.fsmonitor` command. `ack-repo accounts`
+    prints the account lines after the read yes; `ack-repo evidence`
+    prints declared and observed facts (check commands, CI lines, git
+    identity set or missing, authors, license, manifest) without running
+    project code or naming anything below a `--skip`.
   - `/agent-setup` adds direct-push permission prompts only for public
     repositories; private, internal and local projects receive no injected rules.
   - `/agent-setup` limits prerequisites and repeat refreshes to the current

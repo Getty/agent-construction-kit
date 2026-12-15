@@ -37,19 +37,19 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
   `file` or `none`: the board that exists; keep it. `team<TAB>skilletor<TAB>yes`: a skilletor config; read
   `.claude/skilletor.json` for sources, skills and bundles; load an installed skill with the Skill tool to read it.
   An agent names one only for a named gap, usually none to two per agent ("Search and rate" in [skill-search.md](skill-search.md)).
-- `account<TAB><service><TAB><source><TAB><name>`: an account at `github`, `gitlab` or `codeberg` on this machine.
-  Source `gh` or `glab`: that tool is signed in as `<name>`; `ssh` or `gitconfig`: only the host is known.
 - `sync<TAB><service>`: a folder that `onedrive`, `icloud` or `dropbox` keeps in step online: no history (question 1).
-- `sibling<TAB><dir>`: a neighbour repository, same name start. `prefix<TAB><name>`: from the folder name; a name in the
-  project's manifest wins (`prefix` in [team-answer-sheet.md](team-answer-sheet.md)).
+- `sibling<TAB><dir>`: a neighbour repository, same name start; at most ten, then `sibling-more<TAB><n>`: `<n>` more.
+  `prefix<TAB><name>`: from the folder name; a name in the project's manifest wins (`prefix` in [team-answer-sheet.md](team-answer-sheet.md)).
 
-After the yes of "What you read" in [setup-conversation.md](setup-conversation.md), a folder with code is read as
-[repository-talk.md](repository-talk.md) lists, at once after that yes. A folder without code: only after the yes that
-names the kind of files; a folder the user closed, never.
+After the yes of "What you read" in [setup-conversation.md](setup-conversation.md), a folder with code is read as [repository-talk.md](repository-talk.md) lists, at once after that yes.
+A folder without code: only after the yes that names the kind of files; a folder the user closed, never. `ack-repo evidence [--skip <path>]... [<dir>]`, too, runs only after the yes of "What you read": it reads a few fixed files and asks git, never runs project code.
+Its status `declared`: written in a file, not run or checked; `observed`: seen; `unknown`: not found where it looked, or it could not look. `skipped<TAB><path><TAB><reason>` and `partial<TAB><file><TAB><n>` (`<n>` more lines left out) mean not examined, never absent.
+`check<TAB>declared<TAB><file>:<line><TAB><command>` a test or check, `run<TAB>declared<TAB><file>:<line><TAB><command>` a CI step, `ci<TAB>declared<TAB><file>:<line><TAB><key>=<value>` a platform or version, never one that ran, `prefix<TAB>declared<TAB><file>:<line><TAB><name>` per manifest;
+`identity<TAB>observed<TAB>user.name<TAB>set|missing` (also `user.email`), `authors<TAB>observed<TAB>git<TAB><n>`, `contributing<TAB>observed<TAB><file><TAB>yes|no`, `license<TAB>observed<TAB><file><TAB>yes|no`; `evidence<TAB><dir>` and `read<TAB><file>` open and list the reading.
 `ack-doctor` `tool:karr` decides the board; superpowers is the base (Step 1), `plugin:mattpocock-skills` only an extra.
 
 **Shared or own.** `Project: shared` is independent of `settings_guard` and remote visibility; it has outside contributors; `Project: own` has only the user or their team.
-Evidence includes `LICENSE`, `CONTRIBUTING*`, a release to a registry or marketplace, and remote visibility from `gh` or `glab` with an `account` line of that source.
+Evidence includes `LICENSE`, `CONTRIBUTING*`, a release to a registry or marketplace, and remote visibility from `gh` or `glab` when `ack-repo accounts` names an account of that source; it runs after the yes of "What you read", and only where its answer is needed: here and for the second copy.
 From confirmed remote visibility, `public` sets `settings_guard=public-push`; private, internal or local sets `settings_guard=none`; unknown or unclear visibility: ask one question before setting `settings_guard`.
 The ACK file keeps `Project: shared` or `Project: own`. Shared: never ask about the test environment; own: you may (Hazards in [team-rules.md](team-rules.md)).
 

@@ -6513,7 +6513,7 @@ function runSurvey(args, root) {
 
 // src/cmd/repo.ts
 import { spawnSync as spawnSync11 } from "child_process";
-import { accessSync as accessSync4, constants as constants5, existsSync as existsSync8, lstatSync as lstatSync6, readdirSync as readdirSync8, readFileSync as readFileSync13, rmSync as rmSync3, statSync as statSync14, writeFileSync as writeFileSync3, writeSync as writeSync5 } from "fs";
+import { accessSync as accessSync4, constants as constants6, existsSync as existsSync8, lstatSync as lstatSync7, readdirSync as readdirSync9, readFileSync as readFileSync13, rmSync as rmSync3, statSync as statSync14, writeFileSync as writeFileSync3, writeSync as writeSync5 } from "fs";
 
 // src/lib/sync.ts
 import { spawnSync as spawnSync10 } from "child_process";
@@ -6629,14 +6629,477 @@ function syncService(dir, p) {
   return null;
 }
 
+// src/cmd/evidence.ts
+import { closeSync as closeSync5, constants as constants5, fstatSync as fstatSync2, lstatSync as lstatSync6, openSync as openSync5, readdirSync as readdirSync8, readSync as readSync3 } from "fs";
+var MIB = 1024 * 1024;
+var CAP = 40;
+var MAX_VALUE = 200;
+var TOKEN = /(?<![A-Za-z0-9])(?:github_pat_|gh[pousr]_|glpat-|sk-|xox)[\w-]*/g;
+var USERINFO = /\b([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]*@/g;
+function safeName(s) {
+  return s.replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+}
+function clean2(v) {
+  const s = safeName(v).replace(USERINFO, "$1").replace(TOKEN, "<redacted>");
+  const chars = Array.from(s);
+  return chars.length > MAX_VALUE ? chars.slice(0, MAX_VALUE - 3).join("") + "..." : s;
+}
+function normSkip(raw, win) {
+  const p = raw.replaceAll("\\", "/");
+  if (p.startsWith("/") || win && /^[A-Za-z]:/.test(p))
+    return { ok: false, why: "absolute" };
+  const parts = p.split("/").filter((x) => x !== "" && x !== ".");
+  if (parts.includes(".."))
+    return { ok: false, why: "parent" };
+  if (parts.length === 0)
+    return { ok: false, why: "empty" };
+  return { ok: true, path: parts.join("/") };
+}
+function isExcluded(rel, skips) {
+  const r = rel.toLowerCase();
+  return skips.some((s) => {
+    const k = s.toLowerCase();
+    return r === k || r.startsWith(`${k}/`);
+  });
+}
+var COMMANDS = {
+  github: new Set(["run"]),
+  gitlab: new Set(["script", "before_script", "after_script"]),
+  woodpecker: new Set(["commands"])
+};
+function scalar(v) {
+  const s = v.trim();
+  const q = s[0];
+  if (q === '"' || q === "'") {
+    const end = s.indexOf(q, 1);
+    return end < 0 ? s.slice(1) : s.slice(1, end);
+  }
+  return s.replace(/(?:^|\s)#.*$/, "").trim();
+}
+function flowList(v) {
+  const s = v.trim();
+  if (!s.startsWith("["))
+    return null;
+  const end = s.lastIndexOf("]");
+  const inner = s.slice(1, end < 1 ? undefined : end);
+  const items = [];
+  let cur = "";
+  let q = "";
+  for (const c of inner) {
+    if (q !== "") {
+      if (c === q)
+        q = "";
+    } else if (c === '"' || c === "'") {
+      q = c;
+    } else if (c === ",") {
+      items.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += c;
+  }
+  items.push(cur);
+  return items.map(scalar).filter((x) => x !== "");
+}
+var VERSION_KEY = /^[A-Za-z0-9_.]+(?:-[A-Za-z0-9_.]+)*-version$/;
+var BLOCK = /^[|>]/;
+var MAPPING = /^[A-Za-z0-9_.-]+\s*:(?:\s|$)/;
+function scanCi(text, kind) {
+  const out = [];
+  const cmds = COMMANDS[kind];
+  const stack = [];
+  let block = null;
+  let list = null;
+  const run = (line, v) => {
+    if (v !== "")
+      out.push({ key: "run", line, value: v });
+  };
+  const ci = (line, key, v) => {
+    if (v !== "" && !v.includes("${{") && !MAPPING.test(v))
+      out.push({ key: "ci", line, value: `${key}=${v}` });
+  };
+  const lines = text.split(`
+`);
+  for (let i = 0;i < lines.length; i++) {
+    const n = i + 1;
+    const l = lines[i].replace(/\r$/, "");
+    const indent = /^ */.exec(l)[0].length;
+    const t = l.trim();
+    if (block !== null) {
+      if (t === "")
+        continue;
+      if (indent > block) {
+        if (!t.startsWith("#"))
+          run(n, t);
+        continue;
+      }
+      block = null;
+    }
+    if (t === "" || t.startsWith("#"))
+      continue;
+    if (list !== null) {
+      if ((t === "-" || t.startsWith("- ")) && indent >= list.indent) {
+        const item = t.slice(1).trim();
+        if (list.ci)
+          ci(n, list.key, MAPPING.test(item) ? "" : scalar(item));
+        else if (BLOCK.test(item))
+          block = indent;
+        else if (!MAPPING.test(item))
+          run(n, scalar(item));
+        continue;
+      }
+      list = null;
+    }
+    let rest = t;
+    let at = indent;
+    const dash = /^-\s+/.exec(rest);
+    if (dash) {
+      at += dash[0].length;
+      rest = rest.slice(dash[0].length);
+    }
+    const m = /^([A-Za-z0-9_.-]+)\s*:(?:\s+(.*))?$/.exec(rest);
+    if (!m)
+      continue;
+    const key = m[1];
+    const raw = (m[2] ?? "").trim();
+    while (stack.length > 0 && stack[stack.length - 1].indent >= at)
+      stack.pop();
+    const inMatrix = stack.some((s) => s.key === "matrix");
+    stack.push({ indent: at, key });
+    const isEmpty = raw === "" || raw.startsWith("#");
+    if (cmds.has(key)) {
+      if (BLOCK.test(raw))
+        block = at;
+      else if (isEmpty)
+        list = { indent: at, key, ci: false };
+      else
+        for (const v of flowList(raw) ?? [scalar(raw)])
+          run(n, v);
+    } else if (VERSION_KEY.test(key) || kind === "github" && key === "os" && inMatrix) {
+      if (isEmpty)
+        list = { indent: at, key, ci: true };
+      else
+        for (const v of flowList(raw) ?? [scalar(raw)])
+          ci(n, key, v);
+    } else if (kind === "github" && key === "runs-on" || kind !== "github" && key === "image") {
+      if (!isEmpty && !/^[[{|>]/.test(raw))
+        ci(n, key, scalar(raw));
+    }
+  }
+  return out;
+}
+function makeChecks(text) {
+  const out = [];
+  const seen = new Set;
+  text.split(`
+`).forEach((raw, i) => {
+    const m = /^([^\s#=:][^#=:]*?)\s*(?:::(?!=)|:(?![:=]))/.exec(raw.replace(/\r$/, ""));
+    if (!m)
+      return;
+    for (const target of m[1].split(/\s+/)) {
+      if ((target === "test" || target === "check") && !seen.has(target)) {
+        seen.add(target);
+        out.push({ line: i + 1, value: `make ${target}` });
+      }
+    }
+  });
+  return out;
+}
+function sectionName(text, sections) {
+  let sec = "";
+  const lines = text.split(`
+`);
+  for (let i = 0;i < lines.length; i++) {
+    const t = lines[i].replace(/\r$/, "").trim();
+    if (t.startsWith("[")) {
+      const s = /^\[\s*([^[\]]*?)\s*\]/.exec(t);
+      sec = s && !t.startsWith("[[") ? s[1] : "[[";
+      continue;
+    }
+    if (!sections.includes(sec))
+      continue;
+    const m = /^name\s*=\s*(.*)$/.exec(t);
+    if (m) {
+      const v = scalar(m[1]);
+      return v === "" ? null : { line: i + 1, value: v };
+    }
+  }
+  return null;
+}
+function goModule(text) {
+  const lines = text.split(`
+`);
+  for (let i = 0;i < lines.length; i++) {
+    const m = /^module\s+(.+)$/.exec(lines[i].replace(/\r$/, "").trim());
+    if (!m)
+      continue;
+    const path = m[1].replace(/\/\/.*$/, "").trim().replace(/^"(.*)"$/, "$1");
+    const parts = path.split("/").filter((x) => x !== "");
+    let last = parts.pop() ?? "";
+    if (/^v\d+$/.test(last) && parts.length > 0)
+      last = parts.pop();
+    return last === "" ? null : { line: i + 1, value: last };
+  }
+  return null;
+}
+function jsonKeyLines(text) {
+  const lines = new Map;
+  const stack = [];
+  let line = 1;
+  for (let i = 0;i < text.length; i++) {
+    const c = text[i];
+    if (c === `
+`)
+      line++;
+    else if (c === "{")
+      stack.push({ obj: true, expectKey: true, key: "" });
+    else if (c === "[")
+      stack.push({ obj: false, expectKey: false, key: "" });
+    else if (c === "}" || c === "]")
+      stack.pop();
+    else if (c === ":" && stack.length > 0)
+      stack[stack.length - 1].expectKey = false;
+    else if (c === "," && stack.length > 0 && stack[stack.length - 1].obj)
+      stack[stack.length - 1].expectKey = true;
+    else if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"')
+        j += text[j] === "\\" ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top?.obj && top.expectKey) {
+        top.key = JSON.parse(text.slice(i, j + 1));
+        const path = stack.map((e) => e.obj ? e.key : "[]").join(`
+`);
+        lines.set(path, line);
+      }
+      i = j;
+    }
+  }
+  return lines;
+}
+function packageFacts(text, parsed) {
+  const check = [];
+  let name = null;
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    return { check, name };
+  const keys = jsonKeyLines(text);
+  const o = parsed;
+  const scripts = o["scripts"];
+  if (scripts !== null && typeof scripts === "object" && !Array.isArray(scripts)) {
+    for (const k of ["test", "check"]) {
+      const v = scripts[k];
+      if (typeof v === "string" && v.trim() !== "")
+        check.push({ line: keys.get(`scripts
+${k}`) ?? 1, value: v });
+    }
+  }
+  const n = o["name"];
+  if (typeof n === "string") {
+    const bare = n.replace(/^@[^/]*\//, "");
+    if (bare !== "")
+      name = { line: keys.get("name") ?? 1, value: bare };
+  }
+  return { check, name };
+}
+var byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+class Reader {
+  base;
+  skips;
+  scan = { check: [], run: [], ci: [], prefix: [], contributing: [], license: [], read: [], skipped: [], partial: [] };
+  named = new Set;
+  constructor(base, skips) {
+    this.base = base;
+    this.skips = skips;
+  }
+  excluded(rel) {
+    return isExcluded(rel, this.skips);
+  }
+  skip(rel, why) {
+    if (!this.named.has(rel)) {
+      this.named.add(rel);
+      this.scan.skipped.push([rel, why]);
+    }
+    return null;
+  }
+  probe(rel) {
+    const parts = rel.split("/");
+    for (let i = 0;i < parts.length; i++) {
+      const at = parts.slice(0, i + 1).join("/");
+      let st;
+      try {
+        st = lstatSync6(`${this.base}/${at}`);
+      } catch (e) {
+        const code = e.code;
+        return code === "ENOENT" || code === "ENOTDIR" ? { kind: "absent" } : { kind: "unreadable", at };
+      }
+      if (st.isSymbolicLink())
+        return { kind: "link", at };
+      if (i < parts.length - 1) {
+        if (!st.isDirectory())
+          return { kind: "absent" };
+        continue;
+      }
+      if (st.isFile())
+        return { kind: "file", dev: st.dev, ino: st.ino };
+      return { kind: st.isDirectory() ? "dir" : "other" };
+    }
+    return { kind: "absent" };
+  }
+  has(rel) {
+    return !this.excluded(rel) && this.probe(rel).kind !== "absent";
+  }
+  text(rel) {
+    if (this.excluded(rel))
+      return null;
+    const p = this.probe(rel);
+    if (p.kind === "absent" || p.kind === "dir")
+      return null;
+    if (p.kind === "link" || p.kind === "unreadable")
+      return this.skip(p.at, p.kind);
+    if (p.kind !== "file")
+      return this.skip(rel, "unreadable");
+    let fd;
+    try {
+      fd = openSync5(`${this.base}/${rel}`, constants5.O_RDONLY | (constants5.O_NOFOLLOW ?? 0));
+      const st = fstatSync2(fd);
+      if (!st.isFile() || st.dev !== p.dev || st.ino !== 0 && st.ino !== p.ino)
+        return this.skip(rel, "link");
+      if (st.size > MIB)
+        return this.skip(rel, "too large");
+      const buf = Buffer.alloc(MIB + 1);
+      let got = 0;
+      while (got <= MIB) {
+        const k = readSync3(fd, buf, got, buf.length - got, null);
+        if (k <= 0)
+          break;
+        got += k;
+      }
+      if (got > MIB)
+        return this.skip(rel, "too large");
+      return buf.subarray(0, got).toString("utf8").replace(/^\uFEFF/, "");
+    } catch (e) {
+      return this.skip(rel, e.code === "ELOOP" ? "link" : "unreadable");
+    } finally {
+      if (fd !== undefined)
+        closeSync5(fd);
+    }
+  }
+  names(rel) {
+    if (rel !== "") {
+      if (this.excluded(rel))
+        return [];
+      const p = this.probe(rel);
+      if (p.kind === "link" || p.kind === "unreadable")
+        return this.skip(p.at, p.kind) ?? [];
+      if (p.kind !== "dir")
+        return [];
+    }
+    try {
+      return readdirSync8(rel === "" ? this.base : `${this.base}/${rel}`).sort(byBytes);
+    } catch {
+      return rel === "" ? [] : this.skip(rel, "unreadable") ?? [];
+    }
+  }
+  found(rel, test) {
+    const out = [];
+    for (const n of this.names(rel)) {
+      const r = rel === "" ? n : `${rel}/${n}`;
+      if (!test(n) || this.excluded(r))
+        continue;
+      if (this.probe(r).kind === "link")
+        this.skip(r, "link");
+      else
+        out.push(r);
+    }
+    return out;
+  }
+  ci(rel, kind) {
+    const text = this.text(rel);
+    if (text === null)
+      return;
+    this.scan.read.push(rel);
+    const facts = scanCi(text, kind);
+    for (const f of facts.slice(0, CAP))
+      this.scan[f.key].push({ file: rel, line: f.line, value: f.value });
+    if (facts.length > CAP)
+      this.scan.partial.push([rel, facts.length - CAP]);
+  }
+  manifest(rel, take) {
+    const text = this.text(rel);
+    if (text === null)
+      return;
+    this.scan.read.push(rel);
+    const f = take(text);
+    if (f !== null)
+      this.prefix(rel, f);
+  }
+  prefix(rel, f) {
+    const name = kebab(f.value);
+    if (name !== "")
+      this.scan.prefix.push({ file: rel, line: f.line, value: name });
+  }
+}
+var isYaml = (n) => !n.startsWith(".") && (n.endsWith(".yml") || n.endsWith(".yaml"));
+function scanDir(base, skips) {
+  const r = new Reader(base, skips);
+  const s = r.scan;
+  const pkg = r.text("package.json");
+  if (pkg !== null) {
+    let parsed;
+    let valid = true;
+    try {
+      parsed = JSON.parse(pkg);
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      r.skip("package.json", "not valid JSON");
+    } else {
+      s.read.push("package.json");
+      const f = packageFacts(pkg, parsed);
+      for (const c of f.check)
+        s.check.push({ file: "package.json", ...c });
+      if (f.name !== null)
+        r.prefix("package.json", f.name);
+    }
+  }
+  const make = ["Makefile", "GNUmakefile"].find((f) => r.has(f));
+  if (make !== undefined) {
+    const text = r.text(make);
+    if (text !== null) {
+      s.read.push(make);
+      for (const c of makeChecks(text))
+        s.check.push({ file: make, ...c });
+    }
+  }
+  r.manifest("pyproject.toml", (t) => sectionName(t, ["project", "tool.poetry"]));
+  r.manifest("Cargo.toml", (t) => sectionName(t, ["package"]));
+  r.manifest("go.mod", goModule);
+  r.manifest("dist.ini", (t) => sectionName(t, [""]));
+  for (const f of r.found(".github/workflows", isYaml))
+    r.ci(f, "github");
+  r.ci(".gitlab-ci.yml", "gitlab");
+  r.ci(".woodpecker.yml", "woodpecker");
+  for (const f of r.found(".woodpecker", isYaml))
+    r.ci(f, "woodpecker");
+  for (const d of ["", ".github", "docs"])
+    s.contributing.push(...r.found(d, (n) => n.startsWith("CONTRIBUTING")));
+  s.license.push(...r.found("", (n) => /^(?:LICENSE|LICENCE|COPYING)/.test(n)));
+  return s;
+}
+
 // src/cmd/repo-help.ts
 var REPO_HELP = [
-  "ack-repo: read a directory's git state, create a repository, create a disk remote.",
+  "ack-repo: read a directory's git state and evidence, create a repository, a disk remote.",
   "  ack-repo inspect [DIR]",
+  "  ack-repo accounts",
+  "  ack-repo evidence [--skip PATH]... [DIR]",
   "  ack-repo init [--own] [DIR]",
   "  ack-repo disk-remote <TARGET-DIR> [--name NAME] [--dir DIR]",
   "DIR defaults to the current directory (one that starts with - only when it exists, else",
-  "it is an unknown option). Output is tab separated, one fact per line:",
+  "it is an unknown option). Output is tab separated, one fact per line. inspect reads",
+  "metadata only (no global git config, no ~/.ssh, no login files):",
   "  git<TAB>ok|missing<TAB>TOPLEVEL-or-DIR       missing = not a repository",
   "  git<TAB>inside|home<TAB>TOPLEVEL             DIR lies below the top folder of a repository,",
   "                                               or that top folder is the home folder; then",
@@ -6651,7 +7114,10 @@ var REPO_HELP = [
   "  commits<TAB>N   branch<TAB>NAME   dirty<TAB>N      (only for a repository; NAME is",
   '                                               "detached" on a detached HEAD; dirty counts',
   "                                               changed and untracked files, each one)",
-  "  remote<TAB>NAME<TAB>KIND<TAB>URL             one per remote, URL without credentials;",
+  "  remote<TAB>NAME<TAB>KIND<TAB>URL             one per remote of the repository's own config,",
+  "                                               in its order, with its first URL as written",
+  "                                               there (no global remote, no insteadOf), URL",
+  "                                               without credentials (user, ?query, #fragment);",
   "                                               KIND = github|codeberg|gitlab|forge|disk|other",
   "  sync<TAB>onedrive|icloud|dropbox             DIR lies in a folder that OneDrive, iCloud",
   "                                               Drive or Dropbox keeps in sync with a cloud",
@@ -6672,15 +7138,60 @@ var REPO_HELP = [
   "                                               __snapshots__, __mocks__) do not count",
   "  team<TAB>agents|rules|skills<TAB>N   team<TAB>skilletor<TAB>yes|no",
   "  team<TAB>board<TAB>karr|file|none            karr = refs/karr/* exist, file = BOARD.md at the top",
-  "  account<TAB>SERVICE<TAB>SOURCE<TAB>NAME      per hosting service found on this machine (not per",
-  "                                               repo); SERVICE = github|gitlab|codeberg;",
+  "  sibling<TAB>DIR                              a neighbour with git and the same name prefix",
+  "                                               (its name and its .git only), at most ten",
+  "  sibling-more<TAB>N                           N more such neighbours, left out",
+  "  prefix<TAB>NAME                              the name in kebab-case, without p5-/node-/py-",
+  "accounts takes no argument and prints, per hosting service found on this machine:",
+  "  account<TAB>SERVICE<TAB>SOURCE<TAB>NAME      not per repo; SERVICE = github|gitlab|codeberg;",
   "                                               SOURCE = gh|glab (tool on PATH with a login, NAME is",
   "                                               the user), else ssh (host in ~/.ssh/config or",
   "                                               known_hosts), else gitconfig (global url.*/credential.*",
   "                                               names the host); NAME is empty for ssh and gitconfig.",
   "                                               Read only, offline, never a token or key.",
-  "  sibling<TAB>DIR                              a neighbour with git and the same name prefix",
-  "  prefix<TAB>NAME                              the name in kebab-case, without p5-/node-/py-",
+  "evidence reads a few fixed files of DIR itself (not below), asks git two things and",
+  "prints, in this order (declared = written in a file, not run or checked; observed =",
+  "seen: git answered, a name exists; unknown = nothing found where it looked):",
+  "  evidence<TAB>DIR",
+  "  check<TAB>declared<TAB>FILE:LINE<TAB>CMD     package.json scripts test and check; make test",
+  "                                               or make check when Makefile (else GNUmakefile)",
+  "                                               has that target",
+  "  check<TAB>unknown<TAB>-<TAB>-                no such command found",
+  "  run<TAB>declared<TAB>FILE:LINE<TAB>CMD       a command of a CI step: GitHub run: in",
+  "                                               .github/workflows/*.yml|*.yaml, GitLab script,",
+  "                                               before_script, after_script in .gitlab-ci.yml,",
+  "                                               Woodpecker commands in .woodpecker.yml and",
+  "                                               .woodpecker/*.yml|*.yaml; one per line of a block",
+  "  identity<TAB>observed<TAB>KEY<TAB>set|missing  KEY = user.name, then user.email: what git",
+  "                                               config answers here; never the value",
+  "  identity<TAB>unknown<TAB>KEY<TAB>-           git config could not answer (an unreadable",
+  "                                               config file)",
+  "  authors<TAB>observed<TAB>git<TAB>N           distinct authors of HEAD (git shortlog -s, with",
+  "                                               .mailmap), 0 without a commit; never a name",
+  "  authors<TAB>unknown<TAB>-<TAB>-              DIR is no git repository",
+  "  contributing<TAB>observed<TAB>FILE<TAB>yes   a CONTRIBUTING* in DIR, .github or docs",
+  "  license<TAB>observed<TAB>FILE<TAB>yes        a LICENSE*, LICENCE* or COPYING* in DIR; both by",
+  "                                               name only, never read; none: FILE is - and no",
+  "  ci<TAB>declared<TAB>FILE:LINE<TAB>KEY=VALUE  a platform or version a CI file names: GitHub",
+  "                                               runs-on, matrix os, any key ending in -version,",
+  "                                               GitLab and Woodpecker image; never that it ran",
+  "  ci<TAB>unknown<TAB>-<TAB>-                   no such line found",
+  "  prefix<TAB>declared<TAB>FILE:LINE<TAB>NAME   the name of a manifest in kebab-case, one per",
+  "                                               manifest (package.json without its @scope,",
+  "                                               pyproject.toml, Cargo.toml, go.mod, dist.ini)",
+  "  prefix<TAB>unknown<TAB>-<TAB>-               no manifest names the project",
+  "  read<TAB>FILE                                a file whose text was read",
+  "  skipped<TAB>PATH<TAB>REASON                  not read: excluded (one per --skip, as given),",
+  "                                               link, too large (over 1 MiB), not valid JSON",
+  "                                               (package.json), unreadable",
+  "  partial<TAB>FILE<TAB>N                       N more run and ci lines of FILE left out (at",
+  "                                               most 40 per file)",
+  "FILE is relative to DIR, with /. A VALUE has tabs and control characters as spaces, no",
+  "URL user part, a token (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_, glpat-, sk-, xox) as",
+  "<redacted>, and is cut to 200 characters (ending in ...). evidence runs no project code,",
+  "installs nothing and follows no link. --skip PATH (repeatable; relative to DIR, / or \\)",
+  "excludes PATH and everything below it, case-blind; nothing there is read or named.",
+  "evidence refuses the home folder; outside a repository it still answers (authors unknown).",
   'A bare repository has no work tree, so inspect reports it as "git<TAB>missing".',
   'inspect only reads. init runs "git init" on branch main and writes a .gitignore when',
   'there is none; it prints "git<TAB>created<TAB>DIR", or "git<TAB>ok<TAB>DIR" when DIR is',
@@ -6704,9 +7215,10 @@ var REPO_HELP = [
   "(default: current directory).",
   "Exit codes: 0 ok, 1 the push failed or the push lines could not be written, 2 usage",
   "error or unusable target (missing, not writable, inside the repository, DIR is no",
-  "repository of its own, the home folder), 3 something is in the way: that name already",
-  "exists for another repository, the copy exists without that remote, git refuses the",
-  ".git there, or the other repository tracks files in DIR (nothing changed).",
+  "repository of its own, the home folder, a --skip that is absolute or climbs out with",
+  "..), 3 something is in the way: that name already exists for another repository, the",
+  "copy exists without that remote, git refuses the .git there, or the other repository",
+  "tracks files in DIR (nothing changed).",
   "On Git for Windows a folder is printed as git prints it (C:/Users/...), in every line.",
   'Errors are two lines on stderr: "ack-repo: <what>" and "ack-repo: <what to do>".'
 ];
@@ -6737,16 +7249,16 @@ function isFileAt(p) {
 }
 function lexists(p) {
   try {
-    lstatSync6(p);
+    lstatSync7(p);
     return true;
   } catch {
     return false;
   }
 }
-var byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+var byBytes2 = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 function glob(dir) {
   try {
-    return readdirSync8(dir).filter((n) => !n.startsWith(".")).sort(byBytes);
+    return readdirSync9(dir).filter((n) => !n.startsWith(".")).sort(byBytes2);
   } catch {
     return [];
   }
@@ -6777,12 +7289,12 @@ class Run {
     throw new Exit2(code);
   }
   usageErr(what) {
-    return this.fail(2, what, `usage: ack-repo inspect|init|disk-remote (see the header of ${this.self}).`);
+    return this.fail(2, what, `usage: ack-repo inspect|accounts|evidence|init|disk-remote (see the header of ${this.self}).`);
   }
   git(args, cd) {
     const env = cd === undefined ? this.env : { ...this.env, PWD: cd };
     const r = spawnSync11("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    return { ok: r.status === 0, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
+    return { ok: r.status === 0, code: r.status, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
   toplevel(dir) {
     if (!isDir5(dir))
@@ -6851,7 +7363,7 @@ function countTests(dir) {
   let n = 0;
   let nested = false;
   try {
-    if (lstatSync6(dir).isSymbolicLink())
+    if (lstatSync7(dir).isSymbolicLink())
       return { n, nested };
   } catch {
     return { n, nested };
@@ -6859,7 +7371,7 @@ function countTests(dir) {
   const walk = (d, depth) => {
     let entries;
     try {
-      entries = readdirSync8(d, { withFileTypes: true });
+      entries = readdirSync9(d, { withFileTypes: true });
     } catch {
       return;
     }
@@ -6915,15 +7427,11 @@ function cmdInspect(r, args) {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    const st = spawnSync11("git", ["-C", top, "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const st = spawnSync11("git", ["-C", top, "-c", "core.fsmonitor=false", "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split(`
 `).length - 1));
-    for (const name of r.git(["-C", top, "remote"]).out.split(`
-`)) {
-      if (name === "")
-        continue;
-      const g = r.git(["-C", top, "remote", "get-url", name]);
-      const url = stripUrl(g.ok ? g.out : "");
+    for (const [name, raw] of localRemotes(r, top)) {
+      const url = stripUrl(raw);
       r.line("remote", name, kindOf(url), url);
     }
   } else {
@@ -6993,6 +7501,7 @@ function cmdInspect(r, args) {
   if (mine !== "") {
     const pat = [...mine].map((c) => /[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c.replace(/[^a-z0-9]/g, "\\$&")).join("");
     const re = new RegExp(`^(?:|[Pp]5[-_.]|[Nn][Oo][Dd][Ee][-_.]|[Pp][Yy][-_.])${pat}`);
+    let more = 0;
     for (const e of glob(parent)) {
       const s = `${parent}/${e}`;
       if (s === base)
@@ -7003,11 +7512,29 @@ function cmdInspect(r, args) {
         continue;
       if (kebab(e).split("-")[0] !== mine)
         continue;
-      r.line("sibling", shown(s));
+      if (more++ < MAX_SIBLINGS)
+        r.line("sibling", shown(s));
     }
+    if (more > MAX_SIBLINGS)
+      r.line("sibling-more", String(more - MAX_SIBLINGS));
   }
   r.line("prefix", n);
-  accounts(r);
+}
+var MAX_SIBLINGS = 10;
+function localRemotes(r, top) {
+  const g = r.git(["-C", top, "config", "--local", "-z", "--get-regexp", "^remote\\..+\\.url$"]);
+  const seen = new Map;
+  for (const entry of g.ok ? g.out.split("\x00") : []) {
+    const nl = entry.indexOf(`
+`);
+    const key = nl < 0 ? entry : entry.slice(0, nl);
+    if (!key.startsWith("remote.") || !key.endsWith(".url"))
+      continue;
+    const name = key.slice("remote.".length, -".url".length);
+    if (name !== "" && !seen.has(name))
+      seen.set(name, nl < 0 ? "" : entry.slice(nl + 1));
+  }
+  return [...seen];
 }
 function yamlUser(file, host) {
   if (!isFileAt(file))
@@ -7138,6 +7665,100 @@ function accounts(r) {
       r.line("account", svc, src, name);
   }
 }
+function cmdAccounts(r, args) {
+  if (args.length > 0)
+    r.usageErr("accounts takes no argument.");
+  accounts(r);
+}
+function cmdEvidence(r, args) {
+  let dir = "";
+  const skips = [];
+  for (let i = 0;i < args.length; i++) {
+    const a = args[i];
+    if (a === "--skip") {
+      if (i + 1 >= args.length)
+        r.usageErr("--skip needs a value.");
+      const raw = args[++i];
+      const s = normSkip(raw, process.platform === "win32");
+      if (!s.ok) {
+        const what = s.why === "absolute" ? "is an absolute path" : s.why === "parent" ? "climbs out with '..'" : "names no path below DIR";
+        r.fail(2, `--skip '${raw}' ${what}.`, "pass a path inside DIR, relative to it, such as --skip docs.");
+      }
+      skips.push(s.path);
+      continue;
+    }
+    if (a.startsWith("-") && !isDir5(a))
+      r.usageErr(`unknown option '${a}'.`);
+    if (dir !== "")
+      r.usageErr("evidence takes at most one directory.");
+    dir = a;
+  }
+  if (dir === "")
+    dir = ".";
+  if (!isDir5(dir))
+    r.fail(2, `'${dir}' is not a directory.`, "pass an existing directory.");
+  const base = absDir(dir, r.env);
+  if (base === null)
+    r.fail(2, `cannot enter '${dir}'.`, "check its permissions.");
+  if (sameDir(base, r.home, r.env)) {
+    r.fail(2, `'${shown(base)}' is your home folder, which is no project.`, "run ack-repo evidence in the project's folder.");
+  }
+  const s = scanDir(base, skips);
+  const identity = (key) => {
+    const g = r.git(["config", "--get", key], base);
+    if (g.ok)
+      return ["observed", key, g.out.trim() !== "" ? "set" : "missing"];
+    return g.code === 1 ? ["observed", key, "missing"] : ["unknown", key, "-"];
+  };
+  let authors = ["unknown", "-", "-"];
+  if (r.toplevel(base) !== null) {
+    let n = 0;
+    let known = true;
+    if (r.git(["rev-parse", "--verify", "-q", "HEAD"], base).ok) {
+      const g = r.git(["shortlog", "-s", "HEAD"], base);
+      known = g.ok;
+      n = g.out.split(`
+`).filter((l) => l.trim() !== "").length;
+    }
+    if (known)
+      authors = ["observed", "git", String(n)];
+  }
+  const at = (f) => `${safeName(f.file)}:${f.line}`;
+  r.line("evidence", shown(base));
+  for (const f of s.check)
+    r.line("check", "declared", at(f), clean2(f.value));
+  if (s.check.length === 0)
+    r.line("check", "unknown", "-", "-");
+  for (const f of s.run)
+    r.line("run", "declared", at(f), clean2(f.value));
+  r.line("identity", ...identity("user.name"));
+  r.line("identity", ...identity("user.email"));
+  r.line("authors", ...authors);
+  for (const f of s.contributing)
+    r.line("contributing", "observed", safeName(f), "yes");
+  if (s.contributing.length === 0)
+    r.line("contributing", "observed", "-", "no");
+  for (const f of s.license)
+    r.line("license", "observed", safeName(f), "yes");
+  if (s.license.length === 0)
+    r.line("license", "observed", "-", "no");
+  for (const f of s.ci)
+    r.line("ci", "declared", at(f), clean2(f.value));
+  if (s.ci.length === 0)
+    r.line("ci", "unknown", "-", "-");
+  for (const f of s.prefix)
+    r.line("prefix", "declared", at(f), clean2(f.value));
+  if (s.prefix.length === 0)
+    r.line("prefix", "unknown", "-", "-");
+  for (const f of s.read)
+    r.line("read", safeName(f));
+  for (const p of skips)
+    r.line("skipped", clean2(p), "excluded");
+  for (const [f, why] of s.skipped)
+    r.line("skipped", safeName(f), why);
+  for (const [f, n] of s.partial)
+    r.line("partial", safeName(f), String(n));
+}
 function cmdInit(r, args) {
   let dir = "";
   let own = false;
@@ -7202,7 +7823,7 @@ function cmdInit(r, args) {
 }
 function writable(p) {
   try {
-    accessSync4(p, constants5.W_OK);
+    accessSync4(p, constants6.W_OK);
     return true;
   } catch {
     return false;
@@ -7348,6 +7969,12 @@ function runRepo(args, ctx, io) {
     switch (sub) {
       case "inspect":
         cmdInspect(r, rest);
+        break;
+      case "accounts":
+        cmdAccounts(r, rest);
+        break;
+      case "evidence":
+        cmdEvidence(r, rest);
         break;
       case "init":
         cmdInit(r, rest);
@@ -7723,7 +8350,7 @@ function warnReadable(ctx, keyfile) {
 
 // src/cmd/proxy.ts
 import { spawnSync as spawnSync12 } from "child_process";
-import { lstatSync as lstatSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync14, rmSync as rmSync4, writeFileSync as writeFileSync4 } from "fs";
+import { lstatSync as lstatSync8, mkdirSync as mkdirSync4, readFileSync as readFileSync14, rmSync as rmSync4, writeFileSync as writeFileSync4 } from "fs";
 import { dirname as dirname5 } from "path";
 var MARK = "# agent-construction-kit unit v1";
 async function runProxy(argv, ctx) {
@@ -7834,7 +8461,7 @@ function unitIsOurs(file) {
 }
 function present(p) {
   try {
-    lstatSync7(p);
+    lstatSync8(p);
     return true;
   } catch {
     return false;
@@ -8070,18 +8697,18 @@ import { spawn as spawn3, spawnSync as spawnSync13 } from "child_process";
 import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
-  closeSync as closeSync5,
-  constants as constants6,
+  closeSync as closeSync6,
+  constants as constants7,
   cpSync,
   existsSync as existsSync9,
-  fstatSync as fstatSync2,
-  lstatSync as lstatSync8,
+  fstatSync as fstatSync3,
+  lstatSync as lstatSync9,
   mkdirSync as mkdirSync5,
   mkdtempSync,
-  openSync as openSync5,
-  readdirSync as readdirSync9,
+  openSync as openSync6,
+  readdirSync as readdirSync10,
   readFileSync as readFileSync15,
-  readSync as readSync3,
+  readSync as readSync4,
   readlinkSync as readlinkSync2,
   realpathSync as realpathSync5,
   renameSync as renameSync2,
@@ -8116,7 +8743,7 @@ var isFile4 = (p) => {
 };
 var present2 = (p) => {
   try {
-    lstatSync8(p);
+    lstatSync9(p);
     return true;
   } catch {
     return false;
@@ -8124,14 +8751,14 @@ var present2 = (p) => {
 };
 var isLink3 = (p) => {
   try {
-    return lstatSync8(p).isSymbolicLink();
+    return lstatSync9(p).isSymbolicLink();
   } catch {
     return false;
   }
 };
 var writable2 = (p) => {
   try {
-    accessSync5(p, constants6.W_OK);
+    accessSync5(p, constants7.W_OK);
     return true;
   } catch {
     return false;
@@ -8146,13 +8773,13 @@ var lines2 = (text) => {
   return l;
 };
 function head(p, max = 65536) {
-  const fd = openSync5(p, "r");
+  const fd = openSync6(p, "r");
   try {
-    const buf = Buffer.alloc(Math.min(max, Math.max(fstatSync2(fd).size, 0)));
-    const n = readSync3(fd, buf, 0, buf.length, 0);
+    const buf = Buffer.alloc(Math.min(max, Math.max(fstatSync3(fd).size, 0)));
+    const n = readSync4(fd, buf, 0, buf.length, 0);
     return buf.subarray(0, n).toString("utf8");
   } finally {
-    closeSync5(fd);
+    closeSync6(fd);
   }
 }
 async function runWrappers(argv, ctx) {
@@ -8262,7 +8889,7 @@ class Wrappers {
       return "";
     try {
       if (!WIN)
-        accessSync5(a, constants6.X_OK);
+        accessSync5(a, constants7.X_OK);
     } catch {
       return "";
     }
@@ -8413,7 +9040,7 @@ class Wrappers {
         continue;
       let names;
       try {
-        names = readdirSync9(d);
+        names = readdirSync10(d);
       } catch {
         continue;
       }
@@ -8634,7 +9261,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       let ok = isDir6(data);
       if (ok) {
         try {
-          accessSync5(data, constants6.R_OK | (WIN ? 0 : constants6.X_OK));
+          accessSync5(data, constants7.R_OK | (WIN ? 0 : constants7.X_OK));
         } catch {
           ok = false;
         }
@@ -8644,7 +9271,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or fix its permissions.");
         throw new Quit(2);
       }
-      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync9(data).length > 0) {
+      if (!unlocked && !isFile4(`${data}/.ack-data`) && readdirSync10(data).length > 0) {
         this.err(`ack-wrappers: ${data} exists, is not empty and was not made by agent-construction-kit.`);
         this.err("ack-wrappers: point ACK_DATA_DIR at an empty or new folder, or empty this one.");
         throw new Quit(2);
@@ -8753,7 +9380,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     writeFileSync5(`${data}/.ack-data`, `agent-construction-kit data directory; the kit overwrites its files here
 `);
     if (isDir6(`${data}/providers`)) {
-      for (const n of readdirSync9(`${data}/providers`)) {
+      for (const n of readdirSync10(`${data}/providers`)) {
         if (!(n.endsWith(".conf") || n.endsWith(".mcp.json")))
           continue;
         const f = `${data}/providers/${n}`;
@@ -8780,7 +9407,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       const walk = (rel) => {
         const dir = rel === "" ? srcBase : `${srcBase}/${rel}`;
         chmodSync2(rel === "" ? dstBase : `${dstBase}/${rel}`, 493);
-        for (const e of readdirSync9(dir, { withFileTypes: true })) {
+        for (const e of readdirSync10(dir, { withFileTypes: true })) {
           const r = rel === "" ? e.name : `${rel}/${e.name}`;
           if (e.isDirectory())
             walk(r);
@@ -9119,12 +9746,12 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
           prefix = `
 `;
       }
-      const fd = openSync5(f, "a");
+      const fd = openSync6(f, "a");
       try {
         writeFileSync5(fd, `${prefix}${line}
 `);
       } finally {
-        closeSync5(fd);
+        closeSync6(fd);
       }
     } catch {
       this.err(`ack-wrappers: cannot write ${f}.`);
@@ -9397,11 +10024,11 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     }
     this.tmp = mkdtempSync(join9(this.env["TMPDIR"] || tmpdir(), "tmp."));
     const outFile = `${this.tmp}/out`;
-    const fd = openSync5(outFile, "w");
+    const fd = openSync6(outFile, "w");
     const bash = onPath("bash", this.env);
     const [cmd, cargs] = bash !== "" ? [bash, [file, "-p", PROMPT]] : [file, ["-p", PROMPT]];
     const child = spawn3(cmd, cargs, { stdio: ["ignore", fd, fd], env: this.env });
-    closeSync5(fd);
+    closeSync6(fd);
     this.child = child;
     let exited = false;
     let wst = 0;

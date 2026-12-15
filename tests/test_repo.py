@@ -239,8 +239,11 @@ class RepoTest(Sandbox):
         return os.pathsep.join(parts)
 
     def accounts(self, env=None):
-        r = self.ar("inspect", str(self.work), env=env)
+        # c124: the account lines left `inspect` (it reads no global git config, no ssh
+        # files, no login files); `ack-repo accounts` prints exactly them, nothing else
+        r = self.ar("accounts", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([l[0] for l in self.lines(r)], ["account"] * len(self.lines(r)), r.stdout)
         return r, sorted(self.fact(r, "account"))
 
     def test_account_none_found(self):
@@ -989,7 +992,7 @@ class RepoTest(Sandbox):
             self.fail("inspect of the home folder read a file it should not read")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual([l[0] for l in self.lines(r)], ["git", "home"], r.stdout)
-        r = self.ar("inspect", str(self.work))
+        r = self.ar("accounts")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(["account", "github", "ssh", ""], self.lines(r))
 
@@ -1311,6 +1314,243 @@ class RepoTest(Sandbox):
         d.mkdir()
         r = self.ar("inspect", str(d), env=self.windows(works=False))
         self.assertEqual(self.fact(r, "git"), [["git", "missing", str(d)]])
+
+    # ---- c124: inspect before the read consent is metadata only ----------------
+    # The boundaries, each with the change of the code that turns its test red:
+    #   no account read      inspect calls accounts() again / reads ~/.ssh or a hosts file
+    #   local-only remotes   remotes come from `git remote get-url` / `git remote` again
+    #   credential stripping stripUrl is dropped or loses the query/fragment cut
+    #   sibling cap          the cap of 10 goes, becomes 11, or keeps the last ten
+    #   neighbours' content  a neighbour's files, history or config is read
+    #   home stop            sibling/sync/signal lines are printed for the home folder
+
+    def symlink_or_skip(self, link, target):
+        try:
+            os.symlink(str(target), str(link))
+        except (OSError, NotImplementedError, AttributeError):
+            self.skipTest("this platform cannot make a symbolic link here")
+
+    def every_account_source(self):
+        """gh with a login, glab with a login, ssh config, known_hosts, a global git config
+        with url and credential entries: everything `accounts` reads."""
+        self.fake("gh", "#!/usr/bin/env bash\nexit 99\n")
+        self.fake("glab", "#!/usr/bin/env bash\nexit 99\n")
+        self.write(".config/gh/hosts.yml", "github.com:\n    oauth_token: ghp_SECRET123\n    user: octo\n")
+        self.write(".config/glab-cli/config.yml", "hosts:\n    gitlab.com:\n        user: lab\n")
+        self.write(".ssh/config", "Host codeberg.org\n  User git\n")
+        self.write(".ssh/known_hosts", "gitlab.com,1.2.3.4 ssh-ed25519 AAAAKEY\n")
+        (self.root / "gitconfig").write_text(
+            '[url "git@github.com:"]\n\tinsteadOf = gh:\n'
+            '[credential "https://codeberg.org"]\n\thelper = store\n')
+
+    def test_inspect_prints_no_account_line_while_accounts_does(self):
+        self.every_account_source()
+        d = self.repo()
+        r = self.ar("inspect", str(d))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.fact(r, "account"), [], r.stdout)
+        for word in ("octo", "SECRET123", "AAAAKEY"):
+            self.assertNotIn(word, r.stdout + r.stderr)
+        # control: the same machine does have accounts, `accounts` finds them
+        r, acc = self.accounts()
+        self.assertEqual(acc, [["account", "codeberg", "ssh", ""],
+                               ["account", "github", "gh", "octo"],
+                               ["account", "gitlab", "glab", "lab"]])
+
+    def test_inspect_prints_no_account_line_in_a_plain_folder_or_a_subpath(self):
+        self.every_account_source()
+        top = self.repo("parent")
+        sub = top / "proj"
+        sub.mkdir()
+        plain = self.work / "plain"
+        plain.mkdir()
+        for d in (sub, plain):
+            r = self.ar("inspect", str(d))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.fact(r, "account"), [], (str(d), r.stdout))
+
+    def test_a_global_url_rewrite_does_not_change_a_remote_url(self):
+        d = self.repo()
+        self.git(d, "remote", "add", "origin", "gh:o/r.git")
+        (self.root / "gitconfig").write_text('[url "https://github.com/"]\n\tinsteadOf = gh:\n')
+        r = self.ar("inspect", str(d))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rem = self.fact(r, "remote")
+        self.assertEqual([x[:2] for x in rem], [["remote", "origin"]], r.stdout)
+        self.assertEqual(rem[0][3], "gh:o/r.git", rem)
+        self.assertNotIn("https://github.com/o/r", r.stdout)
+
+    def test_a_remote_defined_only_in_the_global_config_is_not_listed(self):
+        d = self.repo()
+        self.git(d, "remote", "add", "origin", "https://example.org/o/r.git")
+        (self.root / "gitconfig").write_text('[remote "globalonly"]\n\turl = https://global.invalid/g.git\n')
+        r = self.ar("inspect", str(d))
+        self.assertEqual([x[1] for x in self.fact(r, "remote")], ["origin"], r.stdout)
+        self.assertNotIn("global.invalid", r.stdout)
+        self.assertNotIn("globalonly", r.stdout)
+
+    def test_remotes_come_in_config_order_with_their_first_url(self):
+        d = self.repo()
+        for name in ("zeta", "alpha", "mid"):
+            self.git(d, "remote", "add", name, "https://%s.example.org/o/r.git" % name)
+        self.git(d, "remote", "set-url", "--add", "alpha", "https://second.example.org/o/r.git")
+        r = self.ar("inspect", str(d))
+        self.assertEqual([x[1] for x in self.fact(r, "remote")], ["zeta", "alpha", "mid"], r.stdout)
+        self.assertEqual(self.fact(r, "remote")[1][3], "https://alpha.example.org/o/r.git")
+        self.assertNotIn("second.example.org", r.stdout)
+
+    def test_remote_names_with_a_dot_keep_the_dot(self):
+        d = self.repo()
+        self.git(d, "remote", "add", "a.b", "https://example.org/ab.git")
+        self.git(d, "remote", "add", "up.stream.x", "https://example.net/us.git")
+        r = self.ar("inspect", str(d))
+        self.assertEqual(self.fact(r, "remote"), [
+            ["remote", "a.b", "other", "https://example.org/ab.git"],
+            ["remote", "up.stream.x", "other", "https://example.net/us.git"]])
+
+    def test_a_private_remote_prints_neither_userinfo_nor_query_nor_fragment(self):
+        d = self.repo()
+        urls = {
+            "u1": ("https://user:tok3nUSERINFO@git.example.org/x.git", "https://git.example.org/x.git"),
+            "u2": ("https://git.example.org/x.git?private_token=tok3nQUERY", "https://git.example.org/x.git"),
+            "u3": ("https://git.example.org/x.git#tok3nFRAGMENT", "https://git.example.org/x.git"),
+            "u4": ("https://oauth2:glpat-tok3nGLPAT@gitlab.example.org/o/r.git?a=b#c", "https://gitlab.example.org/o/r.git"),
+            "u5": ("https://ghp_tok3nBARE@github.com/o/r.git", "https://github.com/o/r.git"),
+        }
+        for name, (url, _) in urls.items():
+            self.git(d, "remote", "add", name, url)
+        r = self.ar("inspect", str(d))
+        got = {x[1]: x[3] for x in self.fact(r, "remote")}
+        for name, (_, want) in urls.items():
+            self.assertEqual(got[name], want, name)
+        self.assertNotIn("tok3n", r.stdout + r.stderr)
+        self.assertNotIn("private_token", r.stdout + r.stderr)
+
+    def test_twelve_matching_neighbours_give_ten_sibling_lines_and_a_count(self):
+        main = self.repo("acme")
+        names = ["acme-%02d" % i for i in range(1, 13)]
+        for n in names:
+            self.repo(n)
+        r = self.ar("inspect", str(main))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sib = [x[1] for x in self.fact(r, "sibling")]
+        self.assertEqual(sib, [self.shown(self.work / n) for n in names[:10]])
+        self.assertEqual(self.fact(r, "sibling-more"), [["sibling-more", "2"]])
+        keys = [x[0] for x in self.lines(r)]
+        self.assertEqual(keys.index("sibling-more"), max(i for i, k in enumerate(keys) if k == "sibling") + 1, keys)
+        self.assertLess(keys.index("sibling-more"), keys.index("prefix"))
+
+    def test_ten_and_eleven_neighbours_are_the_edge_of_the_cap(self):
+        main = self.repo("acme")
+        for i in range(1, 11):
+            self.repo("acme-%02d" % i)
+        r = self.ar("inspect", str(main))
+        self.assertEqual(len(self.fact(r, "sibling")), 10, r.stdout)
+        self.assertEqual(self.fact(r, "sibling-more"), [], r.stdout)
+        self.repo("acme-11")
+        r = self.ar("inspect", str(main))
+        self.assertEqual(len(self.fact(r, "sibling")), 10, r.stdout)
+        self.assertEqual(self.fact(r, "sibling-more"), [["sibling-more", "1"]], r.stdout)
+
+    def test_a_neighbours_files_history_and_config_never_appear(self):
+        main = self.repo("acme")
+        n = self.repo("acme-spy")
+        self.put(n, "SPY-FILE-QQ.txt", "spy-content-QQ\n")
+        self.git(n, "add", "SPY-FILE-QQ.txt")
+        self.git(n, "commit", "-q", "-m", "spy-history-QQ")
+        self.git(n, "remote", "add", "origin", "https://spy-remote-qq.invalid/x.git")
+        self.git(n, "config", "spy.key", "spy-config-QQ")
+        self.put(n, "untracked-QQ.txt")
+        r = self.ar("inspect", str(main))
+        self.assertEqual([x[1] for x in self.fact(r, "sibling")], [self.shown(n)])
+        self.assertNotIn("QQ", r.stdout + r.stderr)
+        self.assertNotIn("qq.invalid", r.stdout + r.stderr)
+
+    def test_the_home_folder_prints_only_git_and_home_whatever_lies_around(self):
+        self.every_account_source()
+        other = self.root / "home-other"      # a neighbour of the home folder with its own git
+        other.mkdir()
+        self.git(other, "init", "-q")
+        self.put(self.home, "package.json")
+        self.put(self.home, "Makefile")
+        self.put(self.home, ".github/workflows/ci.yml")
+        self.put(self.home, "tests/a.t")
+        for extra in (False, True):
+            if extra:
+                self.git(self.home, "init", "-q")
+                self.git(self.home, "remote", "add", "origin", "https://example.org/h.git")
+            r = self.ar("inspect", str(self.home))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual([l[0] for l in self.lines(r)], ["git", "home"], r.stdout)
+            self.assertEqual(self.lines(r)[0][1], "home" if extra else "missing")
+
+    def test_a_subpath_prints_git_inside_and_no_account_remote_or_commit_line(self):
+        self.every_account_source()
+        top = self.repo("parent")
+        self.git(top, "remote", "add", "origin", "https://example.org/p.git")
+        d = top / "pkg" / "inner"
+        d.mkdir(parents=True)
+        r = self.ar("inspect", str(d))
+        g = self.fact(r, "git")
+        self.assertEqual([x[1] for x in g], ["inside"], r.stdout)
+        self.assertTrue(self.same(g[0][2], top), g)
+        for key in ("account", "remote", "commits", "branch", "dirty"):
+            self.assertEqual(self.fact(r, key), [], key)
+
+    def test_a_symlinked_folder_gives_the_canonical_top_folder(self):
+        real = self.repo("real")
+        link = self.work / "link"
+        self.symlink_or_skip(link, real)
+        r = self.ar("inspect", str(link))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.fact(r, "git"), [["git", "ok", self.shown(real)]], r.stdout)
+        sub = real / "sub"
+        sub.mkdir()
+        link2 = self.work / "link2"
+        self.symlink_or_skip(link2, sub)
+        r = self.ar("inspect", str(link2))
+        self.assertEqual(self.fact(r, "git"), [["git", "inside", self.shown(real)]], r.stdout)
+
+    def test_a_path_with_spaces_is_printed_whole(self):
+        main = self.repo("acme one")
+        nb = self.repo("acme two")
+        r = self.ar("inspect", str(main))
+        self.assertEqual(self.fact(r, "git"), [["git", "ok", self.shown(main)]], r.stdout)
+        self.assertEqual(self.fact(r, "sibling"), [["sibling", self.shown(nb)]], r.stdout)
+        self.assertEqual(self.fact(r, "prefix"), [["prefix", "acme-one"]])
+
+    # ---- c124: accounts ----------------------------------------------------
+
+    def test_accounts_takes_no_argument(self):
+        self.every_account_source()
+        for args in (("accounts", str(self.work)), ("accounts", "a", "b"), ("accounts", "--all")):
+            r = self.ar(*args)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertEqual(r.stdout, "", args)
+            self.two_lines(r)
+
+    def test_accounts_answers_from_any_folder_and_prints_nothing_else(self):
+        self.every_account_source()
+        d = self.repo()
+        a = self.ar("accounts", cwd=d)
+        b = self.ar("accounts", cwd=self.home)
+        self.assertEqual(a.returncode, 0, a.stderr)
+        self.assertEqual(a.stdout, b.stdout)
+        self.assertEqual(sorted(l[1] for l in self.lines(a)), ["codeberg", "github", "gitlab"])
+        self.assertNotIn("SECRET123", a.stdout + a.stderr)
+
+    def test_accounts_names_the_same_lines_in_the_same_order_as_inspect_did(self):
+        # order: github, gitlab, codeberg (the order of the service loop)
+        self.every_account_source()
+        r = self.ar("accounts")
+        self.assertEqual([l[1] for l in self.lines(r)], ["github", "gitlab", "codeberg"], r.stdout)
+
+    def test_help_names_accounts_and_evidence(self):
+        r = self.ar("--help")
+        self.assertIn("ack-repo accounts", r.stdout)
+        self.assertIn("ack-repo evidence", r.stdout)
+        self.assertIn("--skip", r.stdout)
+        self.assertIn("sibling-more", r.stdout)
 
     # ---- usage -------------------------------------------------------------
 

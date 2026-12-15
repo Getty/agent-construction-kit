@@ -24,7 +24,7 @@ folder's committed rules file (`.claude/rules/*.md`, not `.local.*`) has a rules
 of team-analysis.md does not apply, except to this admin's own agents ("Again in the admin"): in the
 home folder `~/.claude/` is Claude Code's configuration for every session, its agents the user's
 own; in an admin folder the team is the admin. Before the survey's yes nothing of it is read, not
-even `README*` or `CLAUDE.md`, and no `account` lines are looked for. `hub` lines in the home
+even `README*` or `CLAUDE.md`, and `ack-repo accounts` does not run. `hub` lines in the home
 folder: ask whether to continue in one of those admins or build one beside them
 ([survey-lines.md](survey-lines.md)).
 
