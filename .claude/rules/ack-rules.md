@@ -1,4 +1,4 @@
-<!-- ack: shape=project manager=none board=file committer=release-manager outside_input=on headless=off -->
+<!-- ack: shape=project manager=none board=file committer=release-manager settings_guard=none outside_input=on headless=off -->
 # agent-construction-kit: project rules
 
 ## Lanes

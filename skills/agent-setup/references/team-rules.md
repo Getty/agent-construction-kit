@@ -43,7 +43,7 @@ project's own, and no pointer to the kit's own knowledge ([system-knowledge.md](
 is the project's own is written here in the project's words. Always write "With superpowers" on Claude Code: superpowers is there once Step 1 ran, since no team is built without it, so the section does not depend on an `ack-doctor` run (Codex or Hermes without superpowers: leave the section out); the board section is in [team-board.md](team-board.md).
 
 ```markdown
-<!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off -->
+<!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off settings_guard=none -->
 <!-- ack-tune: since=<UTC-ISO-8601> schema=1 -->
 # <project>: project rules
 
@@ -140,14 +140,14 @@ as written); none yet: create it. `<marketplace>` is the name in `ack-doctor`'s 
 Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directory`) needs its marketplace in
 `extraKnownMarketplaces`; `claude-plugins-official` is not built in. A plugin whose skills an agent names goes into
 `enabledPlugins`: so Claude Code offers superpowers itself once the folder is trusted. superpowers already active from
-another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently. Every team
-gets two short `permissions` lists, merged in and named in the plan: `deny` for reading secrets (it blocks in every
-mode) and `ask` for destroying and publishing commands (each asks in every mode, `bypassPermissions` included, and is
-refused where nobody can answer: a headless run without a prompt tool, `dontAsk`), plus, per system the agents reach,
-what destroys it: [more/team-guard.md](more/team-guard.md) (and their limits). Keep the user's own `allow`, `ask` and
-`deny` entries; no other list: more `ask` lines make Claude ask at every other step. No hook by default: a PreToolUse
-hook that reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a
-team that needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
+another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently.
+`settings_guard` comes only from confirmed remote visibility, never `Project: shared`: `public-push`
+merges only `Bash(git push *)` and `Bash(git * push *)` into `permissions.ask`, preserving
+user-authored additions; `none` adds no `permissions.ask` or `permissions.deny` array. Keep
+user-authored `permissions.allow`, `permissions.ask` and `permissions.deny` entries and every
+other settings key. The kit never adds system or SSH permission patterns; already present
+user-authored permission rules stay: [more/team-guard.md](more/team-guard.md).
+`publish-gate` remains a behavioral rule, not a technical prompt for a private project. No hook by default: a PreToolUse hook that reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a team that needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
 
 ## The section in `CLAUDE.md`
 
@@ -189,7 +189,7 @@ fixes: stop that part and report it, hand nothing over as checked. Each `warn`: 
 | `leaf` | agents ending in `-scout`, `-researcher`, `-reviewer`, `-test-writer`, `-doc-writer`, `-adr-auditor`, `-release-manager`, and the homelab's system agents: every `id` and `agent` name of `share/homelab/index.yaml` (read from the kit's copy) and the eight older suffixes (`-proxmox`, `-nas`, `-network`, `-backup`, `-containers`, `-dns`, `-monitoring`, `-home`), carry `Agent` in `disallowedTools`; a name outside the catalog (`<lab>-attic`) is not counted, yet carries it all the same | `warn` only: add it ([team-agents.md](team-agents.md)) |
 | `rules` | a file in `.claude/rules/` | write the project rules |
 | `settings` | `.claude/settings.json` (and `settings.local.json` when it exists) enables no plugin the team no longer uses | merge as above |
-| `guard` | `.claude/settings.json` (and `settings.local.json`) has no `bypassPermissions` and no `"Bash(*)"`, and a `deny` rule for reading `.env` and `~/.ssh`; one of them has an `ask` list that is not empty | `warn` only: tell the user and propose the lists ([more/team-guard.md](more/team-guard.md)) |
+| `guard` | the first committed, non-local ACK rule header's `settings_guard`: `public-push` requires the two `permissions.ask` forms; `none` requires no committed top-level `permissions.ask` or `permissions.deny` array; a header without it is a migration warning | `warn` only: add the missing public-push forms; for `none`, remove only former ACK entries and keep foreign permission entries ([more/team-guard.md](more/team-guard.md)); a legacy header gets `settings_guard=public-push` or `settings_guard=none` |
 | `board` | karr refs, or `BOARD.md` with the four headings | add what the text names |
 | `claude-md` | `CLAUDE.md` names every agent | add the name to the section |
 | `ack` | the ACK file ([ack-file.md](ack-file.md)): the one that counts, readable, nothing in it that looks like a key; `warn` when there is none (its file is `.ack.md`, the one to write), several, or a key-like line (its number, never the value) | write it at build item 6; several: ask which counts; a key-like line: take it out, and tell the user to replace that key at its provider |

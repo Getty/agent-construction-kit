@@ -4640,7 +4640,8 @@ function hasWord(text, word) {
   return ` ${text.replace(/[^A-Za-z]/g, " ")} `.includes(` ${word} `);
 }
 function permRules(text, list) {
-  const out = [];
+  const entries = [];
+  let present = false;
   let depth = 0;
   let top = "";
   let key = "";
@@ -4654,7 +4655,7 @@ function permRules(text, list) {
         j += text[j] === "\\" ? 2 : 1;
       const s = text.slice(i + 1, j);
       if (inList && depth === 3)
-        out.push(s);
+        entries.push(s);
       else if (depth === 1)
         top = s;
       else if (inPerm && depth === 2)
@@ -4665,8 +4666,10 @@ function permRules(text, list) {
       if (depth === 2 && c === "{" && top === "permissions") {
         inPerm = true;
         key = "";
-      } else if (depth === 3 && c === "[" && inPerm && key === list)
+      } else if (depth === 3 && c === "[" && inPerm && key === list) {
         inList = true;
+        present = true;
+      }
     } else if (c === "}" || c === "]") {
       depth--;
       if (depth <= 2)
@@ -4677,10 +4680,8 @@ function permRules(text, list) {
         break;
     }
   }
-  return out;
+  return { entries, present };
 }
-var ENV_RULE = /^Read\((?!!)(?:[^)]*\/)?\*?\.env(?:\*|\.[^)/]*)?\)$/;
-var SSH_RULE = /^Read\((?!!)(?:[^)]*\/)?\.ssh(?:\*|\/(?:\*\*?)?)?\)$/;
 function segments(path, strict) {
   const out = [];
   for (const seg of path.split("/")) {
@@ -5129,38 +5130,59 @@ ack-team: ${todo}
         this.emit("leaf", "warn", this.agFiles[i], "The role starts no agents, yet Agent is not in its disallowedTools. Add Agent to disallowedTools; a line in the body does not stop it.");
     }
   }
-  checkGuard() {
-    const findings = [];
-    let denied = false;
-    let asked = false;
-    for (const rel of [".claude/settings.json", ".claude/settings.local.json"]) {
-      const f = `${this.dir}/${rel}`;
-      if (!isFile3(f))
-        continue;
-      let text = "";
-      try {
-        text = readFileSync9(f, "latin1");
-      } catch {
-        text = "";
-      }
-      if (text.includes("bypassPermissions"))
-        findings.push([rel, "bypassPermissions turns off the permission prompts in this project. Take it out unless the user chose it."]);
-      if (text.includes('"Bash(*)"'))
-        findings.push([rel, "Bash(*) allows every command. List the commands the team needs instead."]);
-      const deny = permRules(text, "deny");
-      if (deny.some((r) => ENV_RULE.test(r)) && deny.some((r) => SSH_RULE.test(r)))
-        denied = true;
-      if (permRules(text, "ask").length > 0)
-        asked = true;
+  settingsGuard() {
+    const root = `${this.dir}/.claude/rules`;
+    let rules;
+    if (this.gitTop === "") {
+      rules = findMd(root, "file").map((path) => path.slice(this.dir.length + 1));
+    } else {
+      const listed = this.git(this.dir, "ls-files", "-z", "-co", "--exclude-standard", "--", ".claude/rules");
+      if (!listed.ok)
+        return null;
+      rules = listed.out.split("\x00").filter((path) => path !== "");
     }
-    if (!denied)
-      findings.push([".claude/settings.json", "The project's settings deny no reading of .env and ~/.ssh. Add the deny list for secrets."]);
-    if (!asked)
-      findings.push([".claude/settings.json", "The project's settings ask before no command. Add the ask list for destroying and publishing."]);
-    if (findings.length === 0)
-      this.emit("guard", "ok", ".claude/settings.json", "");
+    for (const rel of rules) {
+      const path = `${this.dir}/${rel}`;
+      if (!rel.endsWith(".md") || rel.slice(rel.lastIndexOf("/") + 1).startsWith(".local.") || isLink(path) || !isFile3(path))
+        continue;
+      const text = readText(path);
+      if (text === null || text === "")
+        continue;
+      const line = trim(text.split(`
+`)[0].replace(/^\uFEFF/, "").replace(/\r$/, ""));
+      if (!(line.startsWith("<!-- ack:") && line.endsWith("-->") && line.length >= 12))
+        continue;
+      const header = line.slice("<!-- ack:".length, -"-->".length);
+      const setting = /(?:^|[ \t])settings_guard=(public-push|none)(?=[ \t]|$)/.exec(header)?.[1];
+      if (setting === "public-push" || setting === "none")
+        return setting;
+    }
+    return null;
+  }
+  checkGuard() {
+    const guard = this.settingsGuard();
+    const rel = ".claude/settings.json";
+    if (guard === null) {
+      this.emit("guard", "warn", rel, "The ACK rule header has no settings_guard value. Add settings_guard=public-push or settings_guard=none to migrate its settings check.");
+      return;
+    }
+    const text = readText(`${this.dir}/${rel}`) ?? "";
+    const ask = permRules(text, "ask");
+    const deny = permRules(text, "deny");
+    if (guard === "public-push") {
+      const required = ["Bash(git push *)", "Bash(git * push *)"];
+      const missing = required.filter((rule) => !ask.entries.includes(rule));
+      if (missing.length === 0)
+        this.emit("guard", "ok", rel, "");
+      else
+        this.emit("guard", "warn", rel, `The project's top-level permissions.ask lacks: ${missing.join(", ")}. Add the two public-push forms.`);
+      return;
+    }
+    const lists = [ask.present ? "ask" : "", deny.present ? "deny" : ""].filter((list) => list !== "");
+    if (lists.length === 0)
+      this.emit("guard", "ok", rel, "");
     else
-      this.emit("guard", "warn", findings[0][0], findings.map((x) => x[1]).join(" "));
+      this.emit("guard", "warn", rel, `The ACK header says settings_guard=none, but committed top-level permissions.${lists.join(" and permissions.")} list${lists.length === 1 ? " is" : "s are"} present. Repair only the kit's former guard entries and preserve user-defined permission entries.`);
   }
   checkRules() {
     const root = `${this.dir}/.claude/rules`;

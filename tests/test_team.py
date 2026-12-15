@@ -18,13 +18,15 @@ RUN_LIMIT = 90
 ROLES = ("scout", "worker", "test-writer", "reviewer")
 READONLY = ("scout", "reviewer")
 LEAF = ("scout", "reviewer", "test-writer")
-# A settings file that denies reading secrets: the guard line is ok with it.
-# c88: and asks before one command that destroys or publishes.
-GUARD_OK_SETTINGS = ('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], '
-                     '"ask": ["Bash(git push:*)"]}}\n')
-ASK = '"ask": ["Bash(git push:*)"]'
-GUARD_ASK_TEXT = ("The project's settings ask before no command. "
-                  "Add the ask list for destroying and publishing.")
+# A public-push project needs these two ask forms.  The deny entries make the starting fixture
+# accepted by both the old checker and the settings_guard checker during this migration.
+PUSH_ASK = ("Bash(git push *)", "Bash(git * push *)")
+TEAM_SETTINGS = ('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], '
+                 '"ask": ["Bash(git push *)", "Bash(git * push *)"]}}\n')
+ACK_HEADER = ("<!-- ack: shape=project manager=none board=file committer=main "
+              "outside_input=on headless=off settings_guard=%s -->\n")
+LEGACY_ACK_HEADER = ("<!-- ack: shape=project manager=none board=file committer=main "
+                     "outside_input=on headless=off -->\n")
 HOMELAB_SYSTEMS = ("proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home")
 
 
@@ -133,8 +135,8 @@ class TeamBase(Sandbox):
             self.agent(d, role)
         self.put(d, ".claude/skills/harbor-core/SKILL.md",
                  "---\nname: harbor-core\ndescription: Use for harbor.\n---\n\nBody.\n")
-        self.put(d, ".claude/rules/harbor.md", "Be careful.\n")
-        self.put(d, ".claude/settings.json", GUARD_OK_SETTINGS)
+        self.put(d, ".claude/rules/harbor.md", ACK_HEADER % "public-push" + "Be careful.\n")
+        self.put(d, ".claude/settings.json", TEAM_SETTINGS)
         if board == "file":
             self.put(d, "BOARD.md", "# Board\n\n## Todo\n\n## In progress\n\n## Review\n\n## Done\n")
         names = ", ".join("harbor-" + r for r in ROLES)
@@ -771,13 +773,14 @@ class TeamTest(TeamBase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual([x[0] for x in self.rows(r) if x[1] == "missing"], [])
 
-    # ---- the guard line (c79)
+    # ---- settings_guard: the checked project header selects the minimal contract
 
-    def guard_run(self, settings=None, local=None, d=None):
+    def guard_run(self, settings, guard="public-push", local=None, header=None, d=None):
         d = d or self.team()
         for rel in (".claude/settings.json", ".claude/settings.local.json"):
             if (d / rel).exists():
                 (d / rel).unlink()
+        self.put(d, ".claude/rules/harbor.md", header or ACK_HEADER % guard + "Be careful.\n")
         if settings is not None:
             self.put(d, ".claude/settings.json", settings)
         if local is not None:
@@ -787,260 +790,57 @@ class TeamTest(TeamBase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r
 
-    def test_guard_ok_with_a_deny_for_env_and_ssh(self):
-        r = self.guard_run(GUARD_OK_SETTINGS)
+    def test_guard_public_push_accepts_only_the_two_push_ask_forms(self):
+        # Mutation: make checkGuard require a deny list or any old broad ask rule.
+        r = self.guard_run('{"permissions": {"ask": ["%s", "%s"]}}\n' % PUSH_ASK)
         self.assertEqual(self.one(r, "guard"), ["guard", "ok", ".claude/settings.json", ""])
 
-    def test_guard_ok_when_the_deny_is_in_the_local_file(self):
-        r = self.guard_run("{}\n", GUARD_OK_SETTINGS)
-        self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_warns_without_any_settings_file(self):
-        r = self.guard_run()
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn(".env", row[3])
-        self.assertIn(".ssh", row[3])
-
-    def test_guard_warns_for_bypass_permissions_in_the_local_file_only(self):
-        r = self.guard_run(GUARD_OK_SETTINGS,
-                           '{"permissions": {"defaultMode": "bypassPermissions"}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.local.json")
-        self.assertIn("bypassPermissions", row[3])
-
-    def test_guard_warns_for_a_bash_wildcard(self):
-        r = self.guard_run('{"permissions": {"allow": ["Bash(*)"], "deny": '
-                           '["Read(.env)", "Read(~/.ssh/**)"], ' + ASK + '}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn("Bash(*)", row[3])
-
-    def test_guard_warns_when_only_env_is_denied(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.env)"], ' + ASK + '}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn(".ssh", row[3])
-
-    def test_guard_warns_when_only_ssh_is_denied(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(~/.ssh/**)"], ' + ASK + '}}\n')
-        self.one(r, "guard", "warn", ".claude/settings.json")
-
-    def test_guard_warns_when_the_rules_are_allowed_not_denied(self):
-        r = self.guard_run('{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], ' + ASK + '}}\n')
-        self.one(r, "guard", "warn", ".claude/settings.json")
-
-    def test_guard_warns_when_the_rules_are_allowed_and_an_unrelated_deny_exists(self):
-        # c81: "deny" somewhere plus the patterns somewhere is not a deny of them.
-        r = self.guard_run('{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], '
-                           '"deny": ["Read(*.pem)"], ' + ASK + '}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn("deny no reading of .env and ~/.ssh", row[3])
-
-    def test_guard_warns_when_the_env_rule_is_a_negation(self):
-        # c81: Read(!.env.example) keeps a file readable; it denies nothing.
-        r = self.guard_run('{"permissions": {"deny": ["Read(!.env.example)", '
-                           '"Read(~/.ssh/**)"], ' + ASK + '}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn("deny no reading of .env and ~/.ssh", row[3])
-
-    def test_guard_ok_with_the_deny_list_of_team_guard_pretty_printed(self):
-        r = self.guard_run(
-            '{\n  "permissions": {\n    "deny": [\n'
-            '      "Read(.env)", "Read(.env.*)", "Read(!.env.example)",\n'
-            '      "Read(*.pem)", "Read(*.key)",\n'
-            '      "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.netrc)", "Read(~/.npmrc)"\n'
-            '    ],\n    ' + ASK + '\n  }\n}\n')
-        self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_ok_with_a_deny_array_before_an_allow_array(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], '
-                           '"allow": ["Bash(ls)"], ' + ASK + '}}\n')
-        self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_ok_with_the_deny_array_spread_over_lines(self):
-        r = self.guard_run('{\n  "permissions": {\n    "allow": ["Bash(ls)"],\n'
-                           '    "deny": [\n      "Read(.env)",\n      "Read(~/.ssh/**)"\n    ],\n'
-                           '    ' + ASK + '\n  }\n}\n')
-        self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_prints_one_line_for_several_findings(self):
-        r = self.guard_run('{"permissions": {"allow": ["Bash(*)"]}}\n',
-                           '{"permissions": {"defaultMode": "bypassPermissions"}}\n')
-        row = self.one(r, "guard", "warn")
-        self.assertEqual(row[2], ".claude/settings.json")
-        for word in ("Bash(*)", "bypassPermissions", ".env"):
-            self.assertIn(word, row[3])
-        self.assertEqual(len(self.of(r, "guard")), 1)
-
-    # ---- c82: the deny array is told from an allow array after it, at the top level only
-
-    def test_guard_warns_when_a_deny_without_the_rules_comes_before_an_allow_with_them(self):
-        # c82: the mirror of the deny-before-allow test: leaving the deny array must end it,
-        # else the strings of the allow array count as deny rules.
-        r = self.guard_run('{"permissions": {"deny": ["Read(*.pem)"], '
-                           '"allow": ["Read(.env)", "Read(~/.ssh/**)"], ' + ASK + '}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn("deny no reading of .env and ~/.ssh", row[3])
-
-    def test_guard_warns_when_the_rules_sit_in_a_nested_array_of_the_deny_array(self):
-        # c82: strings count at the depth of the deny array only (mutation: any depth)
-        r = self.guard_run('{"permissions": {"deny": ["Read(*.pem)", '
-                           '["Read(.env)", "Read(~/.ssh/**)"]], ' + ASK + '}}\n')
-        self.one(r, "guard", "warn", ".claude/settings.json")
-
-    def test_guard_warns_when_the_key_deny_sits_deeper_than_the_permissions_keys(self):
-        # c82: "deny" counts as a key of permissions only (mutation: the key at any depth)
+    def test_guard_public_push_warns_when_either_push_form_is_missing(self):
+        # Mutation: test only that ask is nonempty, or require only direct `git push`.
         d = self.team()
-        r = self.guard_run('{"permissions": {"allow": [{"deny": ["Read(.env)", '
-                           '"Read(~/.ssh/**)"]}], ' + ASK + '}}\n', d=d)
-        self.one(r, "guard", "warn", ".claude/settings.json")
-        r = self.guard_run('{"permissions": {"other": {"deny": ["Read(.env)", '
-                           '"Read(~/.ssh/**)"]}, ' + ASK + '}}\n', d=d)
-        self.one(r, "guard", "warn", ".claude/settings.json")
-        # deny as an object: an array inside it must not open the deny array for what follows
-        r = self.guard_run('{"permissions": {"deny": {"x": [], "Read(.env)": 1, '
-                           '"Read(~/.ssh/**)": 2}, ' + ASK + '}}\n', d=d)
-        self.one(r, "guard", "warn", ".claude/settings.json")
+        for missing in PUSH_ASK:
+            with self.subTest(missing=missing):
+                ask = [form for form in PUSH_ASK if form != missing]
+                r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], '
+                                   '"ask": ["%s"]}}\n' % ask[0], d=d)
+                row = self.one(r, "guard", "warn", ".claude/settings.json")
+                self.assertIn(missing, row[3])
 
-    # ---- c83: the top-level permissions object, not the first one in the file
+    def test_guard_none_accepts_project_settings_without_permissions(self):
+        # Mutation: reuse the public guard's nonempty ask or secret-deny requirements for none.
+        r = self.guard_run('{"enabledPlugins": {"team@market": true}}\n', guard="none")
+        self.assertEqual(self.one(r, "guard"), ["guard", "ok", ".claude/settings.json", ""])
 
-    def test_guard_warns_when_the_deny_sits_only_in_a_nested_permissions_object(self):
-        d = self.team()
-        r = self.guard_run('{"pluginConfigs": {"x": {"permissions": {"deny": '
-                           '["Read(.env)", "Read(~/.ssh/**)"]}}}, '
-                           '"permissions": {' + ASK + '}}\n', d=d)
+    def test_guard_none_warns_for_committed_ask_or_deny_lists(self):
+        # Mutation: treat none as an empty public-push guard and silently leave legacy lists.
+        r = self.guard_run(TEAM_SETTINGS, guard="none")
         row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn("deny no reading of .env and ~/.ssh", row[3])
-        # no top-level permissions object at all
-        r = self.guard_run('{"pluginConfigs": {"x": {"permissions": {"deny": '
-                           '["Read(.env)", "Read(~/.ssh/**)"], ' + ASK + '}}}}\n', d=d)
-        self.one(r, "guard", "warn", ".claude/settings.json")
+        for key in ("ask", "deny"):
+            self.assertIn(key, row[3])
 
-    def test_guard_ok_when_the_real_deny_follows_a_nested_permissions_object_without_one(self):
-        r = self.guard_run('{"pluginConfigs": {"x": {"permissions": {"allow": ["Bash(ls)"]}}}, '
-                           '"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], '
-                           + ASK + '}}\n')
-        self.one(r, "guard", "ok", ".claude/settings.json")
+    def test_guard_none_ignores_local_permission_lists(self):
+        # Mutation: read settings.local.json when deciding whether committed lists need repair.
+        r = self.guard_run('{"enabledPlugins": {"team@market": true}}\n', guard="none",
+                           local='{"permissions": {"ask": ["Bash(git push *)"], '
+                                 '"deny": ["Read(.env)"]}}\n')
+        self.assertEqual(self.one(r, "guard"), ["guard", "ok", ".claude/settings.json", ""])
 
-    # ---- c84: .env and .ssh as file names, not as the start of a longer name
-
-    def test_guard_warns_when_the_deny_names_only_envrc_and_sshd_config(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.envrc)", "Read(/etc/.sshd_config)"], '
-                           + ASK + '}}\n')
+    def test_guard_legacy_header_offers_a_settings_guard_migration(self):
+        # Mutation: infer the old broad guard from an ACK header that has no settings_guard.
+        r = self.guard_run(TEAM_SETTINGS, header=LEGACY_ACK_HEADER + "Be careful.\n")
         row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn("deny no reading of .env and ~/.ssh", row[3])
+        self.assertIn("settings_guard", row[3])
+        self.assertIn("migrat", row[3].lower())
 
-    def test_guard_counts_these_forms_of_the_env_and_ssh_rules(self):
-        d = self.team()
-        for env_rule in ("Read(.env)", "Read(.env.*)", "Read(./.env)", "Read(**/.env)"):
-            for ssh_rule in ("Read(~/.ssh/**)", "Read(~/.ssh)"):
-                with self.subTest("%s + %s" % (env_rule, ssh_rule)):
-                    r = self.guard_run('{"permissions": {"deny": ["%s", "%s"], %s}}\n'
-                                       % (env_rule, ssh_rule, ASK), d=d)
-                    self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_does_not_count_a_negation_beside_the_envrc_rule(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(!.env.example)", "Read(.envrc)", '
-                           '"Read(~/.ssh/**)"], ' + ASK + '}}\n')
-        self.one(r, "guard", "warn", ".claude/settings.json")
-
-    # ---- c89: a glob that covers .env or .ssh counts as the rule again
-
-    ENV_GLOBS = ("Read(.env*)", "Read(./.env*)", "Read(**/.env*)", "Read(*.env)", "Read(**/*.env)")
-    SSH_GLOBS = ("Read(~/.ssh/**)", "Read(**/.ssh/*)", "Read(~/.ssh*)", "Read(**/.ssh*)")
-
-    def test_guard_counts_every_glob_form_of_the_env_rule(self):
-        d = self.team()
-        for env_rule in self.ENV_GLOBS:
-            with self.subTest(env_rule):
-                r = self.guard_run('{"permissions": {"deny": ["%s", "Read(~/.ssh/**)"], %s}}\n'
-                                   % (env_rule, ASK), d=d)
-                self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_counts_every_glob_form_of_the_ssh_rule(self):
-        d = self.team()
-        for ssh_rule in self.SSH_GLOBS:
-            with self.subTest(ssh_rule):
-                r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
-                                   % (ssh_rule, ASK), d=d)
-                self.one(r, "guard", "ok", ".claude/settings.json")
-
-    # c92: a single file below .ssh is not the folder rule; the rare forms stay warn
-    def test_guard_warns_when_the_ssh_rule_names_one_file_below_the_folder(self):
-        d = self.team()
-        for ssh_rule in ("Read(~/.ssh/id_rsa)", "Read(~/.ssh/config)", "Read(**/.ssh/id_ed25519)"):
-            with self.subTest(ssh_rule):
-                r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
-                                   % (ssh_rule, ASK), d=d)
-                self.one(r, "guard", "warn", ".claude/settings.json")
-
-    def test_guard_counts_the_folder_forms_of_the_ssh_rule(self):
-        d = self.team()
-        for ssh_rule in ("Read(~/.ssh)", "Read(~/.ssh/)", "Read(~/.ssh/*)", "Read(~/.ssh/**)",
-                         "Read(~/.ssh*)", "Read(**/.ssh/**)"):
-            with self.subTest(ssh_rule):
-                r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "%s"], %s}}\n'
-                                   % (ssh_rule, ASK), d=d)
-                self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_warns_for_a_bare_read_glob_alone(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(**)"], ' + ASK + '}}\n')
-        self.one(r, "guard", "warn", ".claude/settings.json")
-
-    def test_guard_warns_when_a_glob_rule_stands_beside_a_look_alike_name(self):
-        d = self.team()
-        for deny in ('"Read(.envrc)", "Read(~/.ssh/**)"', '"Read(.envrc)", "Read(**/.ssh*)"',
-                     '"Read(.env*)", "Read(/etc/.sshd_config)"', '"Read(.env)", "Read(/etc/.sshd_config)"',
-                     '"Read(!.env*)", "Read(~/.ssh/**)"', '"Read(.env)", "Read(!~/.ssh/**)"'):
-            r = self.guard_run('{"permissions": {"deny": [%s], %s}}\n' % (deny, ASK), d=d)
-            self.one(r, "guard", "warn", ".claude/settings.json")
-
-    # ---- c88: the ask list
-
-    def test_guard_warns_without_an_ask_list_and_names_both_sentences(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"]}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn(GUARD_ASK_TEXT, row[3])
-        self.assertNotIn("deny no reading", row[3])
-
-    def test_guard_warns_for_an_empty_ask_list(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], '
-                           '"ask": []}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn(GUARD_ASK_TEXT, row[3])
-
-    def test_guard_ok_when_the_ask_list_is_in_the_local_file(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"]}}\n',
-                           '{"permissions": {' + ASK + '}}\n')
-        self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_ok_when_the_ask_list_follows_the_deny_list_over_lines(self):
-        r = self.guard_run('{\n  "permissions": {\n    "ask": [\n      "Bash(git push:*)"\n    ],\n'
-                           '    "deny": ["Read(.env)", "Read(~/.ssh/**)"]\n  }\n}\n')
-        self.one(r, "guard", "ok", ".claude/settings.json")
-
-    def test_guard_does_not_count_an_ask_array_that_is_not_a_key_of_permissions(self):
-        deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]'
-        d = self.team()
-        for text in (
-            '{"permissions": {%s, "other": {"ask": ["Bash(git push:*)"]}}}\n' % deny,
-            '{"ask": ["Bash(git push:*)"], "permissions": {%s}}\n' % deny,
-            '{"permissions": {"allow": [{"ask": ["Bash(git push:*)"]}], %s}}\n' % deny,
-            '{"pluginConfigs": {"x": {"permissions": {"ask": ["Bash(git push:*)"]}}}, '
-            '"permissions": {%s}}\n' % deny,
-        ):
-            r = self.guard_run(text, d=d)
-            row = self.one(r, "guard", "warn", ".claude/settings.json")
-            self.assertIn(GUARD_ASK_TEXT, row[3], text)
-
-    def test_guard_does_not_count_the_word_ask_as_a_string_in_the_deny_list(self):
-        r = self.guard_run('{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)", "ask", '
-                           '"Bash(ask)"]}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        self.assertIn(GUARD_ASK_TEXT, row[3])
-
-    def test_guard_says_the_ask_text_together_with_other_findings(self):
-        r = self.guard_run('{"permissions": {"allow": ["Bash(*)"]}}\n')
-        row = self.one(r, "guard", "warn", ".claude/settings.json")
-        for word in ("Bash(*)", "deny no reading of .env and ~/.ssh", GUARD_ASK_TEXT):
-            self.assertIn(word, row[3])
+    def test_guard_reads_an_untracked_header_before_the_first_commit(self):
+        # Mutation: inspect rule names with `git ls-tree HEAD`, which has neither an entry nor a HEAD here.
+        d = self.work / "unborn"
+        d.mkdir()
+        self.git(d, "init", "-q")
+        self.put(d, ".claude/rules/pending.md", ACK_HEADER % "none" + "Be careful.\n")
+        self.put(d, ".claude/settings.json", '{"enabledPlugins": {"team@market": true}}\n')
+        r = self.at("check", cwd=d)
+        self.assertEqual(self.one(r, "guard"), ["guard", "ok", ".claude/settings.json", ""])
 
     # ---- c88: the homelab system agents are leaf roles
 

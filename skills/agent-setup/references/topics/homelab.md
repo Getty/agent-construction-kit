@@ -13,7 +13,6 @@ yes); a second look only with the row's `probe`, after a yes per host
 ([reaching-systems.md](../reaching-systems.md)).
 
 ## Structure
-
 A folder for the lab, `~/<lab>-admin`, or an existing lab folder (`~/homelab`) only after its
 question ("Where folders go" in [team-home.md](../team-home.md)): its main session is the lab's
 admin, and below it the agents: one per system the user names, never one agent for the whole lab
@@ -28,21 +27,21 @@ user's call, and a system without access or permission gets no agent: a line in 
 agent is `<lab>-<agent or id>` unless the user's words name it; a system the user does not run
 gets none, and the plan says why. Each runs no agents (`Agent` in `disallowedTools`) and starts
 read-only (an instruction, not a lock): the plan recommends one access with read rights only per
-system, by its row, and names the lab's `ask` lines: per system what destroys it, `ssh` as the
-door ([more/team-guard.md](../more/team-guard.md)), both by
-[depth/homelab-systems.md](depth/homelab-systems.md); a `network` field only when the router is
-reachable and the user allowed it. The lab's repositories get their own roles in addition; they
-never replace an agent of a system. The lab's folder is the admin on top
-([kind-admin.md](../kind-admin.md)) only when the lab and what serves it are everything the user
-does here. Start documents: `INDEX.md` (hosts, services, where access lives, open points; "the
-machine is the truth"), a file per host with a change log. Examples: `host-a`, `nas-b`,
-`192.0.2.0/24`, never real ones.
+system, by its row, and records damage, approval and remote access in its plan; see
+[depth/homelab-systems.md](depth/homelab-systems.md).
+It adds no system or SSH permission patterns to `.claude/settings.json`; user-written
+rules stay untouched; a `network` field only when the router is reachable and the user allowed it.
+The lab's repositories get their own roles in addition; they never replace an agent of a system. The
+lab's folder is the admin on top ([kind-admin.md](../kind-admin.md)) only when the lab and what
+serves it are everything the user does here. Start documents: `INDEX.md` (hosts, services, where
+access lives, open points; "the machine is the truth"), a file per host with a change log.
+Examples: `host-a`, `nas-b`, `192.0.2.0/24`, never real ones.
 
 ## Adding or dropping a system later
-
-It touches only one agent file, one line in the lab's `INDEX.md`, the system's `ask` patterns
-and one line in `.ack.md` under Agents, Offered, not picked, or Declined; the rest of the team
-stays untouched, nothing on the system is deleted; the steps are in the same depth file.
+It touches only its agent file, one lab `INDEX.md` line and one `.ack.md` line under Agents,
+Offered, not picked, or Declined; that agent holds its damage, approval and remote-access plan.
+It never changes system or SSH permission patterns; user rules, the rest of the team and the
+system stay untouched; the steps are in the depth file.
 
 ## Rules to carry
 

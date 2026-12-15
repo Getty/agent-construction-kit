@@ -19,12 +19,12 @@ the boundary is the rights of the access the agent holds. Never offer a read-onl
 does not have. `ack-team check` reads the catalog's ids and `agent` names: an agent named after
 one is a leaf.
 
-## The `ask` lines
+## Damage and approval planning
 
-The row's `ask` patterns (a Windows cmdlet in the PowerShell form the row gives) go into the
-lab's `ask` list in `.claude/settings.json`, and `Bash(ssh *)` once for the whole lab, as the
-door ("Systems the agents reach" in [more/team-guard.md](../../more/team-guard.md)). A row
-reached by its API only has none; the plan says so.
+The row's `ask` patterns (a Windows cmdlet in the PowerShell form the row gives) guide the
+system agent's damage and approval plan; SSH is remote access. Never add, merge or remove
+system or SSH permission patterns in `.claude/settings.json`; existing user-written rules stay
+untouched. An API-only row has no command-line damage pattern; the plan says so.
 
 ## The probe
 
@@ -42,19 +42,19 @@ The user names it, or picks it from "Offered, not picked" in `.ack.md`. By the c
 an existing agent instead (one line there). Otherwise one plan section, and after the yes it
 touches only:
 
-1. one agent file `<lab>-<agent or id>` (and its Codex twin);
+1. one agent file `<lab>-<agent or id>` (and its Codex twin), carrying its damage, approval and
+   remote-access plan;
 2. one line in the lab's `INDEX.md`, and a host file with a change log if it has its own host;
-3. its `ask` lines in `.claude/settings.json`;
-4. one line under Agents in `.ack.md` ([ack-file.md](../../ack-file.md)), moved from "Offered,
+3. one line under Agents in `.ack.md` ([ack-file.md](../../ack-file.md)), moved from "Offered,
    not picked" if it stood there;
-5. the admin's agent list, if there is an admin.
+4. the admin's agent list, if there is an admin.
 
 Nothing else of the team changes. `ack-team check` after.
 
 ## Dropping one
 
-Delete its agent file (and its Codex twin) and remove its `ask` lines. Its `INDEX.md` line
-stays, with "retired <date>" and the reason; its host file stays as history. Its `.ack.md` line
-moves to Declined, with reason and date. Nothing on the system itself is deleted. A scan find
-the user declined is not offered again. Replacing one system by another is dropping and adding
-in one plan.
+Delete its agent file (and its Codex twin). Its `INDEX.md` line stays, with "retired <date>" and
+the reason; its host file stays as history. Its `.ack.md` line moves to Declined, with reason and
+date. No system or SSH permission pattern in `.claude/settings.json` is removed; user-written
+permission rules stay untouched. Nothing on the system itself is deleted. A scan find the user
+declined is not offered again. Replacing one system by another is dropping and adding in one plan.

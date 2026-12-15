@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `/agent-setup` adds direct-push permission prompts only for public
+    repositories; private, internal and local projects receive no injected rules.
   - `/agent-setup` limits prerequisites and repeat refreshes to the current
     host and project team; `/agent-machine` repairs cross-host machines,
     providers and starters.

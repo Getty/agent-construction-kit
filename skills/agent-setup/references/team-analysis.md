@@ -49,10 +49,10 @@ planned/existing code/runtime parts; commands, traps, release path, conventions,
 authority. A folder without code: only after the yes that names the kind of files; a folder the user closed, never.
 `ack-doctor` `tool:karr` decides the board; superpowers is the base (Step 1), `plugin:mattpocock-skills` only an extra.
 
-**Shared or own.** Shared: public or with outside contributors; own: only the user or their team. Evidence: the remote's
-visibility (`gh` or `glab`, with an `account` line of that source), `LICENSE`, `CONTRIBUTING*`, a release to a registry
-or marketplace. Unclear: one question, with a recommendation. The ACK file keeps `Project: shared` or `Project: own`.
-Shared: never ask about the test environment; own: you may (Hazards in [team-rules.md](team-rules.md)).
+**Shared or own.** `Project: shared` is independent of `settings_guard` and remote visibility; it has outside contributors; `Project: own` has only the user or their team.
+Evidence includes `LICENSE`, `CONTRIBUTING*`, a release to a registry or marketplace, and remote visibility from `gh` or `glab` with an `account` line of that source.
+From confirmed remote visibility, `public` sets `settings_guard=public-push`; private, internal or local sets `settings_guard=none`; unknown or unclear visibility: ask one question before setting `settings_guard`.
+The ACK file keeps `Project: shared` or `Project: own`. Shared: never ask about the test environment; own: you may (Hazards in [team-rules.md](team-rules.md)).
 
 ## An existing team
 
@@ -63,9 +63,8 @@ a second team; without a repository of its own, question 1 comes first. Reading 
 setup-conversation.md; only after the scan's question `ack-team check`, then say what the team has and what is missing
 ("The team has <its agents, the board>. N things are missing: <each in a few words>."). Only what it lacks is built,
 the check's findings and what the user asks for, as for a new team: questions, a plan naming the fixes and their one
-commit (made only after this yes), build order, Verification, the commit, the full hand-over. An existing agent file
-changes only with its own yes. A rules file starting with `<!-- ack: ... -->` keeps the earlier answers; ask only
-about what the user wants changed. Beyond the check: [more/team-practice.md](more/team-practice.md).
+commit (made only after this yes), build order, Verification, the commit, the full hand-over. An existing agent file changes only with its own yes. Recover earlier answers, including `settings_guard`, from a rules header starting `<!-- ack: ... -->`; ask only what the user wants changed.
+A legacy header without `settings_guard` gets the check's migration warning: ask for its visibility before adding the value. Beyond the check: [more/team-practice.md](more/team-practice.md).
 
 ## From one sentence to a structure
 
@@ -187,8 +186,7 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
    `skilletor install <skill>@<source> --project` ([team-answer-sheet.md](team-answer-sheet.md) names the source); none
    has it: stop before any agent file, tell the user which. Then `<prefix>-core` ([team-agents.md](team-agents.md)).
 5. Agents: select only the accepted capabilities ([team-agents.md](team-agents.md)).
-6. `OWNERS`, project rules, `.claude/settings.json`, `CLAUDE.md`, the ACK file ([ack-file.md](ack-file.md)): the
-   accepted map after agents exist; [team-ownership.md](team-ownership.md), then [team-rules.md](team-rules.md).
+6. `OWNERS`, project rules (with the selected `settings_guard` in its ACK header), `.claude/settings.json`, `CLAUDE.md`, the ACK file ([ack-file.md](ack-file.md)): the accepted map after agents exist; [team-ownership.md](team-ownership.md), then [team-rules.md](team-rules.md).
 7. The file board: [team-board.md](team-board.md); a family also [team-family.md](team-family.md).
 8. Check: "Verification" in [team-rules.md](team-rules.md), until no line is `missing`.
 9. One commit of what the build created or changed, with no changelog entry (the team is no change for the project's

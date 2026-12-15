@@ -62,7 +62,7 @@ harbor/
       .local.*.md                   the house rules, kept current by skilletor
     skills/
       harbor-core/SKILL.md          architecture, vocabulary, invariants
-    settings.json                   the plugins the team needs, its deny and ask lists
+    settings.json                   the plugins the team needs and its selected settings guard
     skilletor.json                  the skills and rules skilletor keeps current
 ```
 

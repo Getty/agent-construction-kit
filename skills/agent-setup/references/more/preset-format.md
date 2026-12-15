@@ -35,6 +35,8 @@ values: "The keys" there.
   last wins); then each line, plain or met, whose value starts with `+` adds its items to
   that value (to the kit's, if no line set one). `+` works only for the list keys
   `sources`, `bundles` and `provider`; on another key the line is left out, with the note.
+  `settings_guard` is a scalar: a preset's `settings_guard=none` replaces the kit-alone
+  value; it never adds a permission list.
 - `roles` is a table whose first header is `roles`, then `skills` and `when`; a row
   applies when its `when` cell is empty or met, under the rules above. It adjusts a pattern
   already selected from the project's deliverables; it does not create a standard role. A

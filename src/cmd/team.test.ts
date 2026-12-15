@@ -103,17 +103,10 @@ function agentText(name: string, o: { skills?: string[] | null; style?: string; 
 }
 
 const LEAF_WARN = "The role starts no agents, yet Agent is not in its disallowedTools. Add Agent to disallowedTools; a line in the body does not stop it.";
-const GUARD_BYPASS = "bypassPermissions turns off the permission prompts in this project. Take it out unless the user chose it.";
-const GUARD_BASH = "Bash(*) allows every command. List the commands the team needs instead.";
-const GUARD_SECRETS = "The project's settings deny no reading of .env and ~/.ssh. Add the deny list for secrets.";
-
-const GUARD_ASK = "The project's settings ask before no command. Add the ask list for destroying and publishing.";
-/** c88: an ask list that counts. */
-const ASK = '"ask": ["Bash(git push:*)"]';
+const PUSH_ASK = ["Bash(git push *)", "Bash(git * push *)"];
+const GUARD_OK = `{"permissions": {"ask": ["${PUSH_ASK[0]}", "${PUSH_ASK[1]}"]}}\n`;
+const ACK_HEADER = "<!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off settings_guard=public-push -->\n";
 const HOMELAB_SYSTEMS = ["proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home"];
-
-/** Settings that deny reading secrets and ask before publishing: the guard line is ok with them. */
-const GUARD_OK = `{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], ${ASK}}}\n`;
 
 /** A good team in its own repository; `remote` adds a remote, `board` is "file" or "karr". */
 function team(o: { remote?: boolean; board?: "file" | "karr" | "none" } = {}): string {
@@ -128,7 +121,7 @@ function team(o: { remote?: boolean; board?: "file" | "karr" | "none" } = {}): s
   }
   put(d, ".claude/settings.json", GUARD_OK);
   put(d, ".claude/skills/harbor-core/SKILL.md", "---\nname: harbor-core\n---\n");
-  put(d, ".claude/rules/harbor.md", "Be careful.\n");
+  put(d, ".claude/rules/harbor.md", ACK_HEADER + "Be careful.\n");
   if ((o.board ?? "file") === "file") put(d, "BOARD.md", "# Board\n\n## Todo\n\n## In progress\n\n## Review\n\n## Done\n");
   put(d, "CLAUDE.md", "# harbor\n\nAgents: harbor-scout, harbor-worker, harbor-test-writer, harbor-reviewer.\n");
   put(d, "README", "x\n");
@@ -793,12 +786,6 @@ describe("pinned answers", () => {
   describe("leaf and guard (c77, c79)", () => {
     const rows = (d: string, what: string): string[][] =>
       port(["check"], d, env()).out.split("\n").filter((l) => l.startsWith(`${what}\t`)).map((l) => l.split("\t"));
-    const settings = (d: string, main: string | null, local: string | null): void => {
-      for (const [rel, text] of [[".claude/settings.json", main], [".claude/settings.local.json", local]] as const) {
-        if (text === null) rmSync(join(d, rel), { force: true });
-        else put(d, rel, text);
-      }
-    };
 
     test("leaf: ok with Agent as a word in disallowedTools, warn without, no line for other roles", () => {
       const d = team();
@@ -845,145 +832,6 @@ describe("pinned answers", () => {
       expect(leafOf(undefined)).toEqual(["lab-proxmox.md"]);
     });
 
-    test("guard: one line, ok with a deny for .env and .ssh in either file", () => {
-      const d = team();
-      expect(rows(d, "guard")).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
-      settings(d, "{}\n", GUARD_OK);
-      expect(rows(d, "guard")).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
-    });
-
-    test("guard: every finding in one warn line, the file of the first one third", () => {
-      const d = team();
-      settings(d, null, null);
-      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.json", `${GUARD_SECRETS} ${GUARD_ASK}`]]);
-      settings(d, `{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.json", GUARD_SECRETS]]);
-      settings(d, GUARD_OK, '{"permissions": {"defaultMode": "bypassPermissions"}}\n');
-      expect(rows(d, "guard")).toEqual([["guard", "warn", ".claude/settings.local.json", GUARD_BYPASS]]);
-      settings(d, `{"permissions": {"allow": ["Bash(*)"], ${ASK}}}\n`, '{"permissions": {"defaultMode": "bypassPermissions"}}\n');
-      const a = port(["check"], d, env());
-      expect(a.code).toBe(0);
-      expect(rows(d, "guard")).toEqual([
-        ["guard", "warn", ".claude/settings.json", `${GUARD_BASH} ${GUARD_BYPASS} ${GUARD_SECRETS}`],
-      ]);
-    });
-
-    test("guard: the .env and .ssh rules count only inside permissions.deny, a negation does not (c81)", () => {
-      const d = team();
-      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
-      const ok = [["guard", "ok", ".claude/settings.json", ""]];
-      settings(d, `{"permissions": {"allow": ["Read(.env)", "Read(~/.ssh/**)"], "deny": ["Read(*.pem)"], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      settings(d, `{"permissions": {"deny": ["Read(!.env.example)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      settings(d, `{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)"], "allow": ["Bash(ls)"], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(ok);
-      settings(d, `{\n  "permissions": {\n    "allow": ["Bash(ls)"],\n    "deny": [\n      "Read(.env)",\n      "Read(~/.ssh/**)"\n    ],\n    ${ASK}\n  }\n}\n`, null);
-      expect(rows(d, "guard")).toEqual(ok);
-    });
-
-    test("guard: a deny array without the rules before an allow array with them warns, nesting does not count (c82)", () => {
-      const d = team();
-      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
-      // the mirror of the deny-before-allow case: leaving the deny array must end it
-      settings(d, `{"permissions": {"deny": ["Read(*.pem)"], "allow": ["Read(.env)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      // strings count at the depth of the deny array only
-      settings(d, `{"permissions": {"deny": ["Read(*.pem)", ["Read(.env)", "Read(~/.ssh/**)"]], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      // "deny" counts as a key of permissions only
-      settings(d, `{"permissions": {"allow": [{"deny": ["Read(.env)", "Read(~/.ssh/**)"]}], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      settings(d, `{"permissions": {"other": {"deny": ["Read(.env)", "Read(~/.ssh/**)"]}, ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      // deny as an object: an array inside it must not open the deny array for what follows
-      settings(d, `{"permissions": {"deny": {"x": [], "Read(.env)": 1, "Read(~/.ssh/**)": 2}, ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-    });
-
-    test("guard: the top-level permissions object counts, not the first one in the file (c83)", () => {
-      const d = team();
-      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
-      const deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]';
-      settings(d, `{"pluginConfigs": {"x": {"permissions": {${deny}}}}, "permissions": {${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      settings(d, `{"pluginConfigs": {"x": {"permissions": {${deny}, ${ASK}}}}, "permissions": {${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      settings(d, `{"pluginConfigs": {"x": {"permissions": {"allow": ["Bash(ls)"]}}}, "permissions": {${deny}, ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
-    });
-
-    test("guard: .envrc and .sshd_config are no .env and .ssh rules, the forms of the real rules count (c84)", () => {
-      const d = team();
-      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
-      settings(d, `{"permissions": {"deny": ["Read(.envrc)", "Read(/etc/.sshd_config)"], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      settings(d, `{"permissions": {"deny": ["Read(!.env.example)", "Read(.envrc)", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      for (const env of ["Read(.env)", "Read(.env.*)", "Read(./.env)", "Read(**/.env)"]) {
-        for (const ssh of ["Read(~/.ssh/**)", "Read(~/.ssh)"]) {
-          settings(d, `{"permissions": {"deny": ["${env}", "${ssh}"], ${ASK}}}\n`, null);
-          expect(rows(d, "guard"), `${env} ${ssh}`).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
-        }
-      }
-    });
-
-    test("guard: a glob that covers .env or .ssh counts as the rule, a look-alike name beside it does not (c89)", () => {
-      const d = team();
-      const ok = [["guard", "ok", ".claude/settings.json", ""]];
-      const warn = [["guard", "warn", ".claude/settings.json", GUARD_SECRETS]];
-      for (const env of ["Read(.env*)", "Read(./.env*)", "Read(**/.env*)", "Read(*.env)", "Read(**/*.env)"]) {
-        settings(d, `{"permissions": {"deny": ["${env}", "Read(~/.ssh/**)"], ${ASK}}}\n`, null);
-        expect(rows(d, "guard"), env).toEqual(ok);
-      }
-      for (const ssh of ["Read(~/.ssh/**)", "Read(**/.ssh/*)", "Read(~/.ssh*)", "Read(**/.ssh*)"]) {
-        settings(d, `{"permissions": {"deny": ["Read(.env)", "${ssh}"], ${ASK}}}\n`, null);
-        expect(rows(d, "guard"), ssh).toEqual(ok);
-      }
-      for (const deny of ['"Read(.envrc)", "Read(~/.ssh/**)"', '"Read(.envrc)", "Read(**/.ssh*)"',
-        '"Read(.env*)", "Read(/etc/.sshd_config)"', '"Read(.env)", "Read(/etc/.sshd_config)"',
-        '"Read(!.env*)", "Read(~/.ssh/**)"', '"Read(.env)", "Read(!~/.ssh/**)"']) {
-        settings(d, `{"permissions": {"deny": [${deny}], ${ASK}}}\n`, null);
-        expect(rows(d, "guard"), deny).toEqual(warn);
-      }
-    });
-
-    test("guard: no ask list in permissions warns with both sentences, an ask array elsewhere does not count (c88)", () => {
-      const d = team();
-      const deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]';
-      const warn = [["guard", "warn", ".claude/settings.json", GUARD_ASK]];
-      settings(d, `{"permissions": {${deny}}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      settings(d, `{"permissions": {${deny}, "ask": []}}\n`, null);
-      expect(rows(d, "guard")).toEqual(warn);
-      for (const text of [
-        `{"permissions": {${deny}, "other": {"ask": ["Bash(git push:*)"]}}}\n`,
-        `{"ask": ["Bash(git push:*)"], "permissions": {${deny}}}\n`,
-        `{"permissions": {"allow": [{"ask": ["Bash(git push:*)"]}], ${deny}}}\n`,
-        `{"pluginConfigs": {"x": {"permissions": {"ask": ["Bash(git push:*)"]}}}, "permissions": {${deny}}}\n`,
-        `{"permissions": {"deny": ["Read(.env)", "Read(~/.ssh/**)", "ask", "Bash(ask)"]}}\n`,
-      ]) {
-        settings(d, text, null);
-        expect(rows(d, "guard"), text).toEqual(warn);
-      }
-      // together with another finding, the ask sentence joins the one line
-      settings(d, '{"permissions": {"allow": ["Bash(*)"]}}\n', null);
-      const row = rows(d, "guard");
-      expect(row.length).toBe(1);
-      expect(row[0]![1]).toBe("warn");
-      for (const w of [GUARD_BASH, GUARD_SECRETS, GUARD_ASK]) expect(row[0]![3]).toContain(w);
-    });
-
-    test("guard: the ask list counts from either file, before or after the deny list (c88)", () => {
-      const d = team();
-      const ok = [["guard", "ok", ".claude/settings.json", ""]];
-      const deny = '"deny": ["Read(.env)", "Read(~/.ssh/**)"]';
-      settings(d, `{"permissions": {${deny}}}\n`, `{"permissions": {${ASK}}}\n`);
-      expect(rows(d, "guard")).toEqual(ok);
-      settings(d, `{\n  "permissions": {\n    "ask": [\n      "Bash(git push:*)"\n    ],\n    ${deny}\n  }\n}\n`, null);
-      expect(rows(d, "guard")).toEqual(ok);
-    });
-
     test("leaf: the homelab system agents are leaf roles, a lab worker is not (c88)", () => {
       const d = team();
       for (const s of HOMELAB_SYSTEMS) put(d, `.claude/agents/lab-${s}.md`, agentText(`lab-${s}`));
@@ -1012,5 +860,91 @@ describe("pinned answers", () => {
     const a = port(["check"], d, env());
     expect(a.code).toBe(1);
     expect(a.out).toContain("skill\tmissing\tgone\tq.md names this skill, and it is in no skills folder of the project or of HOME. Install it");
+  });
+
+  describe("settings guard from the rule header", () => {
+    const header = (guard?: "public-push" | "none"): string => {
+      const setting = guard === undefined ? "" : ` settings_guard=${guard}`;
+      return `<!-- ack: shape=project manager=none board=file committer=main outside_input=on headless=off${setting} -->\n`;
+    };
+    const guardRows = (d: string): string[][] =>
+      port(["check"], d, env()).out.split("\n").filter((line) => line.startsWith("guard\t")).map((line) => line.split("\t"));
+    const guardTeam = (guard: "public-push" | "none" | undefined, settings: string | null, local: string | null = null): string => {
+      const d = team();
+      put(d, ".claude/rules/harbor.md", header(guard) + "Be careful.\n");
+      for (const [rel, text] of [[".claude/settings.json", settings], [".claude/settings.local.json", local]] as const) {
+        if (text === null) rmSync(join(d, rel), { force: true });
+        else put(d, rel, text);
+      }
+      return d;
+    };
+
+    test("public-push accepts the two direct-push ask forms", () => {
+      const d = guardTeam("public-push", `{"permissions": {"ask": ["${PUSH_ASK[0]}", "${PUSH_ASK[1]}"]}}\n`);
+      expect(guardRows(d)).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
+
+    test("public-push names each missing direct-push ask form", () => {
+      for (const missing of PUSH_ASK) {
+        const ask = PUSH_ASK.filter((form) => form !== missing);
+        const d = guardTeam("public-push", `{"permissions": {"ask": ["${ask[0]}"]}}\n`);
+        const row = guardRows(d);
+        expect(row).toHaveLength(1);
+        expect(row[0]![1]).toBe("warn");
+        expect(row[0]![3]).toContain(missing);
+      }
+    });
+
+    test("none accepts committed settings without permission lists", () => {
+      const d = guardTeam("none", '{"enabledPlugins": {"team@market": true}}\n');
+      expect(guardRows(d)).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
+
+    test("none warns about committed ask and deny lists", () => {
+      const d = guardTeam("none", `{"permissions": {"ask": ["${PUSH_ASK[0]}"], "deny": ["Read(.env)"]}}\n`);
+      const row = guardRows(d);
+      expect(row).toHaveLength(1);
+      expect(row[0]![1]).toBe("warn");
+      expect(row[0]![3]).toContain("ask");
+      expect(row[0]![3]).toContain("deny");
+    });
+
+    test("none ignores local permission lists", () => {
+      const d = guardTeam("none", '{"enabledPlugins": {"team@market": true}}\n', `{"permissions": {"ask": ["${PUSH_ASK[0]}"], "deny": ["Read(.env)"]}}\n`);
+      expect(guardRows(d)).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
+
+    test("an untracked header selects none before the first commit", () => {
+      const d = join(sb.root, `work/unborn${++n}`);
+      mkdirSync(d, { recursive: true });
+      git(d, "init", "-q");
+      put(d, ".claude/rules/pending.md", header("none") + "Be careful.\n");
+      put(d, ".claude/settings.json", '{"enabledPlugins": {"team@market": true}}\n');
+      expect(guardRows(d)).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
+
+    test("an untracked header selects none in a working tree", () => {
+      const d = team();
+      rmSync(join(d, ".claude/rules/harbor.md"));
+      put(d, ".claude/rules/pending.md", header("none") + "Be careful.\n");
+      put(d, ".claude/settings.json", '{"enabledPlugins": {"team@market": true}}\n');
+      expect(guardRows(d)).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
+
+    test("a legacy header warns about settings_guard migration", () => {
+      const d = guardTeam(undefined, `{"permissions": {"ask": ["${PUSH_ASK[0]}", "${PUSH_ASK[1]}"]}}\n`);
+      const row = guardRows(d);
+      expect(row).toHaveLength(1);
+      expect(row[0]![1]).toBe("warn");
+      const text = row[0]![3]!;
+      expect(text).toContain("settings_guard");
+      expect(text.toLowerCase()).toContain("migrat");
+    });
+
+    test("the first CRLF rule-header line selects public-push", () => {
+      const d = guardTeam("public-push", `{"permissions": {"ask": ["${PUSH_ASK[0]}", "${PUSH_ASK[1]}"]}}\n`);
+      put(d, ".claude/rules/harbor.md", header("public-push").replaceAll("\n", "\r\n") + "Be careful.\r\n");
+      expect(guardRows(d)).toEqual([["guard", "ok", ".claude/settings.json", ""]]);
+    });
   });
 });

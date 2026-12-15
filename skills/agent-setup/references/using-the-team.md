@@ -47,9 +47,10 @@ the work to the right agent." Say it in the user's language, translated faithful
 command ("Talking with the user" in SKILL.md), filled in; when it is not `claude`, the line
 "Always start with ..., never with `claude`" says it once, plainly, with the service it reaches.
 Say once which limits are instructions (read only, only this system) and which are enforced
-(`disallowedTools` in an agent file, the rights of the access an agent uses, the `deny` and
-`ask` lists in `.claude/settings.json` for the forms they name); for another system, recommend
-an access with read rights only where it has one. Name each first card
+(`disallowedTools` in an agent file, the rights of the access an agent uses, and the two
+`public-push` forms in `.claude/settings.json` when the header selects them); for another system,
+recommend an access with read rights only where it has one. `publish-gate` remains a behavioral
+rule: A private project has no enforced settings prompt. Name each first card
 ([team-board.md](team-board.md)) and, for one that needs the user's input, what it needs;
 none: say the board is empty. Name what `ack-team check` reported as `warn` in one
 sentence each, and what you left out on purpose (a second copy declined, no tests yet).

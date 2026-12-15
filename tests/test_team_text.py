@@ -1,5 +1,4 @@
-"""Pins of the team text from cards c77, c78 and c79: leaf agents without `Agent`, the two guard
-lists, the hand-over, the size hint. Each test says which phrase to mutate to see it fail."""
+"""Pins of the team text: leaf agents, minimal settings guards, the hand-over and the size hint."""
 import json
 import re
 import unittest
@@ -25,20 +24,13 @@ def disallowed(block):
     return m.group(1).strip() if m else None
 
 
-def section(text, start, end=None):
-    """The squashed part of TEXT after START up to the line that starts END."""
+def section(text, start, end=None, squashed=True):
+    """The part of TEXT after START up to the line that starts END, squashed by default."""
     part = text.partition(start)[2]
     assert part, "no %r" % start
-    return squash(part.partition(end)[0] if end else part)
+    part = part.partition(end)[0] if end else part
+    return squash(part) if squashed else part
 
-
-def guard_lists():
-    """The `deny` and `ask` arrays of team-guard.md, parsed as JSON."""
-    out = {}
-    for block in FENCE.findall(read(GUARD)):
-        data = json.loads("{" + block + "}")
-        out.update(data)
-    return out
 
 
 class LeafAgentsTest(unittest.TestCase):
@@ -81,8 +73,9 @@ class LeafAgentsTest(unittest.TestCase):
             self.assertTrue(rows[name][2].startswith("`warn` only"), rows[name][2])
             self.assertNotIn("`missing`", rows[name][2])
         self.assertIn("`Agent` in `disallowedTools`", rows["leaf"][1])
-        self.assertIn("a `deny` rule for reading `.env` and `~/.ssh`", rows["guard"][1])
-        self.assertIn("no `bypassPermissions`", rows["guard"][1])
+        self.assertIn("`settings_guard`", rows["guard"][1])
+        self.assertIn("`public-push`", rows["guard"][1])
+        self.assertIn("`none`", rows["guard"][1])
 
     def test_teammates_do_not_preload_skills(self):
         # P6 (mutation: drop the sentence or the pointer to the project rules)
@@ -183,109 +176,66 @@ class AdminAndPresetTest(unittest.TestCase):
 
 
 class GuardTest(unittest.TestCase):
-    DENY = {"Read(.env)", "Read(.env.*)", "Read(!.env.example)", "Read(*.pem)", "Read(*.key)",
-            "Read(~/.ssh/**)", "Read(~/.aws/**)"}
-    ASK = {"Bash(rm -*)", "Bash(/bin/rm *)", "Bash(bash -c *)", "Bash(sh -c *)", "Bash(find * -delete*)",
-           "Bash(git push *)", "Bash(git * push *)", "Bash(git reset --hard*)", "Bash(git clean *)",
-           "Bash(sudo *)", "Bash(npm publish*)", "Bash(sh)", "Bash(bash)"}
+    PUSH_ASK = ["Bash(git push *)", "Bash(git * push *)"]
+    LEGACY_DENY = ["Read(.env)", "Read(.env.*)", "Read(!.env.example)", "Read(*.pem)",
+                   "Read(*.key)", "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.netrc)",
+                   "Read(~/.npmrc)"]
+    LEGACY_ASK = ["Bash(rm -*)", "Bash(/bin/rm *)", "Bash(bash -c *)", "Bash(sh -c *)",
+                  "Bash(find * -delete*)", "Bash(git push *)", "Bash(git * push *)",
+                  "Bash(git reset --hard*)", "Bash(git clean *)", "Bash(sudo *)",
+                  "Bash(npm publish*)", "Bash(sh)", "Bash(bash)"]
 
-    def test_both_json_blocks_parse(self):
-        # (mutation: delete a comma in one block)
-        lists = guard_lists()
-        self.assertEqual(sorted(lists), ["ask", "deny"])
-        self.assertTrue(all(isinstance(v, list) for v in lists.values()))
+    def json_blocks(self, text):
+        return [json.loads("{" + block + "}") for block in FENCE.findall(text)]
 
-    def test_the_deny_list_covers_the_secret_files(self):
-        # G1 (mutation: drop `Read(~/.aws/**)` or `Read(*.key)`)
-        self.assertTrue(self.DENY <= set(guard_lists()["deny"]), self.DENY - set(guard_lists()["deny"]))
-        self.assertTrue(all(e.startswith("Read(") for e in guard_lists()["deny"]))
+    def test_the_public_push_template_is_exactly_the_two_push_forms(self):
+        # Mutation: restore a broad guard or add a permission outside direct git pushes.
+        public = section(read(GUARD), "## `public-push`", "\n## ", squashed=False)
+        self.assertEqual(self.json_blocks(public), [{"ask": self.PUSH_ASK}])
+        for forbidden in ("Bash(rm -*)", "Bash(git reset --hard*)", "Bash(git clean *)",
+                          "Bash(sudo *)", "Bash(npm publish*)", "Bash(sh)", "Bash(bash)",
+                          "Read(.env)", "Read(~/.ssh/**)"):
+            self.assertNotIn(forbidden, public)
 
-    def test_the_ask_list_is_the_thirteen_entries(self):
-        # G2 (mutation: drop `Bash(sh -c *)` or `Bash(/bin/rm *)`, or add a fourteenth)
-        ask = guard_lists()["ask"]
-        self.assertEqual(len(ask), 13)
-        self.assertEqual(set(ask), self.ASK)
-        self.assertNotIn("Bash(ssh *)", ask)       # the door belongs to a team that reaches systems
+    def test_legacy_repair_removes_the_exact_old_ack_entries_and_keeps_foreign_settings(self):
+        # Mutation: replace an array wholesale, omit one legacy entry, or edit local settings.
+        repair = section(read(GUARD), "## Repair a legacy team", "\n## ", squashed=False)
+        self.assertEqual(self.json_blocks(repair), [{"deny": self.LEGACY_DENY},
+                                                     {"ask": self.LEGACY_ASK}])
+        flat = squash(repair)
+        for words in ("Remove only those legacy ACK entries", "Keep every other settings key",
+                      "Keep foreign `permissions.allow`, `permissions.ask` and `permissions.deny` entries",
+                      "Never change `.claude/settings.local.json`, user settings or managed settings"):
+            self.assertIn(words, flat)
 
-    def test_deny_blocks_and_ask_waits_in_every_mode_and_nothing_is_a_lock(self):
-        # G5 (mutation: drop "bypassPermissions included", the refusal sentence, or "not a lock")
-        guard = squash(read(GUARD))
-        self.assertIn("A `deny` rule never asks: it blocks in every permission mode, `bypassPermissions` included", guard)
-        self.assertIn("Each asks in every permission mode, `bypassPermissions` included; where nobody can "
-                      "answer (a headless run without a prompt tool, `dontAsk`) it is refused, so such a run cannot use them", guard)
-        self.assertNotIn("cannot push or delete", guard)
-        self.assertIn("A pattern catches only the forms it matches", guard)
-        self.assertIn("It is a brake, not a lock", guard)
-        self.assertNotRegex(guard, r"(?i)\bguarantee|\bcannot be (bypassed|circumvented)|\bunbreakable")
-        self.assertIn("`Bash(rm -*)` also asks at `rm -f <file>`", guard)
-
-    def test_the_rules_say_it_and_no_longer_forbid_permission_lists(self):
-        # G1, G2, G5 (mutation: bring back "No `permissions` lists", or drop "No hook by default")
+    def test_the_rules_and_handover_explain_the_public_and_private_contracts(self):
+        # Mutation: derive a guard from shared, or say publish-gate forces a private prompt.
         rules = squash(read(REFS / "team-rules.md"))
-        self.assertNotIn("No `permissions` lists", rules)
-        self.assertRegex(rules, r"Every team gets two short `permissions` lists, merged in and named in the plan: "
-                                r"`deny` for reading secrets \(it blocks in every mode\) and `ask` for destroying "
-                                r"and publishing commands \(each asks in every mode, `bypassPermissions` included, "
-                                r"and is refused where nobody can answer: a headless run without a prompt tool, "
-                                r"`dontAsk`\)")
-        self.assertIn("Keep the user's own `allow`, `ask` and `deny` entries", rules)
-        self.assertIn("No hook by default: a PreToolUse hook that reads the whole command catches forms no "
-                      "pattern names (not a script that deletes or pushes from inside)", rules)
-        self.assertNotIn("catches every form", rules)
-        self.assertIn("`disallowedTools` in an agent takes only editing tools and `Agent`", rules)
-
-    def test_the_forms_that_slip_past_are_named_and_the_list_touches_no_other_tool(self):
-        # c86 N1 (mutation: drop `sh -c` from the slip list, or one of the two closing sentences)
-        guard = squash(read(GUARD))
-        self.assertIn("`/bin/rm`, `bash -c`, `sh -c`, `git -C <folder> push`", guard)
-        self.assertIn("A form no line names runs as before: `rm <file>` without a dash, `/usr/bin/rm` or "
-                      "another full path.", guard)
-        self.assertIn("The list touches no other tool: Write and Edit, or an MCP tool that publishes, "
-                      "run as before.", guard)
-
-    def test_this_repos_own_settings_carry_the_guard_lists_of_the_text(self):
-        # c86 (mutation: add or drop an entry in .claude/settings.json or in team-guard.md, not in both)
-        own = json.loads(read(ROOT / ".claude" / "settings.json"))["permissions"]
-        lists = guard_lists()
-        self.assertEqual(sorted(own["deny"]), sorted(lists["deny"]))
-        self.assertEqual(sorted(own["ask"]), sorted(lists["ask"]))
-
-    def test_the_hand_over_names_the_settings_lists_as_enforced(self):
-        # c87 N2 (mutation: say "blocks" without "or asks about", drop "the forms it names", or cut the lists)
+        self.assertIn("`settings_guard`", rules)
+        self.assertIn("`public-push`", rules)
+        self.assertIn("`none`", rules)
         team = squash(read(REFS / "using-the-team.md"))
-        self.assertIn("the commands `.claude/settings.json` blocks or asks about, in the forms it names", team)
-        self.assertIn("the `deny` and `ask` lists in `.claude/settings.json` for the forms they name", team)
+        self.assertIn("`publish-gate` remains a behavioral rule", team)
+        self.assertIn("A private project has no enforced settings prompt", team)
+        self.assertIn("the two `public-push` forms", team)
 
-    def test_the_homelab_names_no_few_agents_and_its_system_agents_start_no_agents(self):
-        # c87 N3, c88 (mutation: write "few agents" back, or drop the `Agent` sentence)
-        lab = squash(read(TOPICS / "homelab.md"))
-        self.assertNotIn("few agents", lab)
-        self.assertIn("and below it the agents: one per system the user names", lab)
-        self.assertIn("Each runs no agents (`Agent` in `disallowedTools`) and starts read-only", lab)
-        self.assertIn("starts read-only (an instruction, not a lock): the plan recommends", lab)  # c90
-        self.assertIn("every homelab system agent (`<lab>-proxmox` and the rest", squash(read(REFS / "team-agents.md")))
-
-    def test_the_leaf_row_names_the_suffixes_of_the_code_and_the_guard_row_the_ask_list(self):
-        # c88 (mutation: change the suffix array in src/cmd/team.ts or the row in team-rules.md, or drop `ask`)
-        code = read(ROOT / "src" / "cmd" / "team.ts")
-        array = re.search(r"checkLeaf\(\): void \{\s*const leaf = \[(.*?)\];", code, re.S).group(1)
-        suffixes = re.findall(r'"([a-z-]+)"', array)
-        self.assertIn("proxmox", suffixes)
-        rows = {spans(row[0])[0]: row for _, row in tables(read(REFS / "team-rules.md"), "What")}
-        named = spans(rows["leaf"][1])
-        self.assertEqual(sorted(s[1:] for s in named if s.startswith("-")), sorted(suffixes))
-        self.assertIn("one of them has an `ask` list that is not empty", rows["guard"][1])
-
-    def test_a_system_team_names_up_to_five_destroying_patterns_none_without_a_command_line_and_ssh_as_the_door(self):
-        # G3 (mutation: drop "up to five", the "none where ... no command line" clause or the `ssh` door, in the guard or the homelab topic)
+    def test_system_procedure_never_adds_permission_patterns_and_keeps_user_rules(self):
+        # Mutation: restore an automatic system or SSH ask pattern, or replace user-written rules.
         guard = section(read(GUARD), "## Systems the agents reach")
-        self.assertIn("per system, up to five patterns for what destroys it, named in the plan", guard)
-        self.assertIn("none where the system has no command line, and the plan says so", guard)
-        self.assertIn("`Bash(ssh *)`: the door, so a command sent to another machine asks first", guard)
-        lab = squash(read(TOPICS / "homelab.md"))
-        self.assertIn("names the lab's `ask` lines: per system what destroys it, `ssh` as the door "
-                      "([more/team-guard.md](../more/team-guard.md))", lab)
-        self.assertNotIn("Bash(ssh:*)", lab)
+        rules = squash(read(REFS / "team-rules.md"))
+        homelab = squash(read(TOPICS / "homelab.md"))
+        depth = squash(read(TOPICS / "depth" / "homelab-systems.md"))
+        self.assertRegex(guard, r"(?i)(?:never|do not).{0,100}(?:add|merge|write).{0,120}"
+                                r"(?:system|ssh).{0,120}(?:ask|permission)")
+        self.assertNotIn("A system the agents reach may need its own prompt patterns", rules)
+        self.assertIn("The kit never adds system or SSH permission patterns", rules)
+        self.assertIn("Keep user-authored `permissions.allow`, `permissions.ask` and `permissions.deny` entries", rules)
+        self.assertRegex(guard, r"(?i)only.{0,100}(?:existing|present).{0,100}"
+                                r"(?:user-authored|user-written).{0,120}(?:ask|permission)")
+        self.assertNotIn("`Bash(ssh *)`", guard)
+        self.assertNotIn("the lab's `ask` list", depth)
+        self.assertNotIn("the lab's `ask` lines", homelab)
+
 
 
 if __name__ == "__main__":

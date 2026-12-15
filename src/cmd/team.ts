@@ -133,12 +133,13 @@ function hasWord(text: string, word: string): boolean {
 }
 
 /**
- * c81, c83, c88: the string entries of the array LIST (`deny` or `ask`) directly inside the
- * top-level `"permissions": {…}`, read as text (no JSON parser): strings are skipped whole,
- * brackets counted outside them, from the start of the file.
+ * The entries and presence of the array LIST (`deny` or `ask`) directly inside top-level
+ * `"permissions": {…}`, read as text (no JSON parser): strings are skipped whole and brackets
+ * counted outside them. An empty list still counts as a list for the `settings_guard=none` check.
  */
-function permRules(text: string, list: "deny" | "ask"): string[] {
-  const out: string[] = [];
+function permRules(text: string, list: "deny" | "ask"): { entries: string[]; present: boolean } {
+  const entries: string[] = [];
+  let present = false;
   let depth = 0;
   let top = "";
   let key = "";
@@ -150,7 +151,7 @@ function permRules(text: string, list: "deny" | "ask"): string[] {
       let j = i + 1;
       while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
       const s = text.slice(i + 1, j);
-      if (inList && depth === 3) out.push(s);
+      if (inList && depth === 3) entries.push(s);
       else if (depth === 1) top = s;
       else if (inPerm && depth === 2) key = s;
       i = j;
@@ -159,7 +160,10 @@ function permRules(text: string, list: "deny" | "ask"): string[] {
       if (depth === 2 && c === "{" && top === "permissions") {
         inPerm = true;
         key = "";
-      } else if (depth === 3 && c === "[" && inPerm && key === list) inList = true;
+      } else if (depth === 3 && c === "[" && inPerm && key === list) {
+        inList = true;
+        present = true;
+      }
     } else if (c === "}" || c === "]") {
       depth--;
       if (depth <= 2) inList = false;
@@ -167,16 +171,8 @@ function permRules(text: string, list: "deny" | "ask"): string[] {
       if (depth <= 0) break;
     }
   }
-  return out;
+  return { entries, present };
 }
-
-/**
- * c84, c89, c91, c92: a Read rule on the file .env, .env.<x>, a glob `*.env` or `.env*`, and one
- * on the folder .ssh as `.ssh`, `.ssh*`, `.ssh/`, `.ssh/*` or `.ssh/**`; not on longer names
- * and not on a single file below .ssh.
- */
-const ENV_RULE = /^Read\((?!!)(?:[^)]*\/)?\*?\.env(?:\*|\.[^)/]*)?\)$/;
-const SSH_RULE = /^Read\((?!!)(?:[^)]*\/)?\.ssh(?:\*|\/(?:\*\*?)?)?\)$/;
 
 /** `_segments`: "." and ".." resolved; null when strict and a ".." has nothing left to remove. */
 function segments(path: string, strict: boolean): string | null {
@@ -643,30 +639,52 @@ class Team {
     }
   }
 
-  /** c79: one line on the project's permission guard, read from the settings files as text. */
-  checkGuard(): void {
-    const findings: [string, string][] = [];
-    let denied = false;
-    let asked = false;
-    for (const rel of [".claude/settings.json", ".claude/settings.local.json"]) {
-      const f = `${this.dir}/${rel}`;
-      if (!isFile(f)) continue;
-      let text = "";
-      try {
-        text = readFileSync(f, "latin1");
-      } catch {
-        text = "";
-      }
-      if (text.includes("bypassPermissions")) findings.push([rel, "bypassPermissions turns off the permission prompts in this project. Take it out unless the user chose it."]);
-      if (text.includes('"Bash(*)"')) findings.push([rel, "Bash(*) allows every command. List the commands the team needs instead."]);
-      const deny = permRules(text, "deny");
-      if (deny.some((r) => ENV_RULE.test(r)) && deny.some((r) => SSH_RULE.test(r))) denied = true;
-      if (permRules(text, "ask").length > 0) asked = true;
+  /** The settings_guard value in the first-line ACK header of a current non-local regular rule. */
+  settingsGuard(): "public-push" | "none" | null {
+    const root = `${this.dir}/.claude/rules`;
+    let rules: string[];
+    if (this.gitTop === "") {
+      rules = findMd(root, "file").map((path) => path.slice(this.dir.length + 1));
+    } else {
+      const listed = this.git(this.dir, "ls-files", "-z", "-co", "--exclude-standard", "--", ".claude/rules");
+      if (!listed.ok) return null;
+      rules = listed.out.split("\0").filter((path) => path !== "");
     }
-    if (!denied) findings.push([".claude/settings.json", "The project's settings deny no reading of .env and ~/.ssh. Add the deny list for secrets."]);
-    if (!asked) findings.push([".claude/settings.json", "The project's settings ask before no command. Add the ask list for destroying and publishing."]);
-    if (findings.length === 0) this.emit("guard", "ok", ".claude/settings.json", "");
-    else this.emit("guard", "warn", findings[0]![0], findings.map((x) => x[1]).join(" "));
+    for (const rel of rules) {
+      const path = `${this.dir}/${rel}`;
+      if (!rel.endsWith(".md") || rel.slice(rel.lastIndexOf("/") + 1).startsWith(".local.") || isLink(path) || !isFile(path)) continue;
+      const text = readText(path);
+      if (text === null || text === "") continue;
+      const line = trim(text.split("\n")[0]!.replace(/^﻿/, "").replace(/\r$/, ""));
+      if (!(line.startsWith("<!-- ack:") && line.endsWith("-->") && line.length >= 12)) continue;
+      const header = line.slice("<!-- ack:".length, -"-->".length);
+      const setting = /(?:^|[ \t])settings_guard=(public-push|none)(?=[ \t]|$)/.exec(header)?.[1];
+      if (setting === "public-push" || setting === "none") return setting;
+    }
+    return null;
+  }
+
+  /** The one warn-only permission finding selected by the ACK rule header. */
+  checkGuard(): void {
+    const guard = this.settingsGuard();
+    const rel = ".claude/settings.json";
+    if (guard === null) {
+      this.emit("guard", "warn", rel, "The ACK rule header has no settings_guard value. Add settings_guard=public-push or settings_guard=none to migrate its settings check.");
+      return;
+    }
+    const text = readText(`${this.dir}/${rel}`) ?? "";
+    const ask = permRules(text, "ask");
+    const deny = permRules(text, "deny");
+    if (guard === "public-push") {
+      const required = ["Bash(git push *)", "Bash(git * push *)"];
+      const missing = required.filter((rule) => !ask.entries.includes(rule));
+      if (missing.length === 0) this.emit("guard", "ok", rel, "");
+      else this.emit("guard", "warn", rel, `The project's top-level permissions.ask lacks: ${missing.join(", ")}. Add the two public-push forms.`);
+      return;
+    }
+    const lists = [ask.present ? "ask" : "", deny.present ? "deny" : ""].filter((list) => list !== "");
+    if (lists.length === 0) this.emit("guard", "ok", rel, "");
+    else this.emit("guard", "warn", rel, `The ACK header says settings_guard=none, but committed top-level permissions.${lists.join(" and permissions.")} list${lists.length === 1 ? " is" : "s are"} present. Repair only the kit's former guard entries and preserve user-defined permission entries.`);
   }
 
   checkRules(): void {

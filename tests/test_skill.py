@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import unittest
@@ -36,7 +37,7 @@ TEAM_REFS = ("team-analysis.md", "team-answer-sheet.md", "team-agents.md", "team
 # from team-analysis.md. Remove a name once SKILL.md links it (the test says when).
 AWAITING_SKILL_LINK = set()
 ANSWER_KEYS = ("shape", "manager", "prefix", "board", "committer", "publish_gate",
-               "outside_input", "sources", "roles", "bundles", "provider", "headless")
+               "settings_guard", "outside_input", "sources", "roles", "bundles", "provider", "headless")
 OLD_KEYS = ("bauform", "fremdeingaben", "quellen", "rollen")     # read the same
 FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
 
@@ -857,6 +858,29 @@ class SkillTest(Sandbox):
         for key in re.findall(r"^- ([a-z_]+):", preset.group(1), re.M):
             self.assertIn(key, values, "preset example: unknown key %r" % key)
         self.assertTrue(tables(preset.group(1), "roles"), "preset example: no roles table")
+
+    def test_settings_guard_has_the_two_contract_values_in_answers_and_headers(self):
+        # Mutation: restore a broad default, omit the header field, or let a preset add a list.
+        text = read(REFS / "team-answer-sheet.md")
+        values = {spans(row[0])[0]: spans(row[1]) for _, row in tables(text, "Key")}
+        self.assertIn("settings_guard", values)
+        self.assertEqual(values["settings_guard"], ["public-push", "none"])
+        header = re.search(r"<!-- ack: ([^>]*?) -->", read(REFS / "team-rules.md")).group(1)
+        self.assertRegex(header, r"(?:^| )settings_guard=(?:public-push|none)(?: |$)")
+        preset = re.search(r"^```markdown\n## Answer sheet\n(.*?)^```", text, re.S | re.M).group(1)
+        self.assertIn("- settings_guard: none", preset)
+        grammar = squash(read(REFS / "more" / "preset-format.md"))
+        self.assertIn("`settings_guard` is a scalar", grammar)
+        self.assertIn("a preset's `settings_guard=none`", grammar)
+
+    def test_own_team_uses_none_without_committed_permission_lists(self):
+        # Mutation: leave the old broad permissions, or mark this private project public-push.
+        header = re.search(r"<!-- ack: ([^>]*?) -->", read(ROOT / ".claude" / "rules" / "ack-rules.md")).group(1)
+        self.assertRegex(header, r"(?:^| )settings_guard=none(?: |$)")
+        settings = json.loads(read(ROOT / ".claude" / "settings.json"))
+        self.assertNotIn("permissions", settings)
+        self.assertIn("enabledPlugins", settings)
+        self.assertIn("extraKnownMarketplaces", settings)
 
     def agent_templates(self):
         out = []
@@ -2224,12 +2248,14 @@ class SkillTest(Sandbox):
         rules = squash(read(REFS / "team-rules.md"))
         self.assertIn("Before any software install and any new flow", rules)
         self.assertIn("there one sentence on why not", rules)
-        # c77-c79: the old homelab-only `ask` list is gone; every team gets two lists, named in the
-        # plan, in more/team-guard.md (pinned in test_the_guard_lists_*)
+        # The minimum guard follows the answer header: only confirmed public remotes receive the
+        # two push forms, and other teams receive no ACK permission list.
         self.assertNotIn("Bash(ssh:*)", rules)
         self.assertNotIn('"ask": ["Bash(ssh', rules)
-        self.assertRegex(rules, r"Every team gets two short `permissions` lists, merged in and named in the plan")
-        self.assertIn("[more/team-guard.md](more/team-guard.md)", rules)
+        self.assertNotIn("Every team gets two short `permissions` lists", rules)
+        for words in ("`settings_guard`", "`public-push`", "`none`",
+                      "[more/team-guard.md](more/team-guard.md)"):
+            self.assertIn(words, rules)
         # L9: the skill probe is a test of the kit (tests/test_team.py), not a step in the user's session
         self.assertNotIn("rm -rf", rules)
         self.assertNotIn("mktemp", rules)
@@ -2498,6 +2524,22 @@ class SkillTest(Sandbox):
             self.assertTrue(words in para, words)
         self.assertTrue(re.search(r"(?i)\bgh\b.*\bglab\b|\bglab\b.*\bgh\b", para), "no gh/glab")
         self.assertTrue(re.search(r"(?i)visibility", para), "no visibility")
+
+    def test_settings_guard_comes_from_confirmed_remote_visibility_not_shared_status(self):
+        # Mutation: use Project: shared as public, or assume a guard when visibility is unknown.
+        analysis = squash(read(REFS / "team-analysis.md"))
+        self.assertRegex(analysis, r"confirmed remote visibility.{0,160}`public`.{0,120}`settings_guard=public-push`")
+        self.assertRegex(analysis, r"(?:private|internal|local).{0,180}`settings_guard=none`")
+        self.assertRegex(analysis, r"(?:unknown|unclear).{0,120}(?:ask|question).{0,160}`settings_guard`")
+        self.assertRegex(analysis, r"`Project: shared`.{0,180}(?:separate|different|independent).{0,120}`settings_guard`")
+
+    def test_the_team_guide_separates_external_collaboration_from_remote_visibility(self):
+        # Mutation: call every public project shared, instead of using external contributors.
+        guide = squash(read(DOC["teams"]))
+        shared = guide.partition("Good to know:")[2].partition("## Talking comes first")[0]
+        self.assertRegex(shared, r"(?i)shared project.{0,140}(?:outside|external|other) contributors")
+        self.assertRegex(shared, r"(?i)(?:remote|repository).{0,80}visibility.{0,120}(?:separate|independent)")
+        self.assertNotRegex(shared, r"(?i)shared project\s*\(\s*public")
 
     def test_a_shared_projects_hazards_name_no_machine_and_never_ask_about_tests(self):
         # mutation: bring back the bare "CI on platforms this machine lacks" fill, or drop a branch

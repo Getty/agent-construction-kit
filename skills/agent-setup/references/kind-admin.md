@@ -44,11 +44,11 @@ change to a system only on the user's yes.
 
 ## The rules header, the rules and `CLAUDE.md`
 
-The rules file `.claude/rules/<prefix>-rules.md` follows the template of
-[team-rules.md](team-rules.md). Its first line, here with the file board (`board=karr`
-with karr; `board` and `outside_input` are answered as for any team) is:
-`<!-- ack: shape=hub manager=none board=file committer=main outside_input=on headless=off -->`
-
+The rules file follows [team-rules.md](team-rules.md). Its first line, with `board=file`
+here (`board=karr` with karr; `board` and `outside_input` are answered as for any team), is:
+```markdown
+<!-- ack: shape=hub manager=none board=file committer=main outside_input=on headless=off settings_guard=none -->
+```
 - `shape=hub`: `/agent-setup` here is hub mode, and `ack-team check` here checks `AREAS`.
 - `manager=none`: nothing steers it; `committer=main`: the main agent commits, no release manager.
 - `headless=off`; `headless=on` only when the plan names way 3 below: then build item 4
