@@ -63,5 +63,6 @@ on a drive" in [team-rules.md](team-rules.md)), and build item 10 makes the firs
 
 ## Only on this computer
 
-Allowed: confirm it once ("Then the history exists only on this disk; if the disk fails,
-it is gone. Keep it that way?"), never ask again.
+Allowed, and an option of the copy question, never a message of its own: its text names the
+risk ("Only on this computer: if the disk fails, the history is gone."). Chosen, it holds;
+never ask again.

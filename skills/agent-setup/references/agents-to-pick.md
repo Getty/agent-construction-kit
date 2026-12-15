@@ -11,7 +11,9 @@ the user clicks, after the brainstorming and before the plan; the plan then hold
 
 ## The dialog
 
-One dialog with two questions ([talking.md](talking.md)):
+One dialog with two questions ([talking.md](talking.md)). In a repository with code it comes
+only when an optional agent with a real trade-off exists; without one the plan's yes covers the
+agents ([repository-talk.md](repository-talk.md)).
 
 1. "I recommend these agents: <A>, <B>, <C>. Take them so?" Options: "Yes (recommended)" and
    "Without some" (then ask which); the user's own text comes with the dialog. The dialog

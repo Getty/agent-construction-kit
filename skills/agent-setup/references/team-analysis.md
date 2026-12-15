@@ -18,8 +18,8 @@ the questions), and explain a word like "worker" in half a sentence the first ti
 Run `ack-repo inspect` in the project folder; it only reads, offline. One fact per line:
 
 - `git<TAB>ok<TAB><dir>`: the top of a repository. `git<TAB>missing<TAB><dir>`: none yet, or a bare one (no work files).
-- `git<TAB>inside<TAB><top>`: the folder lies inside the repository `<top>`. First ask whether the team belongs to
-  `<top>` (the user then starts Claude there: Step 2 of SKILL.md) or to this folder alone (question 1).
+- `git<TAB>inside<TAB><top>`: the folder lies inside the repository `<top>`. First ask as "A folder inside a
+  repository" in [repository-talk.md](repository-talk.md) says: the team for `<top>` or this folder alone (question 1).
   `git<TAB>home<TAB><top>`: the user's home folder, kept in git; never build in it: question 1, or Step 2 of SKILL.md
   when `<top>` is this folder (hub mode). Neither prints `commits`, `branch`, `dirty` or `remote`; the other lines are
   this folder's. `home<TAB><dir>`: the home folder itself, in git or not; no line follows: hub mode, Step 2 of SKILL.md.
@@ -43,10 +43,9 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
 - `sibling<TAB><dir>`: a neighbour repository, same name start. `prefix<TAB><name>`: from the folder name; a name in the
   project's manifest wins (`prefix` in [team-answer-sheet.md](team-answer-sheet.md)).
 
-After the yes of "What you read" in [setup-conversation.md](setup-conversation.md), read in a folder with code:
-`README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`, `docs/adr/`, design material, signals and CI config: deliverables;
-planned/existing code/runtime parts; commands, traps, release path, conventions, checks, dependencies, tools/data and
-authority. A folder without code: only after the yes that names the kind of files; a folder the user closed, never.
+After the yes of "What you read" in [setup-conversation.md](setup-conversation.md), a folder with code is read as
+[repository-talk.md](repository-talk.md) lists, at once after that yes. A folder without code: only after the yes that
+names the kind of files; a folder the user closed, never.
 `ack-doctor` `tool:karr` decides the board; superpowers is the base (Step 1), `plugin:mattpocock-skills` only an extra.
 
 **Shared or own.** `Project: shared` is independent of `settings_guard` and remote visibility; it has outside contributors; `Project: own` has only the user or their team.
@@ -83,7 +82,8 @@ tools/data, knowledge and authority; choose agents only for a useful boundary.
 ## The questions, in order
 
 First load the presets this session lists ("Presets" in [team-answer-sheet.md](team-answer-sheet.md)). Questions 1 and 2
-are offers in plain words, made after the understanding; a no ends nothing.
+are offers in plain words, made after the understanding; a no ends nothing. In a repository with code none is a message
+of its own: 6 is a plan line; 2 to 5 and who commits join the plan's dialog ([repository-talk.md](repository-talk.md)).
 
 1. **Repository**, only with `git<TAB>missing`, `home`, or `inside` for this folder alone. A `sync` line: no history
    (the service would copy each saved version); the light form in place, never moving the user's files. `missing`: "Shall
@@ -100,10 +100,11 @@ are offers in plain words, made after the understanding; a no ends nothing.
    `commits<TAB>0`.
 2. **A second copy**, only once `git` is `ok` or `created`, without a `remote` line:
    [team-second-copy.md](team-second-copy.md).
-3. **A family**, only with `sibling` lines: "Next to this folder are `<a>` and `<b>`. Do they belong together around a
-   common core? Then each gets its own team, and they pass work to each other. I recommend that if they share code."
-   Offer as one family the siblings with a sign of one (a `-core` name such as `harbor-core`, a file that ties them);
-   name the rest "probably unrelated". Yes: `shape` is `family`; the user's no drops a sibling.
+3. **A family**, only with `sibling` lines, after the neighbour look of [repository-talk.md](repository-talk.md); read
+   nothing of them before the yes of that question. "Next to this folder are `<a>` and `<b>`. Do they belong together
+   around a common core? Then each gets its own team, and they pass work to each other. I recommend that if they share
+   code." Offer as one family the siblings with a sign of one (a `-core` name such as `harbor-core`, a file that ties
+   them); name the rest "probably unrelated". Yes: `shape` is `family`; the user's no drops a sibling.
 4. **The name in the history**, only when `git config user.name` or `user.email` is empty: "Your saved versions carry a
    name and an e-mail; both become visible if the project is ever published. Which shall I use? I recommend your name
    and an e-mail you don't mind others seeing; it is not checked." Set after the plan's yes.
@@ -125,8 +126,9 @@ are offers in plain words, made after the understanding; a no ends nothing.
 
 ## The plan
 
-One plain-language message, then "Shall I build it?"; the user may take out or change any line. Besides the team itself,
-it names:
+One plain-language message. Where the talk gave the understanding no yes of its own (a repository with code,
+[repository-talk.md](repository-talk.md)), the plan opens with "This is what I understood" and the picture. It ends
+"Shall I build it?"; the user may take out or change any line. Besides the team itself, it names:
 
 - `commits<TAB>0`: the first save of the user's own files: count files and size per top folder, list up to about 50
   files, beyond that folders with counts. Out by default, into `.gitignore`, each with its reason: caches and build

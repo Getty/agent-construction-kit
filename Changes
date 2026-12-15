@@ -1,6 +1,12 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `/agent-setup` in a repository with code reads the project files right
+    after the read yes, then sends one message with what it found, a
+    provisional team and one goal question, and puts the rest into one plan
+    dialog (who commits, second copy, build). Inside a repository it asks
+    only whole repository or this folder, never about the home folder;
+    neighbour repositories are read only after a yes that names them.
   - `/agent-setup` adds direct-push permission prompts only for public
     repositories; private, internal and local projects receive no injected rules.
   - `/agent-setup` limits prerequisites and repeat refreshes to the current

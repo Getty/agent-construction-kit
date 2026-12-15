@@ -29,17 +29,19 @@ Offer from below upwards, never force from above: a second area named later is a
 
 ## Scan
 
-First read what an earlier talk kept ([system-knowledge.md](system-knowledge.md)) and the ACK
-file ([ack-file.md](ack-file.md)): a folder closed there stays closed, and is not asked again.
-Before you read anything of the user's, say once where it goes: "What I read here is sent to <the
-model service of the `session-model` line> so that I can work with it. Is there a folder I must
-never open?" (the home folder: item 2). In a repository the question is "May I look into the
-files here? Name any folder I must never open." Then wait: the scan, a listing included, starts
-only after the answer. A folder the user names is never opened and becomes a hazard line in the
-plan and in `CLAUDE.md`; say that an instruction is not a lock: what must stay unread belongs
-outside the folders the AI works in. A yes for one thing only ("only host-a") closes everything
-else. A limit holds from the message that sets it, kept as a list in this talk, not first in a
-file; every summary of a stage repeats it. If the user allows no traffic to that service and no
+First read what an earlier talk kept ([system-knowledge.md](system-knowledge.md)) and the ACK file
+([ack-file.md](ack-file.md)): a folder closed there stays closed, and is not asked again.
+`ack-repo inspect` before the yes is metadata only and authorises no reading of contents. Before you
+read anything of the user's, say once where it goes: "What I read here is sent to <the model service
+of the `session-model` line> so that I can work with it. Is there a folder I must never open?" (the
+home folder: item 2). In a repository the question is "May I look into the files here? Name any
+folder I must never open." Then wait: the scan, a listing included, starts only after the answer; in
+a repository with code [repository-talk.md](repository-talk.md) replaces items 1 and 3, and this yes
+covers its git queries (no item 5 question). A folder the user names is never opened and becomes
+a hazard line in the plan and in `CLAUDE.md`; say that an instruction is not a lock: what must stay
+unread belongs outside the folders the AI works in. A yes for one thing only ("only host-a") closes
+everything else. A limit holds from the message that sets it, kept as a list in this talk, not first
+in a file; every summary of a stage repeats it. If the user allows no traffic to that service and no
 local model can take the session (`/agent-machine`), stop before you read any of their data.
 
 Work for clients or under professional secrecy (a law firm, a practice, a tax adviser, files of
@@ -55,13 +57,13 @@ scan whether this service may receive such files ("Are you allowed to send your 
    of each repository's last commit, never what is inside a file. Name any folder I must leave
    out." It is one consent with its exceptions; ask nothing beside it. No: questions only; the
    user names the folders, your system prompt the platform. Yes: `ack-survey "<home folder>"`,
-   the `<dir>` of the `home` line (offline; exit 2: say what its two stderr lines say).
+   the `<dir>` of the `home` line (offline; exit 2: say what its two stderr lines say). Either
+   way its answer holds for the whole survey: no second question of the same kind.
 3. In both, a folder the user locked goes as `--skip NAME`, and the survey's lines, `entry`
    included, are the whole scan: what they do not name (Docker or Kubernetes contexts, network
-   drives, a streaming program, a game server's files) you ask in the mirror, never look up:
-   no second survey, no `--help`, no `ls`, `find`, `Glob` or `Grep` on the user's files before
-   or after it, no `Read` beyond the table below. What each line says:
-   [survey-lines.md](survey-lines.md).
+   drives, a streaming program, a game server's files) you ask in the mirror, never look up: no
+   second survey, no `--help`, no `ls`, `find`, `Glob` or `Grep` on the user's files before or after
+   it, no `Read` beyond the table below. What each line says: [survey-lines.md](survey-lines.md).
 
 Each row's yes holds for this talk; every way of `/agent-setup` (new, existing, update) reads by it:
 
@@ -76,7 +78,8 @@ Each row's yes holds for this talk; every way of `/agent-setup` (new, existing, 
 
 You want to know what the user does and wants, and you ask them in person: one decision per
 message, never a form ([talking.md](talking.md)). After the scan, your next step is the message
-that mirrors back and asks: no tool call before it.
+that mirrors back and asks: no tool call before it; in a repository with code, that message and
+the understanding go as [repository-talk.md](repository-talk.md) says, instead of items 1, 2, 4.
 
 1. **Mirror back**: say in plain words what you saw and what you conclude ("I see server
    access, Docker and many git folders: it looks as if you run services of your own."; in the
@@ -99,10 +102,9 @@ that mirrors back and asks: no tool call before it.
      access lives, never its value.
    - "Can I reach other systems from here?" with the hints of the scan; reaching one waits
      for item 5.
-4. **Confirm**: sum it up in a few sentences ("This is what I understood: ..."). Only when
-   the user says it is right do you go on; otherwise back to 3. Keeping the confirmed picture
-   as notes on this computer is a plan line with its default
-   ([system-knowledge.md](system-knowledge.md)).
+4. **Confirm**: sum it up in a few sentences ("This is what I understood: ..."). Only when the user
+   says it is right do you go on; otherwise back to 3. Keeping the confirmed picture as notes on
+   this computer is a plan line with its default ([system-knowledge.md](system-knowledge.md)).
 5. **Only then look further**: each `--read SOURCE`, each other system
    ([reaching-systems.md](reaching-systems.md), one yes per system) and every command outside
    the kit (`docker`, `git`; the kit's own files only where a stage names them), each after
@@ -114,8 +116,9 @@ Now load `share/activities.yaml` (`../../share/activities.yaml` from this skill'
 directory); its head names the fields. You do the matching, not a program: a signal is a
 hint; the user decides; you may propose a topic the file does not list. A topic with
 `platform: windows` only on a Windows computer. Confirm each topic in one sentence, at most
-three now (a pick in the dialog: `multiSelect`); name the others as later. A card whose helpers
-start empty says so; say it when the topic is confirmed.
+three now (a pick in the dialog: `multiSelect`); name the others as later; a repository with
+code: no such question ([repository-talk.md](repository-talk.md)). A card whose helpers start
+empty says so; say it when the topic is confirmed.
 
 Load the card of a confirmed topic, never of all ([topics/](topics/researcher.md) holds one
 file per topic, named by its `id`); its `depth/` file loads only when you need it, and a
@@ -132,22 +135,21 @@ First [skill-search.md](skill-search.md): propose a skill only for a named gap, 
 to two per agent ("Search and rate" in skill-search.md), never a topic's list; rate each, bind
 it sparingly.
 
-Brainstorming runs before every plan for a team, short where the confirmed picture leaves
-little choice and longer where it leaves a real choice of structure (several areas, a split
-between agents, a lead over teams); only the light form goes without it. Brainstorming and the
-plan stay with you, the main agent: they need the user. Use `superpowers:brainstorming` (Skill
-tool; on Hermes `skill_view("superpowers:brainstorming")`, fallback `read_file` on its
-`SKILL.md`, because the bootstrap is lost after a compaction) as a talk: it runs in full, only
-its writing steps are replaced, since nothing is written before the plan's yes: no design
-document in the project, its approvals are the yes to the plan below, and `writing-plans` does
-not follow. Do not copy its text. Give it the confirmed picture, the allowed scan results, the
-confirmed topics' cards and these rules (from how teams work, not yet measured). Its result is
-the list of [agents-to-pick.md](agents-to-pick.md), then the plan.
+Brainstorming runs before every plan for a team, short where the confirmed picture leaves little
+choice and longer where it leaves a real choice of structure (several areas, a split between agents,
+a lead over teams); only the light form goes without it. Brainstorming and the plan stay with you,
+the main agent: they need the user. Use `superpowers:brainstorming` (Skill tool; on Hermes
+`skill_view("superpowers:brainstorming")`, fallback `read_file` on its `SKILL.md`, because the
+bootstrap is lost after a compaction) as a talk: it runs in full (a repository with code: as
+[repository-talk.md](repository-talk.md) says), only its writing steps are replaced, since nothing
+is written before the plan's yes: no design document in the project, its approvals are the yes to
+the plan below, and `writing-plans` does not follow. Do not copy its text. Give it the confirmed
+picture, the allowed scan results, the confirmed topics' cards and these rules (from how teams work,
+not yet measured). Its result is the list of [agents-to-pick.md](agents-to-pick.md), then the plan.
 
 1. One agent per separate, recurring thing the user does; none without a job of its own; beyond
-   about five, each with its reason (a hint, never a limit). For code the core is a worker and
-   a reviewer; every other agent is said in one sentence: a thing the user does, a system they
-   run.
+   about five, each with its reason (a hint, never a limit). For code the core is a worker and a
+   reviewer; every other agent is said in one sentence: a thing the user does, a system they run.
 2. Split only at a boundary that helps: other context, other access or authority, or real
    parallelism; never by phase (planner, coder, tester), never a catch-all agent. Parts that
    always change together stay with one agent.

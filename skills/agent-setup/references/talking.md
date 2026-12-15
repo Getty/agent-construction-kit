@@ -9,6 +9,7 @@ command's "Talking with the user" points here; what it says itself comes on top.
 - The question dialog
 - Without the dialog
 - The language
+- What is worth asking
 - When something goes wrong
 
 ## One decision per message
@@ -46,7 +47,8 @@ In Claude Code, a yes/no or a choice question goes through the tool `AskUserQues
 
 Text stays, never the dialog, for an open question ("What do you do here, and where do you
 lose track?"), for the mirror of what you understood, and for the plan as a whole: the plan
-stands as text in your message, and only its yes may be the dialog after it.
+stands as text in your message, and only its yes, with the few questions that hang on it,
+may be the dialog after it.
 
 ## Without the dialog
 
@@ -62,6 +64,15 @@ code, the ACK file ([ack-file.md](ack-file.md)), the team section of `CLAUDE.md`
 words stay English, since programs and agents read them: file and agent names, the board's
 headings, keys and headers, frontmatter. The kit's own words stay the same in every message:
 a team, an area (a folder with its team), the admin on top, the assistant.
+
+## What is worth asking
+
+- Never offer a choice the user cannot sensibly make: do the obvious default and say it as a plan
+  line, with its effect ("The board is the file `BOARD.md`; karr can come later.").
+- Say the status, never the internal mechanics: what works now and what the user gets, not
+  which command, flag or file did it.
+- Ask only where the answer materially changes the result. Keep apart what you saw, what you
+  concluded and what is unknown; an unknown that changes nothing stays a line, not a question.
 
 ## When something goes wrong
 
