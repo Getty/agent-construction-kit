@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+
+0.13.0    2026-12-16 20:02:38Z
   - `/agent-setup` in a repository with code reads the project files right
     after the read yes, then sends one message with what it found, a
     provisional team and one goal question, and puts the rest into one plan
@@ -16,9 +18,11 @@ Revision history for agent-construction-kit
     project code or naming anything below a `--skip`.
   - `/agent-setup` adds direct-push permission prompts only for public
     repositories; private, internal and local projects receive no injected rules.
-  - `/agent-setup` limits prerequisites and repeat refreshes to the current
-    host and project team; `/agent-machine` repairs cross-host machines,
-    providers and starters.
+  - `/agent-setup` no longer offers installs for other hosts (for example
+    superpowers for Codex or Hermes Agent); it limits prerequisites and
+    repeat refreshes to the current host and the project's team, and
+    `/agent-machine` does the cross-host work (machines, providers,
+    starters).
 
 0.12.2    2026-12-11 04:48:45Z
   - Starters on agent-bun-runtime 0.3.4: they follow only https redirects
