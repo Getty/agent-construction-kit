@@ -8,7 +8,8 @@ The four commands ([What it is](teams.md#what-it-is)) run these for you; you nev
 type them. For the curious, they sit in the plugin's `bin/` folder:
 
 - `ack-doctor` checks the machine and changes none of your files; skilletor may fetch and cache
-  its program. One line per item:
+  its program. `--setup` (what `/agent-setup` runs) leaves out superpowers in Codex and Hermes.
+  One line per item:
 
   ```
   plugin:skilletor   ok    skilletor is installed and enabled

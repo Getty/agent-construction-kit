@@ -48,10 +48,10 @@ Call each by its full path, `bash` in front: `bash "<skill base dir>/../../bin/a
 `winget install Git.Git`, then a restart. A non-zero exit is an answer, not a crash; a line or exit code the step does not explain
 is in the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)).
 ## Step 0: the model of this session
-Run `ack-doctor` (it changes none of the user's files; skilletor may fetch its program).
-Only the current host's prerequisites are setup prerequisites.
-Other-host findings do not block this setup and are never repaired here. Say its findings
-in everyday words only for this current host/project setup, never "marketplace", "plugin" or "registry"
+Run `ack-doctor --setup` (it changes none of the user's files; skilletor may fetch its program).
+Only the current host's prerequisites are setup prerequisites. Other-host findings do not block this setup and are
+never repaired here. Other hosts are `/agent-machine`'s business. Say its findings
+in everyday words, never "marketplace", "plugin" or "registry"
 unexplained: "One free add-on the setup needs is missing: <its effect, one sentence>. May I set it up? I recommend yes."
 Use the user's language once they wrote, before that the system's (`LANG`), or ask.
 Line `session-model` names the model (`default`: the name your system prompt gives) and, after `via`, a provider's host.
@@ -63,12 +63,12 @@ Judge it by that name alone: no web search or fetch, no search in the kit's file
   enough. A host after `via`: no `/model` part; say Opus and Fable need a Claude account, a provider's slots are often one model.
 
 ## Step 1: the prerequisites
-On every supported host, `/agent-setup` uses only that current host's prerequisites.
-For Claude Code, `claude`, `git`, `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`,
-`runtime:skilletor` all `ok`: skip this step.
+On every supported host, `/agent-setup` uses only that current host's prerequisites. For Claude Code, `claude`, `git`,
+`marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor` all `ok`: skip this step.
 Else fix only current-host Claude Code prerequisites, each in one question as in Step 0, by step 1 of
-[machine.md](../agent-machine/references/machine.md).
-A project that develops Codex or Hermes may still create their project agent files.
+[machine.md](../agent-machine/references/machine.md). A project that develops Codex or Hermes may still create their project agent
+files. In Codex or Hermes superpowers is user-wide, no setup prerequisite: `superpowers:brainstorming` missing in this session,
+say once that brainstorming runs worse without it and `/agent-machine` sets it up; no install, no question.
 On Claude Code, superpowers is required: no yes, no team. Then the user types `/reload-plugins`.
 These and the kit's own sources follow their branch, a plan line; every other source is pinned
 ("Trust and freshness" in [skill-search.md](references/skill-search.md)).

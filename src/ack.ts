@@ -24,7 +24,7 @@ const root = dirname(import.meta.dir);
 
 async function main(argv: string[]): Promise<number> {
   const [command] = argv;
-  if (command === "doctor") return runDoctor(root);
+  if (command === "doctor") return runDoctor(root, argv.slice(1));
   if (command === "survey") return runSurvey(argv.slice(1), root);
   if (command === "feedback") return runFeedback(argv.slice(1), root);
   const ctx: Ctx = { env: process.env, io: consoleIo, root, share: shareOf(root) };

@@ -171,7 +171,7 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
    `git status --short -uall` must show exactly the listed files (a key file: into `.gitignore`, tell the user);
    `git add` them by path, then `git commit -m "Add the project files"`.
 3. Plugins the plan installs: superpowers is already there (Step 1; no team without it); an extra the user chose,
-   `mattpocock-skills`, `claude plugin install mattpocock-skills@claude-plugins-official`; then `ack-doctor` again: its
+   `mattpocock-skills`, `claude plugin install mattpocock-skills@claude-plugins-official`; then `ack-doctor --setup` again: its
    new `plugin:` lines decide the extras. A missing test runner, for this project only: Python `python3 -m venv .venv`,
    `.venv/bin/python -m pip install <runner>`, `.venv/` into `.gitignore`, check command `.venv/bin/python -m <runner>`
    (Windows `.venv\Scripts\python`); Node `npm install --save-dev <runner>`; others the ecosystem's project-local way;

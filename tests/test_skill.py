@@ -1144,7 +1144,7 @@ class SkillTest(Sandbox):
         for words in ("`python3 -m venv .venv`", "`.venv/` into `.gitignore`",
                       "`npm install --save-dev <runner>`",
                       "never system-wide, `sudo` or `--break-system-packages`",
-                      "then `ack-doctor` again: its new `plugin:` lines decide"):
+                      "then `ack-doctor --setup` again: its new `plugin:` lines decide"):
             self.assertIn(words, build)
         self.assertIn("A new repository: from here on treat it as `commits<TAB>0`", before)
         for name in TEAM_REFS:
@@ -2014,6 +2014,15 @@ class SkillTest(Sandbox):
         self.assertNotRegex(doctor, r'emit\(name, "missing"')
         for gone in ("tool:curl", "tool:download"):
             self.assertNotIn(gone, doctor + read(PROVIDERS) + read(MACHINE) + read(SKILL))
+
+    def test_agent_setup_calls_the_doctor_with_setup(self):
+        # c127: /agent-setup never repairs another host, so its doctor run skips the other-host
+        # lines and the 15 s questions to codex and hermes. Mutation: drop `--setup` from the
+        # Step 0 command or add a doctor call without it.
+        text = squash(read(SKILL))
+        step0 = squash(re.search(r"^## Step 0:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
+        self.assertIn("Run `ack-doctor --setup`", step0)
+        self.assertNotIn("Run `ack-doctor`", text)      # the plain call is gone
 
     def test_setup_keeps_other_hosts_out_of_prerequisites_and_handoff(self):
         # Mutations: treat every doctor finding as a setup prerequisite, repair another host,

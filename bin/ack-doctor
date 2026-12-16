@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# ack-doctor: check this machine. Prints name<TAB>status<TAB>detail,
-# status ok|missing|warn|info. Exit 0 when no required line is missing, 1 when one
-# is, 2 when the install is broken (the share directory next to bin/ is missing).
+# ack-doctor: check this machine.
+#   ack-doctor [--setup]
+# Prints name<TAB>status<TAB>detail, status ok|missing|warn|info. Exit 0 when no
+# required line is missing, 1 when one is, 2 when the install is broken (the share
+# directory next to bin/ is missing).
 # It installs nothing and starts no proxy. It asks claude, git and skilletor
 # for their version or lists; skilletor's launcher, without Node.js, may then fetch and
 # cache its pinned binary, and each bounded call keeps its output in a temporary
@@ -9,6 +11,8 @@
 # plugin list (`codex plugin list --json`, `hermes plugins list --json`, 15 s each).
 # superpowers: plugin:superpowers (Claude Code) is required, missing is exit 1;
 # plugin:superpowers:codex and :hermes only warn, never change the exit code.
+# --setup (for /agent-setup) leaves those two lines out and asks neither codex nor hermes;
+# every other line and the exit code stay the same. Any other argument: usage error, exit 2.
 # upgrade: the daily update (ack-machine upgrade), read as `ack-machine upgrade --status` reads
 # it: info when nothing is scheduled (the user's choice; the last run still shows); with a
 # schedule ok when the last run passed, or there was none yet and it was set up less than 48

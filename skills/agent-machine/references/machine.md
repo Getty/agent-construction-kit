@@ -27,7 +27,7 @@ and offer the optional ones each in its own message (other statuses:
 | `git` | macOS: `xcode-select --install`. Linux: the user runs `sudo apt install git` (or their system's equivalent) in a terminal window, as it asks for their password |
 | `claude` | not on PATH: Claude Code's installer, below the table |
 | `plugin:superpowers` (required for a team) | `claude plugin install superpowers@claude-plugins-official`, its marketplace first if missing: planning, brainstorming, test-first work, review; see "superpowers" below |
-| `plugin:superpowers:codex`, `plugin:superpowers:hermes` (only when that harness is installed; a warning) | no stop, exit 0: `codex plugin add superpowers@openai-curated-remote` / `hermes plugins install obra/superpowers --enable`, after a yes |
+| `plugin:superpowers:codex`, `plugin:superpowers:hermes` (only when that harness is installed; a warning) | no stop, exit 0 (`--setup` leaves them out): `codex plugin add superpowers@openai-curated-remote` / `hermes plugins install obra/superpowers --enable`, after a yes |
 | `plugin:mattpocock-skills` (optional) | `claude plugin install mattpocock-skills@claude-plugins-official`: a few extra skills for design words; the team builds without it |
 
 Claude Code's installer: `curl -fsSL https://claude.ai/install.sh | bash`; on Windows

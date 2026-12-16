@@ -1,6 +1,9 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `ack-doctor --setup` leaves out the Codex and Hermes superpowers lines
+    and does not run codex or hermes. `/agent-setup` runs it, so a project
+    setup no longer offers a user-wide install for other hosts.
 
 0.13.0    2026-12-16 20:02:38Z
   - `/agent-setup` in a repository with code reads the project files right

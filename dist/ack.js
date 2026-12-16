@@ -1795,6 +1795,7 @@ async function runUpgradeCommand(argv, ctx, deps = {}) {
 // src/cmd/doctor.ts
 var NOASK = "could not ask claude";
 var AGAIN = "; run the check again";
+var USAGE = "ack-doctor [--setup]";
 function urlHost(url) {
   let h = url;
   const i = h.indexOf("://");
@@ -1948,6 +1949,17 @@ function runText(cmd, args, env) {
   return { ok: r.status === 0 && !r.error, out: (r.stdout ?? "").replace(/\n+$/, "") };
 }
 async function doctor(env, io, opts) {
+  let setup = false;
+  for (const a of opts.args ?? []) {
+    if (a === "--setup")
+      setup = true;
+    else {
+      io.err(`ack-doctor: ${a.startsWith("-") ? "unknown option" : "unexpected argument"} '${a}'.
+ack-doctor: usage: ${USAGE} (see the header of bin/ack-doctor).
+`);
+      return 2;
+    }
+  }
   const share = join5(opts.root, "share");
   const bounded = opts.bounded ?? runBounded;
   try {
@@ -2203,7 +2215,7 @@ ack-doctor: reinstall agent-construction-kit.
       enable: "hermes plugins enable superpowers"
     }
   ];
-  for (const h of others) {
+  for (const h of setup ? [] : others) {
     const name = `plugin:superpowers:${h.id}`;
     const b = onPath(h.bin, env);
     if (b === "") {
@@ -2287,8 +2299,8 @@ ack-doctor: reinstall agent-construction-kit.
   emit("upgrade", up.status, up.detail);
   return rc;
 }
-function runDoctor(root) {
-  return doctor(process.env, stdio, { root });
+function runDoctor(root, args) {
+  return doctor(process.env, stdio, { root, args });
 }
 
 // src/cmd/signals.ts
@@ -3472,7 +3484,7 @@ function signalJson(r) {
 }
 
 // src/cmd/feedback.ts
-var USAGE = "usage: ack-feedback list | write [--no-hosts] [--max-kb N] [SESSION...]";
+var USAGE2 = "usage: ack-feedback list | write [--no-hosts] [--max-kb N] [SESSION...]";
 var KIT_COMMANDS = /^(?:agent-construction-kit:)?(agent-setup|agent-machine|agent-tune)$/;
 var KIT_NAMES = ["agent-setup", "agent-machine", "agent-tune"];
 var DEFAULT_KB = 2048;
@@ -4343,13 +4355,13 @@ async function feedback(args, env, io, opts) {
   const projects = join7(config, "projects");
   const user = env["USER"] || env["LOGNAME"] || env["USERNAME"] || basename(home);
   const usage = () => {
-    io.err(`${USAGE}
+    io.err(`${USAGE2}
 `);
     return 2;
   };
   const [cmd, ...rest] = args;
   if (cmd === "-h" || cmd === "--help") {
-    io.out(`${USAGE}
+    io.out(`${USAGE2}
 `);
     return 0;
   }
@@ -5836,7 +5848,7 @@ var SETUP_PROMPT = "/agent-construction-kit:agent-setup";
 var SHORTCUT_MARK = "agent-construction-kit shortcut";
 var DESCRIPTION = { setup: `Claude Code with ${SETUP_PROMPT} [${SHORTCUT_MARK} v1]`, open: `Claude Code [${SHORTCUT_MARK} v1]` };
 var DEFAULT_NAME = "Configure agents";
-var USAGE2 = `ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show | ${UPGRADE_FORMS}`;
+var USAGE3 = `ack-machine shortcut [--name NAME] [--dir FOLDER] [--with PROVIDER] [--remove] | ack-machine shortcut --open --dir FOLDER [--name NAME] [--with PROVIDER] | ack-machine shortcut --show | ${UPGRADE_FORMS}`;
 function entryKind(args) {
   return args.trimEnd().endsWith(SETUP_PROMPT) ? "setup" : "open";
 }
@@ -5942,12 +5954,12 @@ ack-machine: ${todo}
     throw new Quit(code);
   }
   usage(msg) {
-    this.fail(2, msg, `usage: ${USAGE2} (see the header of bin/ack-machine).`);
+    this.fail(2, msg, `usage: ${USAGE3} (see the header of bin/ack-machine).`);
   }
   run(argv) {
     const [sub, ...rest] = argv;
     if (sub === "--help" || sub === "-h" || sub === "help") {
-      this.out(`usage: ${USAGE2}`);
+      this.out(`usage: ${USAGE3}`);
       return 0;
     }
     if (sub === undefined)
@@ -8088,7 +8100,7 @@ async function spawnAndMirror(bin, args, env) {
 }
 
 // src/cmd/claude-with.ts
-var USAGE3 = "claude-with: usage: claude-with [--provider NAME] [--permissions ask|allow|skip] [--print-env] [--] [claude args...]";
+var USAGE4 = "claude-with: usage: claude-with [--provider NAME] [--permissions ask|allow|skip] [--print-env] [--] [claude args...]";
 async function runClaudeWith(argv, ctx) {
   return guarded(ctx.io, () => main(argv, ctx));
 }
@@ -8153,7 +8165,7 @@ async function main(argv, ctx) {
   const fail = (msg) => {
     io.err(`${msg}
 `);
-    io.err(`${USAGE3}
+    io.err(`${USAGE4}
 `);
     throw new Quit(2);
   };
@@ -10415,7 +10427,7 @@ var root = dirname7(import.meta.dir);
 async function main3(argv) {
   const [command] = argv;
   if (command === "doctor")
-    return runDoctor(root);
+    return runDoctor(root, argv.slice(1));
   if (command === "survey")
     return runSurvey(argv.slice(1), root);
   if (command === "feedback")

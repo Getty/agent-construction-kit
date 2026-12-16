@@ -165,6 +165,53 @@ class DoctorTest(Sandbox):
         self.assertIn("plugin:superpowers:codex\tinfo\t", r.stdout)
         self.assertIn("plugin:superpowers:hermes\tinfo\t", r.stdout)
 
+    # c127: `ack-doctor --setup` is for /agent-setup, which never repairs another host.
+    def other_hosts(self):
+        """A fake codex and hermes that write a marker file when they are run."""
+        self.good()
+        for name, body in (("codex", '[ "$*" = "plugin list --json" ] && echo \'{"installed":[{"name":"briefing","enabled":true}],"available":[]}\''),
+                           ("hermes", '[ "$*" = "plugins list --json" ] && echo \'[{"name":"other","status":"enabled"}]\'')):
+            self.fake(name, '#!/usr/bin/env bash\n: > "$HOME/%s-called"\n%s\n' % (name, body))
+
+    def test_setup_drops_the_codex_and_hermes_lines_and_never_runs_them(self):
+        self.other_hosts()
+        r = self.run_cmd("bash", AD, "--setup")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("plugin:superpowers:codex", r.stdout)
+        self.assertNotIn("plugin:superpowers:hermes", r.stdout)
+        self.assertIn("plugin:superpowers\tok\t", r.stdout)
+        self.assertFalse((self.home / "codex-called").exists(), "codex was run with --setup")
+        self.assertFalse((self.home / "hermes-called").exists(), "hermes was run with --setup")
+
+    def test_without_setup_the_other_host_lines_stay_with_their_run_command(self):
+        self.other_hosts()
+        r = self.doc()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.home / "codex-called").exists())
+        self.assertTrue((self.home / "hermes-called").exists())
+        self.assertRegex(r.stdout, r"plugin:superpowers:codex\twarn\t.*run: codex plugin add superpowers@openai-curated-remote")
+        self.assertRegex(r.stdout, r"plugin:superpowers:hermes\twarn\t.*run: hermes plugins install obra/superpowers --enable")
+
+    def test_setup_keeps_every_other_line_and_the_exit_code(self):
+        self.other_hosts()
+        for plugins, code in ((("skilletor@getty",), 0), ((), 1)):
+            self.plugins(*plugins)
+            self.marketplaces("getty")
+            plain, setup = self.doc(), self.run_cmd("bash", AD, "--setup")
+            self.assertEqual((plain.returncode, setup.returncode), (code, code), plain.stdout + setup.stdout)
+            keep = lambda r: [l for l in r.stdout.splitlines()
+                              if not l.startswith(("plugin:superpowers:codex\t", "plugin:superpowers:hermes\t"))]
+            self.assertEqual(keep(setup), keep(plain))
+
+    def test_an_unknown_option_is_a_usage_error_exit_2(self):
+        self.other_hosts()
+        for args in (("--bogus",), ("--setup", "--bogus"), ("setup",)):
+            r = self.run_cmd("bash", AD, *args)
+            self.assertEqual(r.returncode, 2, "%s: %s%s" % (args, r.stdout, r.stderr))
+            self.assertEqual(r.stdout, "")
+            self.assertIn("ack-doctor: ", r.stderr)
+            self.assertIn(args[-1], r.stderr)
+
     def test_missing_required_plugin_is_exit_1(self):
         self.plugins()
         self.marketplaces("getty")

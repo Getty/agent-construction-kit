@@ -27,7 +27,11 @@ export interface DoctorOpts {
   platform?: NodeJS.Platform;
   /** The clock the upgrade line measures the last run's age with. */
   now?: Date;
+  /** The command line after `doctor`: nothing, or --setup. */
+  args?: string[];
 }
+
+const USAGE = "ack-doctor [--setup]";
 
 /** url_host: the host without scheme, credentials, port and path. */
 export function urlHost(url: string): string {
@@ -210,6 +214,15 @@ function runText(cmd: string, args: string[], env: Env): { ok: boolean; out: str
 }
 
 export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<number> {
+  // --setup (for /agent-setup): leave out the lines of other hosts, and do not ask them.
+  let setup = false;
+  for (const a of opts.args ?? []) {
+    if (a === "--setup") setup = true;
+    else {
+      io.err(`ack-doctor: ${a.startsWith("-") ? "unknown option" : "unexpected argument"} '${a}'.\nack-doctor: usage: ${USAGE} (see the header of bin/ack-doctor).\n`);
+      return 2;
+    }
+  }
   const share = join(opts.root, "share");
   const bounded = opts.bounded ?? runBounded;
   try {
@@ -470,7 +483,7 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
       enable: "hermes plugins enable superpowers",
     },
   ];
-  for (const h of others) {
+  for (const h of setup ? [] : others) {
     const name = `plugin:superpowers:${h.id}`;
     const b = onPath(h.bin, env);
     if (b === "") {
@@ -554,6 +567,6 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
 }
 
 /** The entry `ack doctor`: ROOT is the plugin's folder. */
-export function runDoctor(root: string): Promise<number> {
-  return doctor(process.env, stdio, { root });
+export function runDoctor(root: string, args: string[]): Promise<number> {
+  return doctor(process.env, stdio, { root, args });
 }

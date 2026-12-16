@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Sandbox } from "../lib/testlib.ts";
 import { doctor, missingProgram, parseCodexPlugins, parseHermesPlugins, parsePlugins, pluginState, readTabs, urlHost } from "./doctor.ts";
@@ -87,7 +87,7 @@ if (a === "plugin marketplace list") {
 }
 `;
 
-async function run(plugins: string, markets: string, extra: Record<string, string> = {}, setup?: (sb: Sandbox) => void) {
+async function run(plugins: string, markets: string, extra: Record<string, string> = {}, setup?: (sb: Sandbox) => void, args: string[] = []) {
   const sb = new Sandbox();
   sandboxes.push(sb);
   sb.fakeBun("claude", CLAUDE);
@@ -104,9 +104,9 @@ async function run(plugins: string, markets: string, extra: Record<string, strin
   let out = "";
   let err = "";
   const env = { ...sb.env({ PATH: `${sb.bin}:${tools}`, ...extra }) };
-  const code = await doctor(env, { out: (t) => (out += t), err: (t) => (err += t) }, { root });
+  const code = await doctor(env, { out: (t) => (out += t), err: (t) => (err += t) }, { root, args });
   const lines = new Map(out.split("\n").filter(Boolean).map((l) => [l.split("\t")[0]!, l.split("\t").slice(1)] as const));
-  return { code, out, err, lines };
+  return { code, out, err, lines, sb };
 }
 
 const MARKETS = "Configured marketplaces:\n\n  ❯ getty\n    Source: GitHub (x/getty)\n\n";
@@ -341,5 +341,59 @@ describe("doctor: superpowers is required for a team", () => {
     });
     expect(r.code).toBe(0);
     expect(r.out.split("\n").filter(Boolean).every((l) => l.split("\t").length === 3)).toBe(true);
+  });
+
+  // c127: `ack-doctor --setup` is for /agent-setup, which never repairs another host. The fakes write a
+  // marker file when they run, so "not asked at all" is checked, not only "not printed".
+  const markerFakes = (sb: Sandbox) => {
+    sk(sb);
+    const mark = (n: string) => `require("node:fs").writeFileSync(process.env.HOME + "/${n}-called", "x");\n`;
+    sb.fakeBun("codex", mark("codex") + codexList([{ pluginId: "briefing@getty", name: "briefing", enabled: true }]));
+    sb.fakeBun("hermes", mark("hermes") + hermesList([{ name: "other", status: "enabled" }]));
+  };
+  test.skipIf(!posix)("--setup: no codex and no hermes line, though both are installed and report superpowers missing", async () => {
+    const r = await run(GOOD, MARKETS, {}, markerFakes, ["--setup"]);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("plugin:superpowers:codex");
+    expect(r.out).not.toContain("plugin:superpowers:hermes");
+    expect(r.lines.has("plugin:superpowers:codex")).toBe(false);
+    expect(r.lines.has("plugin:superpowers:hermes")).toBe(false);
+    expect(r.lines.get("plugin:superpowers")?.[0]).toBe("ok");
+  });
+  test.skipIf(!posix)("--setup: codex and hermes are not run at all", async () => {
+    const r = await run(GOOD, MARKETS, {}, markerFakes, ["--setup"]);
+    expect(existsSync(join(r.sb.home, "codex-called"))).toBe(false);
+    expect(existsSync(join(r.sb.home, "hermes-called"))).toBe(false);
+  });
+  test.skipIf(!posix)("without --setup the fakes are asked and both lines keep their run: command", async () => {
+    const r = await run(GOOD, MARKETS, {}, markerFakes);
+    expect(existsSync(join(r.sb.home, "codex-called"))).toBe(true);
+    expect(existsSync(join(r.sb.home, "hermes-called"))).toBe(true);
+    expect(r.lines.get("plugin:superpowers:codex")?.[0]).toBe("warn");
+    expect(r.lines.get("plugin:superpowers:codex")?.[1]).toContain("run: codex plugin add superpowers@openai-curated-remote");
+    expect(r.lines.get("plugin:superpowers:hermes")?.[0]).toBe("warn");
+    expect(r.lines.get("plugin:superpowers:hermes")?.[1]).toEndWith("run: hermes plugins install obra/superpowers --enable");
+  });
+  test.skipIf(!posix)("--setup changes nothing else: same other lines, same exit code (0 and 1)", async () => {
+    for (const [plugins, code] of [[GOOD, 0], [blocks(["skilletor@getty", "user", "✔ enabled"]), 1]] as const) {
+      const plain = await run(plugins, MARKETS, {}, markerFakes);
+      const setup = await run(plugins, MARKETS, {}, markerFakes, ["--setup"]);
+      expect(plain.code).toBe(code);
+      expect(setup.code).toBe(code);
+      // each run has its own sandbox folder: compare the lines with it written out
+      const rest = (r: { lines: Map<string, string[]>; sb: Sandbox }) =>
+        [...r.lines].filter(([k]) => k !== "plugin:superpowers:codex" && k !== "plugin:superpowers:hermes").map(([k, v]) => [k, v.map((x) => x.replaceAll(r.sb.root, "<sb>"))]);
+      expect(rest(setup)).toEqual(rest(plain));
+    }
+  });
+  test.skipIf(!posix)("an unknown option is a usage error: exit 2, a message on stderr, no lines, nothing asked", async () => {
+    for (const args of [["--bogus"], ["--setup", "--bogus"], ["setup"]]) {
+      const r = await run(GOOD, MARKETS, {}, markerFakes, args);
+      expect(r.code).toBe(2);
+      expect(r.out).toBe("");
+      expect(r.err).toMatch(/^ack-doctor: /);
+      expect(r.err).toContain(args.find((a) => a !== "--setup")!);
+      expect(existsSync(join(r.sb.home, "codex-called"))).toBe(false);
+    }
   });
 });
