@@ -1021,6 +1021,42 @@ class SkillTest(Sandbox):
         self.assertLessEqual(filled, 70, "the project rules, filled, have %d lines" % filled)
         self.assertIn("at most 70 lines once filled", " ".join(text.split()))
 
+    PRINT_RUNS = (
+        "## Print runs When this session runs as a print run (`claude -p`, nobody at the keyboard), "
+        "nobody reads a question before the run ends: do not ask back or wait for approval; make "
+        "reasonable assumptions on open points, build the thing and name the assumptions at the end. "
+        "An interactive session is not affected.")
+
+    def test_rules_template_has_the_print_runs_section_in_place(self):
+        text = read(REFS / "team-rules.md")
+        block = re.search(r"^```markdown\n(<!-- ack:.*?)^```", text, re.S | re.M).group(1)
+        self.assertEqual(block.count("\n## Print runs\n"), 1, "template: no section 'Print runs'")
+        self.assertLess(block.index("\n## With superpowers\n"), block.index("\n## Print runs\n"))
+        self.assertLess(block.index("\n## Print runs\n"), block.index("\n## Outside input\n"))
+        section = re.search(r"^## Print runs\n.*?(?=^## |\Z)", block, re.S | re.M).group(0)
+        self.assertEqual(squash(section), self.PRINT_RUNS)
+
+    def test_print_runs_section_follows_headless(self):
+        text = read(REFS / "team-rules.md")
+        fill = text.split("Fill it like this:", 1)[1]
+        bullet = re.search(r"(?ms)^- `headless` `on`:.*?(?=^- |^## |\Z)", fill).group(0)
+        flat = squash(bullet)
+        for name in ("claude-headless", "model-routing", "Print runs"):
+            self.assertIn(name, flat)
+        self.assertRegex(flat, r"(?is)`headless` `off`.{0,80}leave.{0,40}out|leave.{0,40}out.{0,80}`headless` `off`")
+
+    def test_no_headless_off_path_demands_print_runs(self):
+        for name in TEAM_REFS:
+            text = read(REFS / name)
+            if name == "team-rules.md":    # the template block itself is the section, not a demand
+                text = FENCE.sub("", text)
+            for sentence in re.split(r"(?<=[.;])\s+", squash(text)):
+                if "Print runs" not in sentence:
+                    continue
+                on = re.search(r"`headless` `on`|`headless=on`|headless=on", sentence)
+                left_out = re.search(r"(?i)\boff\b.*\bout\b|\bout\b.*\boff\b", sentence)
+                self.assertTrue(on or left_out, "%s: 'Print runs' not tied to headless on: %s" % (name, sentence))
+
     def test_every_repo_and_check_line_is_documented(self):
         team = "\n".join(read(REFS / n) for n in TEAM_REFS)
         documented = set()

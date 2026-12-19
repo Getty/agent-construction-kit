@@ -4,6 +4,11 @@ Revision history for agent-construction-kit
   - `ack-doctor --setup` leaves out the Codex and Hermes superpowers lines
     and does not run codex or hermes. `/agent-setup` runs it, so a project
     setup no longer offers a user-wide install for other hosts.
+  - A team with `headless` on gets a "Print runs" section in its project
+    rules: in a print run (`claude -p`) the session does not ask back or
+    wait for approval, makes reasonable assumptions, builds, and names them
+    at the end, so the run no longer ends in questions. Interactive
+    sessions and teams with `headless` off are unchanged.
 
 0.13.0    2026-12-16 20:02:38Z
   - `/agent-setup` in a repository with code reads the project files right
