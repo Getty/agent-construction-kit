@@ -67,7 +67,7 @@ class LeafAgentsTest(unittest.TestCase):
 
     def test_the_verification_table_has_leaf_and_guard_rows_that_only_warn(self):
         # P1 (mutation: make a row `missing`, or drop one)
-        rows = {spans(row[0])[0]: row for _, row in tables(read(REFS / "team-rules.md"), "What")}
+        rows = {spans(row[0])[0]: row for _, row in tables(read(REFS / "more" / "team-check.md"), "What")}
         for name in ("leaf", "guard"):
             self.assertIn(name, rows)
             self.assertTrue(rows[name][2].startswith("`warn` only"), rows[name][2])

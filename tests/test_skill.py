@@ -1036,26 +1036,80 @@ class SkillTest(Sandbox):
         section = re.search(r"^## Print runs\n.*?(?=^## |\Z)", block, re.S | re.M).group(0)
         self.assertEqual(squash(section), self.PRINT_RUNS)
 
-    def test_print_runs_section_follows_headless(self):
+    # c130 (agent-developer k37, part 2): every team gets "Print runs", whatever `headless` says.
+    # Part 1 (9e506b3) tied the section to `headless` `on`; that was the wrong signal, because the
+    # print run happens in the repository that receives it, and that one often has headless=off.
+
+    def test_headless_on_keeps_only_its_own_line_and_print_runs_is_always_written(self):
+        # replaces test_print_runs_section_follows_headless (it demanded "Print runs" in the
+        # `headless` `on` bullet and "leave it out" for `off`)
         text = read(REFS / "team-rules.md")
         fill = text.split("Fill it like this:", 1)[1]
-        bullet = re.search(r"(?ms)^- `headless` `on`:.*?(?=^- |^## |\Z)", fill).group(0)
-        flat = squash(bullet)
-        for name in ("claude-headless", "model-routing", "Print runs"):
-            self.assertIn(name, flat)
-        self.assertRegex(flat, r"(?is)`headless` `off`.{0,80}leave.{0,40}out|leave.{0,40}out.{0,80}`headless` `off`")
+        bullet = squash(re.search(r"(?ms)^- `headless` `on`:.*?(?=^- |^## |\Z)", fill).group(0))
+        for name in ("claude-headless", "model-routing"):
+            self.assertIn(name, bullet)
+        self.assertNotIn("Print runs", bullet, "the `headless` `on` bullet must not carry the section")
+        self.assertNotRegex(bullet, r"(?i)\bleaves?\b.{0,40}\bout\b")
+        always = [squash(b) for b in re.findall(r"(?ms)^- .*?(?=^- |^## |\Z)", fill) if "Print runs" in b]
+        self.assertEqual(len(always), 1, "exactly one fill bullet names 'Print runs'")
+        self.assertRegex(always[0], r"(?i)\balways\b")
+        self.assertNotIn("headless", always[0])
 
-    def test_no_headless_off_path_demands_print_runs(self):
-        for name in TEAM_REFS:
-            text = read(REFS / name)
-            if name == "team-rules.md":    # the template block itself is the section, not a demand
+    @staticmethod
+    def _sentences_naming_print_runs_and_headless():
+        """Every sentence of skills/**/*.md and README.md that names both "Print runs" and
+        headless in any form (`headless`, headless=on, headless=off; not the skill name
+        claude-headless). The fenced template of team-rules.md is left out: its header carries
+        headless=off right above the section."""
+        found = []
+        paths = sorted(SKILLS_DIR.rglob("*.md")) + [README]
+        for path in paths:
+            text = read(path)
+            if path == REFS / "team-rules.md":
                 text = FENCE.sub("", text)
             for sentence in re.split(r"(?<=[.;])\s+", squash(text)):
-                if "Print runs" not in sentence:
-                    continue
-                on = re.search(r"`headless` `on`|`headless=on`|headless=on", sentence)
-                left_out = re.search(r"(?i)\boff\b.*\bout\b|\bout\b.*\boff\b", sentence)
-                self.assertTrue(on or left_out, "%s: 'Print runs' not tied to headless on: %s" % (name, sentence))
+                if "Print runs" in sentence and re.search(r"(?<![\w-])headless\b", sentence):
+                    found.append("%s: %s" % (path.relative_to(ROOT), sentence))
+        return found
+
+    def test_no_skill_text_ties_print_runs_to_headless(self):
+        # replaces test_no_headless_off_path_demands_print_runs, which let any sentence naming
+        # headless on pass (c130 (5)); now no sentence may name both, and it covers all of skills/
+        self.assertEqual(self._sentences_naming_print_runs_and_headless(), [])
+
+    def test_the_template_holds_print_runs_next_to_headless_off(self):
+        text = read(REFS / "team-rules.md")
+        block = re.search(r"^```markdown\n(<!-- ack:.*?)^```", text, re.S | re.M).group(1)
+        header = re.match(r"<!-- ack: ([^>]*?) -->", block).group(1)
+        self.assertIn("headless=off", header.split())
+        self.assertIn("\n## Print runs\n", block, "the section stands whatever headless says")
+
+    def test_an_existing_team_without_print_runs_gets_it_as_a_fix(self):
+        text = read(REFS / "team-analysis.md")
+        section = squash(text.partition("## An existing team")[2].partition("\n## ")[0])
+        self.assertTrue(section, "team-analysis.md: no '## An existing team'")
+        hits = [s for s in re.split(r"(?<=[.;])\s+", section)
+                if '"Print runs"' in s and "team-rules.md" in s
+                and re.search(r"(?i)\b(?:without|lacks?|missing)\b", s)
+                and re.search(r"(?i)\b(?:gets?|add\w*)\b", s)]
+        self.assertTrue(hits, "'An existing team' says no rules file without \"Print runs\" gets it")
+
+    def test_the_settings_paragraph_of_team_rules_is_wrapped(self):
+        # c130 (6): 9e506b3 pulled it into one long line to stay under the file's line limit
+        text = read(REFS / "team-rules.md")
+        para = re.search(r"(?ms)^Every enabled plugin outside the built-in marketplace.*?(?=\n\n|\Z)", text)
+        self.assertIsNotNone(para, "the settings paragraph is gone")
+        for line in para.group(0).splitlines():
+            self.assertLessEqual(len(line), 120, "unwrapped line of %d characters: %s..." % (len(line), line[:50]))
+
+    def test_the_verification_table_lives_in_more_team_check(self):
+        text = read(REFS / "team-rules.md")
+        section = text.partition("\n## Verification")[2].partition("\n## ")[0]
+        self.assertTrue(section, "team-rules.md: no '## Verification'")
+        self.assertIn("[more/team-check.md](more/team-check.md)", section)
+        self.assertNotIn("| What |", section)
+        self.assertEqual(tables(text, "What"), [], "team-rules.md still holds the What table")
+        self.assertGreaterEqual(len(tables(read(REFS / "more" / "team-check.md"), "What")), 10)
 
     def test_every_repo_and_check_line_is_documented(self):
         team = "\n".join(read(REFS / n) for n in TEAM_REFS)
@@ -1078,7 +1132,7 @@ class SkillTest(Sandbox):
         self.assertEqual(printed - documented, set(), "ack-repo lines no team reference explains")
         team_ts = read(ROOT / "src" / "cmd" / "team.ts")
         emitted = set(re.findall(r'\bthis\.emit\("([a-z-]+)", "(?:ok|missing|warn)"', team_ts))
-        whats = {spans(row[0])[0] for _, row in tables(read(REFS / "team-rules.md"), "What")}
+        whats = {spans(row[0])[0] for _, row in tables(read(REFS / "more" / "team-check.md"), "What")}
         self.assertGreaterEqual(len(emitted), 7)
         self.assertTrue({"agent", "skill", "settings"} <= emitted,
                         "ack-team prints the agent, skill and settings lines itself")
@@ -1394,8 +1448,8 @@ class SkillTest(Sandbox):
                       "never build in it", "Then `ack-repo init --own`",
                       "`git<TAB>refused<TAB><dir><TAB><reason>`", "stop until it is fixed"):
             self.assertIn(words, analysis)
-        rules = " ".join(read(REFS / "team-rules.md").split())
-        self.assertIn('"git cannot read the repository: <reason>"', rules)
+        check = " ".join(read(REFS / "more" / "team-check.md").split())   # the git row of the Verification table
+        self.assertIn('"git cannot read the repository: <reason>"', check)
 
     def test_the_answer_keys_are_english(self):
         sheet = " ".join(read_sheet().split())
@@ -1890,7 +1944,7 @@ class SkillTest(Sandbox):
                       "`ack-team check` runs in both"):
             self.assertIn(words, under)
         # the areas check's warn for an area another admin lists too is documented in both places
-        arow = re.search(r"\| `areas` \|.*?\|\s*$", read(REFS / "team-rules.md"), re.M)
+        arow = re.search(r"\| `areas` \|.*?\|\s*$", read(REFS / "more" / "team-check.md"), re.M)
         arow = squash(arow.group(0)) if arow else ""
         self.assertIn("no other admin, named in the area's `.local.admin.md`, lists it in its "
                       "`AREAS` too", arow)
@@ -2257,7 +2311,7 @@ class SkillTest(Sandbox):
         self.assertIn("then the ACK file ([ack-file.md](references/ack-file.md))", step2)
         analysis = squash(read(REFS / "team-analysis.md"))
         self.assertIn("The ACK file ([ack-file.md](ack-file.md))", analysis)
-        self.assertIn("ack", [spans(row[0])[0] for _, row in tables(read(REFS / "team-rules.md"), "What")])
+        self.assertIn("ack", [spans(row[0])[0] for _, row in tables(read(REFS / "more" / "team-check.md"), "What")])
 
     def test_one_sentence_sizes_a_team_everywhere(self):
         # Fable M5: one agent per separate, recurring thing; since c77-c79 beyond about five each
@@ -2612,7 +2666,7 @@ class SkillTest(Sandbox):
         self.assertRegex(example, r"(?m)^- Project: shared, ")
 
     def test_the_what_table_lists_the_shared_line_after_ack(self):
-        whats = [spans(row[0])[0] for _, row in tables(read(REFS / "team-rules.md"), "What")]
+        whats = [spans(row[0])[0] for _, row in tables(read(REFS / "more" / "team-check.md"), "What")]
         self.assertIn("shared", whats)
         self.assertEqual(whats.index("shared"), whats.index("ack") + 1)
 

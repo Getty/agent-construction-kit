@@ -109,6 +109,7 @@ Fill it like this:
   plugged in: one line saying so, the next push catches up." It is the go-ahead `publish-gate` asks for. `<who pushes>`:
   `<prefix>-release-manager` (its body carries the same sentence, in "you" form: [team-agents.md](team-agents.md)); with
   `committer` `main` or `user` the main agent, after the commit.
+- **Print runs**: always, word for word as shown, for every team; an interactive session reads past it.
 - **Outside input**: with `outside_input` `off` leave the section out; the user was told.
 - **Hazards**: what the agents would trip over, found while reading: a test that needs the network or a real account, a
   generated file nobody edits by hand, a folder never to touch, a slow suite and its quick part; CI on platforms this
@@ -120,9 +121,7 @@ Fill it like this:
   one the user brings goes into `.claude/rules/.local.<name>.md`, which git does not keep (under an admin: into the
   admin). An own project: you may ask about the test environment (other platforms, own VMs, test systems) and write
   it here, one yes per system ([reaching-systems.md](reaching-systems.md)), with an agent of its own if needed.
-- `headless` `on`: one line "Starting sessions from a session: skills `claude-headless` and `model-routing`.", and
-  the section "Print runs" as shown, since a print run has nobody to answer a question; `headless` `off` leaves that
-  section out.
+- `headless` `on`: one line "Starting sessions from a session: skills `claude-headless` and `model-routing`."
 
 ## `.claude/settings.json`
 
@@ -146,7 +145,19 @@ as written); none yet: create it. `<marketplace>` is the name in `ack-doctor`'s 
 }
 ```
 
-Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directory`) needs its marketplace in `extraKnownMarketplaces`; `claude-plugins-official` is not built in. A plugin whose skills an agent names goes into `enabledPlugins`: so Claude Code offers superpowers itself once the folder is trusted. superpowers already active from another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently. `settings_guard` comes only from confirmed remote visibility, never `Project: shared`: `public-push` merges only `Bash(git push *)` and `Bash(git * push *)` into `permissions.ask`, preserving user-authored additions; `none` adds no `permissions.ask` or `permissions.deny` array. Keep user-authored `permissions.allow`, `permissions.ask` and `permissions.deny` entries and every other settings key. The kit never adds system or SSH permission patterns; already present user-authored permission rules stay: [more/team-guard.md](more/team-guard.md). `publish-gate` remains a behavioral rule, not a technical prompt for a private project. No hook by default: a PreToolUse hook that reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a team that needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
+Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directory`) needs its marketplace in
+`extraKnownMarketplaces`; `claude-plugins-official` is not built in. A plugin whose skills an agent names goes into
+`enabledPlugins`: so Claude Code offers superpowers itself once the folder is trusted. superpowers already active from
+another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently.
+`settings_guard` comes only from confirmed remote visibility, never `Project: shared`: `public-push`
+merges only `Bash(git push *)` and `Bash(git * push *)` into `permissions.ask`, preserving
+user-authored additions; `none` adds no `permissions.ask` or `permissions.deny` array. Keep
+user-authored `permissions.allow`, `permissions.ask` and `permissions.deny` entries and every
+other settings key. The kit never adds system or SSH permission patterns; already present
+user-authored permission rules stay: [more/team-guard.md](more/team-guard.md).
+`publish-gate` remains a behavioral rule, not a technical prompt for a private project. No hook by default: a PreToolUse
+hook that reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a
+team that needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
 
 ## The section in `CLAUDE.md`
 
@@ -178,21 +189,6 @@ Run `ack-team check` in the project folder; it only reads. One line per finding,
 unusable folder. Fix and run again until none is. A line needing more than the plan holds, or still `missing` after two
 fixes: stop that part and report it, hand nothing over as checked. Each `warn`: one sentence to the user.
 
-| What | Checks | On `missing` or `warn` |
-|---|---|---|
-| `agent` | each agent file: frontmatter, a `name`, a description, its skills under a top-level `skills:` list (block or inline) | fix the file ([team-agents.md](team-agents.md)) |
-| `skill` | each `skills:` entry resolves: in `.claude/skills/`, `~/.claude/skills/`, or as `<plugin>:<skill>` in the plugin cache of a plugin that is installed; Claude Code skips an unknown name without a word, so this line is where it shows | install it, enable its plugin, write it, or drop the entry |
-| `owners` | root `OWNERS` is a valid map, by the rules in [team-ownership.md](team-ownership.md) | `missing`: fix the map ([team-ownership.md](team-ownership.md)); `warn`: no `OWNERS`, as in a team made before the map; it does not fail the check: tell the user and propose the map |
-| `areas` | in an admin folder: each `AREAS` row's folder exists, is a repository, has agents and the board the row names; and no other admin, named in the area's `.local.admin.md`, lists it in its `AREAS` too | fix the row or build the team; `warn`: no row yet; `warn` on a folder: the text names the other admin, ask the user which one keeps the area ("An area under an admin" in [team-home.md](team-home.md)) |
-| `readonly` | agents ending in `-scout`, `-reviewer`, `-checker`, `-coordinator` carry `disallowedTools` naming Edit and Write | add the line |
-| `leaf` | agents ending in `-scout`, `-researcher`, `-reviewer`, `-test-writer`, `-doc-writer`, `-adr-auditor`, `-release-manager`, and the homelab's system agents: every `id` and `agent` name of `share/homelab/index.yaml` (read from the kit's copy) and the eight older suffixes (`-proxmox`, `-nas`, `-network`, `-backup`, `-containers`, `-dns`, `-monitoring`, `-home`), carry `Agent` in `disallowedTools`; a name outside the catalog (`<lab>-attic`) is not counted, yet carries it all the same | `warn` only: add it ([team-agents.md](team-agents.md)) |
-| `rules` | a file in `.claude/rules/` | write the project rules |
-| `settings` | `.claude/settings.json` (and `settings.local.json` when it exists) enables no plugin the team no longer uses | merge as above |
-| `guard` | the first committed, non-local ACK rule header's `settings_guard`: `public-push` requires the two `permissions.ask` forms; `none` requires no committed top-level `permissions.ask` or `permissions.deny` array; a header without it is a migration warning | `warn` only: add the missing public-push forms; for `none`, remove only former ACK entries and keep foreign permission entries ([more/team-guard.md](more/team-guard.md)); a legacy header gets `settings_guard=public-push` or `settings_guard=none` |
-| `board` | karr refs, or `BOARD.md` with the four headings | add what the text names |
-| `claude-md` | `CLAUDE.md` names every agent | add the name to the section |
-| `ack` | the ACK file ([ack-file.md](ack-file.md)): the one that counts, readable, nothing in it that looks like a key; `warn` when there is none (its file is `.ack.md`, the one to write), several, or a key-like line (its number, never the value) | write it at build item 6; several: ask which counts; a key-like line: take it out, and tell the user to replace that key at its provider |
-| `shared` | only when the ACK file says `Project: shared`: `CLAUDE.md` and every `*.md` and `*.json` under `.claude/` that git keeps or would add (outside a repository: all but `.claude/worktrees/`; never `.local.*`, `settings.local.json`, `skilletor.local.json`, `skilletor.lock.json`) name no home path of the user, no host of this machine or its `~/.ssh/config`, no private IPv4 address; one line per file, at its first hit | `warn` only: move that line to `.claude/rules/.local.<name>.md`, which git does not keep (Hazards above) |
-| `git` | a repository, and a remote | no remote: fine when the user chose "only on this computer". `missing` with "git cannot read the repository: <reason>": the reason (dubious ownership, a broken `.git`); tell the user, change nothing until they fixed it |
+What each line checks and what to do on `missing` or `warn`: [more/team-check.md](more/team-check.md).
 
 New agents start only in a new session (Claude Code reads agent files when a session starts); the hand-over says so ([using-the-team.md](using-the-team.md)).
