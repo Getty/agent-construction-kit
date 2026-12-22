@@ -262,6 +262,51 @@ class Catalogs(Sandbox):
                 if re.search(r"\scurl\b|^curl\b", v) and re.search(r"\s-[A-Za-z]*K\b|--config\b", v):
                     self.assertNotRegex(v, r"\s-[A-Za-z]*k[A-Za-z]*(?=\s)|--insecure", "-k beside a credential file")
 
+    def probe_paragraph(self, name):
+        m = re.search(r"\bprobe\s+\{unix, win\}:(.*?)(?=\bask\s)", self.header(name))
+        self.assertIsNotNone(m, "%s: header has no probe paragraph" % name)
+        return m.group(1)
+
+    def probes_by_group(self):
+        ids = dict((rid, []) for rid in self.all_rows("homelab"))
+        for rid, _, v in self.probes():
+            ids[rid].append(v)
+        _, texts = self.load("homelab")
+        return dict((n, [v for rid, vs in ids.items() for v in vs
+                         if re.search(r"(?m)^\s*(?:-\s+id:\s*)?%s:?\s*$" % re.escape(rid), texts[n])])
+                    for n in self.group_headers())
+
+    def test_c103_a_curl_k_probe_without_a_config_has_a_cacert_way_in_the_header(self):
+        grouped = self.probes_by_group()
+        self.assertEqual(set(v for vs in grouped.values() for v in vs),
+                         set(v for _, _, v in self.probes()), "every probe belongs to a group file")
+        for name, probes in sorted(grouped.items()):
+            bare = [v for v in probes
+                    if re.search(r"\bcurl\b", v)
+                    and re.search(r"\s(?:-[A-Za-z]*k[A-Za-z]*|--insecure)(?=\s)", v)
+                    and not re.search(r"\s-[A-Za-z]*K\b|--config\b", v)]
+            if bare:
+                with self.subTest(name):
+                    self.assertRegex(self.header(name), r"--cacert\s+<file>",
+                                     "%s has `curl -k` with no config (%s): the header says how such a probe "
+                                     "trusts a self-signed certificate" % (name, bare[0]))
+
+    def test_c103_the_header_of_a_mc_stat_probe_says_it_names_metadata(self):
+        hit = [n for n, probes in sorted(self.probes_by_group().items())
+               if any(re.search(r"\bmc\s+stat\b", v) for v in probes)]
+        self.assertEqual(hit, ["storage.yaml"], "minio's probe is `mc stat` of one object")
+        for name in hit:
+            self.assertRegex(self.probe_paragraph(name), r"(?i)\bmetadata\b",
+                             "%s: a probe prints one object's metadata, not only names or a version" % name)
+
+    def test_c104_no_probe_targets_this_machine(self):
+        # the probe is run from here; inside `ssh <host> ...` localhost is that host
+        for rid, k, v in self.probes():
+            if v.startswith("ssh "):
+                continue
+            with self.subTest("%s.%s" % (rid, k)):
+                self.assertNotRegex(v, r"(?i)://(?:localhost|127\.0\.0\.1)\b", "reaches nothing on a remote host: " + v)
+
     def test_wsl_ask_covers_unregister_for_powershell_too(self):
         ask = self.all_rows("homelab")["wsl"]["ask"]
         self.assertTrue(any(re.match(r"PowerShell\(wsl\.exe\s+--unregister", a) for a in ask), ask)

@@ -74,7 +74,7 @@ collections:
     install:
       add: https://github.com/coreyhaines31/marketingskills/tree/7f27586ad939437a79600c5643278073cdbc089d
       path: [skills/product-marketing, skills/copywriting, skills/copy-editing, skills/content-strategy, skills/social, skills/launch, skills/pricing, skills/cro, skills/seo-audit, skills/emails, skills/customer-research, skills/competitor-profiling]
-    plugin: "all 53 skills as one plugin, nothing more: /plugin marketplace add coreyhaines31/marketingskills, /plugin install marketing-skills@marketingskills; Codex: codex plugin marketplace add coreyhaines31/marketingskills"
+    plugin: "all 53 skills as one plugin, nothing more: /plugin marketplace add https://github.com/coreyhaines31/marketingskills.git, /plugin install marketing-skills@marketingskills; Codex: codex plugin marketplace add coreyhaines31/marketingskills"
     risks:
       - "scripts only in conversion-tracking and reverse-engineer-marketing (fetches outside pages); neither is listed"
       - "the README advertises partner tools, and some skills point at CLIs under tools/ that skilletor does not bring"
@@ -103,7 +103,7 @@ collections:
     install:
       add: https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef
       path: [pm-product-strategy/skills/product-strategy, pm-product-strategy/skills/value-proposition, pm-product-discovery/skills/opportunity-solution-tree, pm-product-discovery/skills/interview-script, pm-product-discovery/skills/summarize-interview, pm-market-research/skills/user-personas, pm-product-discovery/skills/prioritize-features, pm-execution/skills/prioritization-frameworks, pm-execution/skills/create-prd, pm-execution/skills/pre-mortem, pm-go-to-market/skills/gtm-strategy, pm-go-to-market/skills/ideal-customer-profile]
-    plugin: "nine plugins that add commands (guided flows such as /discover; they do not run on Codex): /plugin marketplace add phuryn/pm-skills, /plugin install <plugin>@pm-skills; Codex: codex plugin marketplace add phuryn/pm-skills"
+    plugin: "nine plugins that add commands (guided flows such as /discover; they do not run on Codex): /plugin marketplace add https://github.com/phuryn/pm-skills.git, /plugin install <plugin>@pm-skills; Codex: codex plugin marketplace add phuryn/pm-skills"
     risks:
       - "no scripts, hooks or MCP in the skills; with skilletor the guided commands stay out, the skills work alone"
       - "last change 2026-11-08: check that it is still kept"
@@ -215,7 +215,7 @@ collections:
     install:
       add: https://github.com/obsidianmd/obsidian-skills/tree/9c9560a870fd490b0e1a847f2c8401a50e2d931d
       path: [plugins/obsidian/skills/obsidian-markdown, plugins/obsidian/skills/obsidian-bases, plugins/obsidian/skills/json-canvas, plugins/obsidian/skills/obsidian-cli, plugins/obsidian/skills/defuddle]
-    plugin: "the same seven skills as one plugin, nothing more: /plugin marketplace add obsidianmd/obsidian-skills, /plugin install obsidian@obsidian-skills; Codex: codex plugin marketplace add obsidianmd/obsidian-skills; Hermes: hermes plugins install obsidian"
+    plugin: "the same seven skills as one plugin, nothing more: /plugin marketplace add https://github.com/obsidianmd/obsidian-skills.git, /plugin install obsidian@obsidian-skills; Codex: codex plugin marketplace add obsidianmd/obsidian-skills; Hermes: hermes plugins install obsidian"
     risks:
       - "defuddle (and the unlisted knap and obsidian-headless) offer to install an npm package after a --help check: that install is a yes of its own"
       - "obsidian-cli needs the Obsidian desktop app running"
@@ -238,7 +238,7 @@ collections:
     install:
       add: https://github.com/deanpeters/Product-Manager-Skills/tree/476ae12917b8e77609eb956bcc2203a4e4ec857d
       path: [skills/problem-statement, skills/problem-framing-canvas, skills/user-story-splitting, skills/user-story-mapping, skills/press-release, skills/lean-ux-canvas, skills/pol-probe, skills/voice-of-customer-miner, skills/prioritization-advisor, skills/workshop-facilitation]
-    plugin: "six commands and lifecycle bundles that copy the skills: /plugin marketplace add deanpeters/Product-Manager-Skills, /plugin install product-manager-skills@pm-skills (its marketplace has the same name, pm-skills, as that of phuryn/pm-skills)"
+    plugin: "six commands and lifecycle bundles that copy the skills: /plugin marketplace add https://github.com/deanpeters/Product-Manager-Skills.git, /plugin install product-manager-skills@pm-skills (its marketplace has the same name, pm-skills, as that of phuryn/pm-skills)"
     risks:
       - "the licence is non-commercial and share-alike: tell the user before the yes; a copy passed on keeps the licence and the credit"
       - "10 to 25 times larger per skill than pm-skills (130 to 940 lines); it adds what pm-skills lacks, pm-skills stays the base"
@@ -265,7 +265,7 @@ collections:
     install:
       add: https://github.com/alirezarezvani/claude-skills/tree/40b19f35dbeb989f87fae219f700cbc7af635a61
       path: [business-operations/skills/process-mapper, business-operations/skills/knowledge-ops, business-operations/skills/vendor-management, business-operations/skills/capacity-planner, finance/skills/month-end-close, finance/business-investment-advisor/skills/business-investment-advisor, c-level-advisor/executive-mentor/skills/challenge, c-level-advisor/executive-mentor/skills/hard-call, c-level-advisor/executive-mentor/skills/postmortem, c-level-advisor/skills/company-os, compliance-os/skills/gdpr-audit-prep, compliance-os/skills/ai-act-readiness, project-management/skills/meeting-analyzer, business-growth/skills/contract-and-proposal-writer]
-    plugin: "121 plugins with slash commands, agents, a UserPromptSubmit hook in several (hooks/skill_router.py, writes a status file per session) and MCP servers (project-management: remote Atlassian; the root: tessl): hook and MCP only with a yes of their own; /plugin marketplace add alirezarezvani/claude-skills, /plugin install <plugin>@claude-code-skills"
+    plugin: "121 plugins with slash commands, agents, a UserPromptSubmit hook in several (hooks/skill_router.py, writes a status file per session) and MCP servers (project-management: remote Atlassian; the root: tessl): hook and MCP only with a yes of their own; /plugin marketplace add https://github.com/alirezarezvani/claude-skills.git, /plugin install <plugin>@claude-code-skills"
     risks:
       - "a doubled tree: copies sit in <domain>/<skill>/skills/ (month-end-close twice); never set path to the root or a domain, the fourteen paths pick one copy each"
       - "scripts in 5 of the 14 listed (process-mapper, knowledge-ops, vendor-management, capacity-planner, month-end-close): standard library only, no network, they write a file when given --output; without Python the skill is read as text"
@@ -298,7 +298,7 @@ collections:
     install:
       add: https://github.com/wondelai/skills/tree/436074a61568d7805e94607bdedec4a73784a6da
       path: [mom-test, continuous-discovery, jobs-to-be-done, lean-startup, good-strategy-bad-strategy, obviously-awesome, storybrand-messaging, monetizing-innovation, negotiation, traction-eos, high-output-management, design-sprint]
-    plugin: "ten plugins of the same skill folders, nothing more: /plugin marketplace add wondelai/skills, /plugin install <plugin>@wondelai-skills"
+    plugin: "ten plugins of the same skill folders, nothing more: /plugin marketplace add https://github.com/wondelai/skills.git, /plugin install <plugin>@wondelai-skills"
     risks:
       - "Amazon affiliate links (tag wondelai00-20) in the README and in every listed SKILL.md: the maintainer earns on them; the skills name them as sources and do not open them"
       - "whether a summary copies book text was not checked"
@@ -329,7 +329,7 @@ collections:
     install:
       add: https://github.com/jtydhr88/screenwriting-skills/tree/81110874ee98d4415f86efb8310e06b0e778e2d9
       path: [plugins/screenwriting/skills/sw-workflow, plugins/screenwriting/skills/sw-story-structure, plugins/screenwriting/skills/sw-character-conflict, plugins/screenwriting/skills/sw-scene-craft, plugins/screenwriting/skills/sw-dialogue]
-    plugin: "all 27 skills as one plugin, nothing more: /plugin marketplace add jtydhr88/screenwriting-skills, /plugin install screenwriting@screenwriting-skills; Codex: codex plugin marketplace add jtydhr88/screenwriting-skills"
+    plugin: "all 27 skills as one plugin, nothing more: /plugin marketplace add https://github.com/jtydhr88/screenwriting-skills.git, /plugin install screenwriting@screenwriting-skills; Codex: codex plugin marketplace add jtydhr88/screenwriting-skills"
     risks:
       - "body in Chinese; the user cannot read what the agent is told (the descriptions are English, the skill answers in the user's language)"
       - "sw-workflow holds the term table the others point at (../sw-workflow/terms.md): bind it with any of them"
@@ -351,7 +351,7 @@ collections:
     install:
       add: https://github.com/JimLiu/baoyu-skills/tree/bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c
       path: [skills/baoyu-comic]
-    plugin: "all 22 skills as one plugin: /plugin marketplace add JimLiu/baoyu-skills, /plugin install baoyu-skills@baoyu-skills"
+    plugin: "all 22 skills as one plugin: /plugin marketplace add https://github.com/JimLiu/baoyu-skills.git, /plugin install baoyu-skills@baoyu-skills"
     risks:
       - "baoyu-comic draws no pictures itself: it needs the host's image tool (Codex imagegen) or an image key of the user (baoyu-image-gen, 353 kB, twelve providers); cost, the text and the reference pictures go to that provider; without a backend the skill says it cannot go on"
       - "its own bun or npx scripts, not getty-bun (merge-to-pdf.ts; baoyu-image-gen): a second runtime on the machine"
@@ -386,7 +386,7 @@ collections:
     install:
       add: https://github.com/adriendelmas/pattern-making-skill/tree/3d40085b8aabec6c981aae05cca5f68edc2a7ab2
       path: [skills/pattern-making]
-    plugin: "the same one skill as a plugin, nothing more: /plugin marketplace add adriendelmas/pattern-making-skill, /plugin install pattern-making@pattern-making-skill"
+    plugin: "the same one skill as a plugin, nothing more: /plugin marketplace add https://github.com/adriendelmas/pattern-making-skill.git, /plugin install pattern-making@pattern-making-skill"
     risks:
       - "needs Python 3.9 or later: the skill refuses to calculate without its scripts (standard library, local, no network)"
       - "2.4 MB, 626 Markdown files of knowledge that the README itself calls mostly unchecked against real patterns"

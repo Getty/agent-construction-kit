@@ -55,6 +55,13 @@ class SuperpowersSourceTest(unittest.TestCase):
                     hits.append("%s:%d: %s" % (p.relative_to(ROOT), n, line.strip()[:120]))
         self.assertEqual(hits, [], "short form `marketplace add anthropics/` in:\n" + "\n".join(hits))
 
+    def test_c71_the_skill_index_names_every_claude_marketplace_by_its_address(self):
+        # `/plugin marketplace add owner/repo`, third-party collections too, tries SSH first
+        text = (ROOT / "share" / "skill-index.yaml").read_text(encoding="utf-8")
+        hits = ["%d: %s" % (n, m.group(0)) for n, line in enumerate(text.splitlines(), 1)
+                for m in re.finditer(r"/plugin\s+marketplace\s+add\s+(?!https://)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", line)]
+        self.assertEqual(hits, [], "short form in share/skill-index.yaml:\n" + "\n".join(hits))
+
     def test_the_changes_next_section_does_not_use_the_short_form(self):
         hits = ["Changes:%d: %s" % (n, l.strip()) for n, l in
                 next_section((ROOT / "Changes").read_text(encoding="utf-8"))

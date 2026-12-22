@@ -16,13 +16,16 @@
 #           (a socket proxy, a dry run, read-only commands by rule, a role the user makes)
 # damage    what a wrong move breaks, one sentence
 # probe     {unix, win}: the one reading command for the second look after the user's yes
-#           for that host; it lists names or a version, never a config or a secret; $NAME
+#           for that host; it lists names or a version, or prints the metadata of the one
+#           object the user names (minio: mc stat), never a config or a secret; $NAME
 #           is an environment variable the user fills, never a value written here, but a $
 #           inside single quotes is literal ('$SYS/broker/version' is an MQTT topic); no
 #           secret stands in argv: curl reads it from the config file the user names in
 #           $<SYSTEM>_CURL_CONFIG (-K; lines header = "..." or user = "..."), other tools
 #           from their own file; never -k beside a credential: a self-signed certificate
-#           goes into the same curl config as cacert = "<file>"
+#           goes into the same curl config as cacert = "<file>"; a probe without a
+#           credential has no config and may carry -k: to trust the certificate instead,
+#           put --cacert <file> in the place of -k
 # ask       permission patterns for what destroys the system ("Systems the agents reach" in
 #           more/team-guard.md), up to five: Bash(...) for a shell command, PowerShell(...)
 #           for a cmdlet or a command typed in PowerShell, both accepted; empty where the

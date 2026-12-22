@@ -72,8 +72,9 @@ can write there; none is wired to the AI, the user brings single entries in as c
   installs it on the user's yes before it builds a team. Skill text and presets treat it as
   there once Step 1 has run, mattpocock-skills only as an extra. `claude-plugins-official`
   (and any `anthropics/` marketplace) is always added by its https URL, never by the
-  `owner/repo` short form, which tries SSH first; the other collections in
-  `share/skill-index.yaml` still use the short form (c71).
+  `owner/repo` short form, which tries SSH first; so are the other collections in
+  `share/skill-index.yaml` (c71; only its `codex plugin marketplace add` lines keep the
+  short form).
 - In the bash shims and in tests that call tools: only tools and flags common to GNU, BSD
   (macOS) and Git for Windows, since all of them work on Linux and a Linux run stays green: never `stat`, `readlink -f`, `realpath`,
   `sed -i`, `date -d`, `grep -P`, `/dev/tcp`, `mktemp` with a switch other than `-d`.
