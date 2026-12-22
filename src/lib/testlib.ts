@@ -5,6 +5,25 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Env } from "./env.ts";
 
+// The sandboxes not removed yet: an interrupted `bun test` runs no afterAll.
+const live = new Set<Sandbox>();
+let watching = false;
+
+function watchSignals(): void {
+  if (watching) return;
+  watching = true;
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    const onSignal = (): void => {
+      for (const sb of [...live]) sb.cleanup();
+      // where the code under test listens too, it decides how the process ends
+      if (process.listenerCount(signal) > 1) return;
+      process.off(signal, onSignal);
+      process.kill(process.pid, signal);
+    };
+    process.on(signal, onSignal);
+  }
+}
+
 export class Sandbox {
   readonly root: string;
   readonly home: string;
@@ -17,6 +36,8 @@ export class Sandbox {
     this.bin = join(this.root, "fakebin");
     mkdirSync(this.home, { recursive: true });
     mkdirSync(this.bin, { recursive: true });
+    live.add(this);
+    watchSignals();
   }
 
   /** A clean environment: the sandbox HOME, PATH = the fake bin only plus the system's, no ACK_*, XDG_*, ANTHROPIC_*. */
@@ -40,5 +61,6 @@ export class Sandbox {
 
   cleanup(): void {
     rmSync(this.root, { recursive: true, force: true });
+    live.delete(this);
   }
 }

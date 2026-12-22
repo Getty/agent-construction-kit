@@ -1,9 +1,14 @@
+import atexit
 import os
 import re
 import pathlib
 import shutil
+import signal
+import stat
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -26,13 +31,57 @@ def sandbox_env(home, fakebin):
     return env
 
 
+# The sandboxes not removed yet: a run that is interrupted never gets to its cleanups.
+_LIVE = set()
+
+
+def remove_sandbox(root):
+    """Remove a sandbox, read-only entries included; say on stderr when something stays."""
+    shutil.rmtree(root, True)
+    if os.path.lexists(root):
+        def writable(path):
+            if not os.path.islink(path):     # getty/runtimes links to the real folder
+                try:
+                    os.chmod(path, os.stat(path).st_mode | stat.S_IRWXU)
+                except OSError:
+                    pass
+        writable(root)
+        for d, dirs, files in os.walk(root):
+            for name in dirs + files:
+                writable(os.path.join(d, name))
+        shutil.rmtree(root, True)
+    if os.path.lexists(root):
+        sys.stderr.write("\nsandbox not removed: %s\n" % root)
+    else:
+        _LIVE.discard(root)
+
+
+def _remove_live():
+    for root in list(_LIVE):
+        remove_sandbox(root)
+
+
+def _remove_and_die(signum, frame):
+    signal.signal(signum, signal.SIG_DFL)
+    _remove_live()
+    os.kill(os.getpid(), signum)
+
+
+atexit.register(_remove_live)     # also after Ctrl-C
+if os.name != "nt" and threading.current_thread() is threading.main_thread():
+    for _sig in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(_sig) == signal.SIG_DFL:
+            signal.signal(_sig, _remove_and_die)
+
+
 class Sandbox(unittest.TestCase):
     """Fresh HOME (with a space in its name) and a fakebin dir in front of PATH."""
 
     def setUp(self):
         # realpath: on Windows the long name (runneradmin, not RUNNER~1), the one git and the port print
         self.root = pathlib.Path(os.path.realpath(tempfile.mkdtemp(prefix="ack-test-")))
-        self.addCleanup(shutil.rmtree, str(self.root), True)
+        _LIVE.add(str(self.root))
+        self.addCleanup(remove_sandbox, str(self.root))
         self.home = self.root / "home dir"
         self.fakebin = self.root / "fakebin"
         self.home.mkdir()
