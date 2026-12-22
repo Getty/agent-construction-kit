@@ -359,6 +359,11 @@ class SkillTest(Sandbox):
             "stderr `loginctl enable-linger <user>` (Linux) | linger is off: the timer runs only while the "
             "user is logged in. Name the command: they run it themselves in a terminal if the update should "
             "run while they are logged out. Never run it yourself")
+        # run from the stable copy itself, the copy line says `kept`, and the script prints it
+        has(six, "machine.md step 6",
+            "`copy<TAB>written<TAB><dir>` (or `kept`, when run from the copy itself)")
+        self.assertIn("`copy\\tkept\\t${dest}: this run is the copy itself`",
+                      read(ROOT / "src" / "cmd" / "upgrade.ts"))
         # no scheduler: no schedule, and the command for a run by hand
         has(six, "machine.md step 6",
             "exit 3: `schedule<TAB>no-method<TAB><reason>`, then `manual<TAB><command>` | nothing scheduled: "
@@ -369,6 +374,9 @@ class SkillTest(Sandbox):
         has(six, "machine.md step 6",
             "`claude auth`: the login has lapsed or expires within days; the user signs in again (`/login` in Claude Code)",
             "a step failed: name it with the date and the log's path")
+        # c111: a schedule that never ran is not "nothing to do" once the doctor warns
+        has(six, "machine.md step 6",
+            "it has not run yet; nothing to do, unless `ack-doctor` warns on its `upgrade` line")
         # removing: on their word, the log stays
         has(six, "machine.md step 6", "Removing it, on the user's word: `ack-machine upgrade --remove`",
             "the log stays")
@@ -494,7 +502,8 @@ class SkillTest(Sandbox):
             r = self.run_cmd("bash", str(ROOT / "bin" / name), *args)
             for m in re.finditer(r"usage: %s ([^\n]*)" % re.escape(name), r.stdout + r.stderr):
                 for part in m.group(1).split("|"):
-                    w = re.match(r"\s*\[?([a-z][a-z-]*)", part)
+                    # a later form may repeat the script's name (c106): the subcommand follows it
+                    w = re.match(r"\s*(?:%s\s+)?\[?([a-z][a-z-]*)" % re.escape(name), part)
                     if w:
                         subs.add(w.group(1))
             if subs:
@@ -655,7 +664,7 @@ class SkillTest(Sandbox):
         text = read(MACHINE_REFS / "openai-proxy.md")
         self.assertTrue("check-slots" in text)
         for word in ("largest", "step above"):     # the shipped slots are the authority
-            self.assertFalse(word in text, "openai-proxy.md ranks models: %r" % word)
+            self.assertFalse(word in squash(text), "openai-proxy.md ranks models: %r" % word)
 
     def test_no_getty_specifics(self):
         # the public marketplace, plugin ids and repo URLs are fine, and
@@ -682,8 +691,8 @@ class SkillTest(Sandbox):
                 self.assertFalse(re.search(bad, low), "%s contains %r" % (p.relative_to(ROOT), bad))
 
     def skill_reuse_text(self):
-        return "\n".join(read(REFS / name) for name in
-                         ("team-analysis.md", "team-agents.md", "using-the-team.md"))
+        return squash("\n".join(read(REFS / name) for name in
+                                ("team-analysis.md", "team-agents.md", "using-the-team.md")))
 
     def test_skill_reuse_guidance_discovers_and_loads_available_skills(self):
         text = self.skill_reuse_text()
@@ -916,7 +925,7 @@ class SkillTest(Sandbox):
     def test_owners_reference_is_the_single_path_authority(self):
         ownership = REFS / "team-ownership.md"
         self.assertTrue(ownership.is_file(), "team-ownership.md is required for OWNERS")
-        text = read(ownership)
+        text = squash(read(ownership))
         for words in ("`OWNERS`", "`<path><TAB><owner>`", "exact", "longest", "directory",
                       "no implicit", "`main`", "planned"):
             self.assertIn(words, text)
@@ -930,8 +939,19 @@ class SkillTest(Sandbox):
     def test_kit_owner_command_stays_out_of_project_texts(self):
         # Regression: the kit is a setup tool; its `ack-team owner` must not travel into the
         # texts that become a project's own rules, agents and ownership map.
-        for name in ("team-rules.md", "team-agents.md", "team-ownership.md", "team-analysis.md"):
-            self.assertNotIn("ack-team owner", read(REFS / name), name)
+        refs = sorted(REFS.rglob("*.md"))
+        self.assertIn(REFS / "team-rules.md", refs)
+        for path in refs:
+            self.assertNotIn("ack-team owner", squash(read(path)), path.name)
+
+    def test_project_texts_look_owners_up_by_exact_row_then_longest_directory_row(self):
+        # c56, c57 (mutation per file: drop the lookup, "exact", "longest", or that only rows
+        # ending in `/` are directories)
+        rules = read(REFS / "team-rules.md").partition("\n## Check and commits")[2].partition("\n## ")[0]
+        for name, text in (("team-rules.md", rules), ("team-agents.md", read(REFS / "team-agents.md"))):
+            self.assertRegex(squash(text), r"look up [^.()]{0,60}\bpaths? in `OWNERS` \(an exact row wins, "
+                                           r"else the longest row ending in `/`: only those are "
+                                           r"directories\)", name)
 
     def test_family_coordination_skill_is_built_for_a_selected_family(self):
         family = read(REFS / "team-family.md")
@@ -944,7 +964,7 @@ class SkillTest(Sandbox):
                                  r"<family>-coordination")
         self.assertRegex(build, r"(?is)(?:build|write|create).{0,120}"
                                 r"<family>-coordination")
-        self.assertRegex(family, r"(?is)(?:each|every).{0,100}"
+        self.assertRegex(squash(family), r"(?is)(?:each|every).{0,100}"
                                  r"(?:member|repository).{0,180}"
                                  r"skilletor install <family>-coordination")
         self.assertRegex(coordinator, r"(?is)(?:accepted|select).{0,100}"
@@ -959,7 +979,7 @@ class SkillTest(Sandbox):
                             read(REFS / "team-agents.md"), re.S | re.M).group(1)
         self.assertNotRegex(routing, r"(?is)unruled.{0,120}"
                                      r"(?:configuration|docs).{0,120}main")
-        self.assertNotIn("mapped to `main`", routing)
+        self.assertNotIn("mapped to `main`", squash(routing))
         self.assertRegex(routing, r"(?is)(?:configuration|docs).{0,120}"
                                   r"(?:selected|specialist|owner).{0,120}OWNERS")
         self.assertRegex(routing, r"(?is)(?:main|coordinator).{0,120}"
@@ -1078,6 +1098,7 @@ class SkillTest(Sandbox):
         self.assertEqual(self._sentences_naming_print_runs_and_headless(), [])
 
     def test_the_template_holds_print_runs_next_to_headless_off(self):
+        # a guard, not a red test of c130: the text of 9e506b3 passed it already
         text = read(REFS / "team-rules.md")
         block = re.search(r"^```markdown\n(<!-- ack:.*?)^```", text, re.S | re.M).group(1)
         header = re.match(r"<!-- ack: ([^>]*?) -->", block).group(1)
@@ -1184,14 +1205,15 @@ class SkillTest(Sandbox):
             self.assertIn(words, use)
         example = "\n".join(l for l in read(REFS / "using-the-team.md").splitlines()
                             if l.startswith(">"))
-        self.assertIn("Remote Control", example, "the example hand-over offers no Remote Control")
+        self.assertIn("Remote Control", squash(example), "the example hand-over offers no Remote Control")
         self.assertNotIn("close this session", use)
         for hub in ("Start Claude always in `admin`; it steers the others.",
                     "Start directly in `developer` only to talk with it alone;"):
             self.assertIn("With a hub: \"" + hub, use)
         self.assertNotIn("never say these sentences", use)
         self.assertNotIn("On Linux or macOS such a team", use)
-        self.assertIn("every platform", use)
+        self.assertIn("can set up an assistant that holds a card for this computer's care, on every "
+                      "platform", use)
 
     def test_what_leaves_the_machine_is_said_before_the_yes(self):
         def flat(name):
@@ -1218,7 +1240,7 @@ class SkillTest(Sandbox):
                         "was chosen." in " ".join(karr[0].split()), "the karr rules section")
         for name in TEAM_REFS:     # pushes follow the project rules, and those say which
             for words in ("never uploads", "Never pushes", "headless` defaults to `on"):
-                self.assertNotIn(words, read(REFS / name), "%s: %r" % (name, words))
+                self.assertNotIn(words, squash(read(REFS / name)), "%s: %r" % (name, words))
         committer = "\n".join(read(REFS / name) for name in
                              ("team-analysis.md", "team-agents.md", "team-rules.md"))
         self.assertRegex(committer, r"(?is)(?:committer|commit).{0,160}"
@@ -1280,8 +1302,11 @@ class SkillTest(Sandbox):
         self.assertTrue(any(r[1].startswith("+") for r in rows), "no + row in the example")
         for words in ("cannot check; I left that line out.", "the replacing rows together "
                       "replace, then the `+` rows add", "`sources`, `bundles` and `provider`",
-                      "`AREAS` row", "`<family>-coordination`"):
+                      "`<family>-coordination`"):
             self.assertIn(words, flat)
+        hub = re.search(r" - `hub`: (.*?) - a `signal` kind", squash(read(REFS / "more" / "preset-format.md")))
+        self.assertIsNotNone(hub, "preset-format.md: no `hub` condition line")
+        self.assertIn("met for a team with an `AREAS` row", hub.group(1))
         self.assertNotIn("never met in this version", flat)
         provider = [row[3] for _, row in tables(text, "Key") if spans(row[0]) == ["provider"]]
         self.assertTrue(provider and "installs none" in provider[0] and "`absent`" in provider[0])
@@ -1499,7 +1524,7 @@ class SkillTest(Sandbox):
         template = [b for b in FENCE.findall(rules) if "<!-- ack:" in b][0]
         outside = template.partition("## Outside input")[2].partition("## ")[0]
         self.assertIn("`publish-gate`", outside)
-        self.assertNotIn("Public trackers", outside)
+        self.assertNotIn("Public trackers", squash(outside))
         flat_rules = " ".join(rules.split())
         for words in ('"Every report names the platforms that ran."',
                       "leaves one line in `CLAUDE.md` pointing to the rules file"):
@@ -1550,7 +1575,7 @@ class SkillTest(Sandbox):
 
     def test_hub_mode_is_entered_before_an_existing_team_is_read(self):
         text = read(SKILL)
-        step = re.search(r"^## Step 2:.*?(?=^## |\Z)", text, re.S | re.M).group(0)
+        step = squash(re.search(r"^## Step 2:.*?(?=^## |\Z)", text, re.S | re.M).group(0))
         self.assertIn("hub mode", step)
         self.assertIn("Agents exist", step)
         self.assertLess(step.index("hub mode"), step.index("Agents exist"),
@@ -1640,7 +1665,9 @@ class SkillTest(Sandbox):
         # crosscheck fix 2: which topic each `signal` kind points at sits with the survey's lines
         built = home.partition("## What is built, what becomes a proposal")[2].partition(" ## ")[0]
         self.assertIn("[survey-lines.md](survey-lines.md)", built)
-        kinds = squash(read(REFS / "survey-lines.md"))
+        para = re.search(r"^A `signal` kind points at .*?(?=\n\n)", read(REFS / "survey-lines.md"), re.S | re.M)
+        self.assertIsNotNone(para, "survey-lines.md: no paragraph that places the `signal` kinds")
+        kinds = squash(para.group(0))
         self.assertIn("never one team over all", kinds)
         for kind in ("operations", "content", "machine", "fleet", "pipeline"):
             self.assertIn("`%s`" % kind, kinds, "survey-lines.md: the kind %s is not placed" % kind)
@@ -1653,6 +1680,36 @@ class SkillTest(Sandbox):
         home = squash(read(REFS / "team-home.md"))
         for words in ("<topic>-developer", "<topic>-admin"):
             self.assertIn(words, home)
+
+    def test_an_areas_row_needs_a_team_and_the_kit_installs_no_session_tools(self):
+        # c54 (mutation: allow a row for a proposal, or let the kit install the session tools)
+        admin = squash(read(REFS / "kind-admin.md"))
+        self.assertIn("A row exists only for a folder that has a team: one the home start built, or an "
+                      "existing team the user chose to steer. Proposals are cards, never rows.", admin)
+        self.assertIn("Only when this session has Claude Code's own tools for local sessions (list them, "
+                      "send one a message); the kit installs none.", admin)
+
+    def test_hub_mode_reads_nothing_of_home_before_the_yes_and_pushes_only_to_a_made_copy(self):
+        # c54 (mutation: drop the read guard, or let build item 10 push before the copy exists)
+        def part(heading):
+            return squash(read(REFS / "team-home.md").partition("\n## " + heading)[2].partition("\n## ")[0])
+        self.assertIn("Before the survey's yes nothing of it is read, not even `README*` or `CLAUDE.md`, "
+                      "and `ack-repo accounts` does not run.", part("When hub mode runs"))
+        self.assertIn("A repository without a `remote` line, new or not, gets the second copy chosen "
+                      "([team-second-copy.md](team-second-copy.md)) before build item 10 pushes: never a "
+                      "push to a remote nobody made.", part("The build and the hand-over"))
+
+    def test_an_areas_warn_is_an_assistant_that_steers_nothing_yet(self):
+        # c73 (mutation: drop the explanation after "no row yet")
+        check = squash(read(REFS / "kind-admin.md").partition("\n## The check")[2].partition("\n## ")[0])
+        self.assertIn("`areas<TAB>warn<TAB>AREAS`: no row yet, only its `#` line: an assistant beside a "
+                      "clear admin steers nothing yet.", check)
+
+    def test_the_hand_over_proposes_an_admin_only_when_none_steers_the_folder(self):
+        # c53 (mutation: drop the condition on the home start's proposal)
+        use = squash(read(REFS / "using-the-team.md"))
+        self.assertIn("or the user asked about their machines or services, and no admin steers this folder "
+                      "(no `.claude/rules/.local.admin.md`): \"Type `/agent-setup` in your home folder", use)
 
     def test_the_admin_reference_is_what_the_check_checks(self):
         raw = read(REFS / "kind-admin.md")
@@ -1902,6 +1959,10 @@ class SkillTest(Sandbox):
         item = squash(hub.group(1)) if hub else ""
         self.assertIn("management hub", item)
         self.assertIn("Done", item, "docs/status.md: the roadmap's hub item is not marked Done")
+        # c54: what is not built is still named (mutation: drop either kind from "Still to come")
+        to_come = item.partition("Still to come:")[2].partition("Until then")[0]
+        for words in ("`pipeline`", "a lead over several projects on one topic"):
+            self.assertIn(words, to_come, "docs/status.md: the roadmap does not name %r as to come" % words)
         # the command list names ack-survey with an output line (mutation: drop the entry or its fence)
         commands = doc_section(DOC["commands"], "The commands")
         entry = re.search(r"^- `ack-survey`(.*?)(?=^- |\Z)", commands, re.S | re.M)
@@ -2112,14 +2173,41 @@ class SkillTest(Sandbox):
         text = squash(read(SKILL))
         step0 = squash(re.search(r"^## Step 0:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
         self.assertIn("Run `ack-doctor --setup`", step0)
-        self.assertNotIn("Run `ack-doctor`", text)      # the plain call is gone
+        # the plain call is gone, in the references too
+        plain = re.compile(r"(?i)\b(?:run|then|call)\s+`ack-doctor`")
+        self.assertNotRegex(text, plain)
+        refs = sorted(REFS.rglob("*.md"))
+        self.assertTrue(refs, "no references found")
+        for f in refs:
+            self.assertNotRegex(squash(read(f)), plain, f.name)
+
+    @staticmethod
+    def keeps_other_hosts_out(text):
+        """True when one sentence of TEXT speaks of the current or another host and says the
+        other hosts are not repaired here (or are `/agent-machine`'s)."""
+        hosts = re.compile(r"(?i)\bcurrent[- ]host|\bother[- ]hosts?\b|\banother host\b")
+        left = re.compile(r"(?i)\b(?:never|not)\b(?:\s+[\w-]+){0,3}?\s+(?:repair|fix)(?:ed|es|ing)?\b"
+                          r"|\bno repairs?\b|`/agent-machine`")
+        return any(hosts.search(s) and left.search(s) for s in re.split(r"(?<=[.!?])\s+", text))
+
+    def test_the_other_host_sentence_check_takes_one_sentence_and_misses_a_lost_idea(self):
+        for text in (
+                "Other-host findings do not block this setup and are never repaired here.",
+                "Only the current host's prerequisites count; other hosts are `/agent-machine`'s business.",
+                "Other hosts' findings do not block this setup and are not repaired here."):
+            self.assertTrue(self.keeps_other_hosts_out(text), text)
+        for text in (
+                "Only the current host's prerequisites are setup prerequisites.",
+                "Findings of other hosts block this setup and are repaired here.",
+                "Say what the doctor found. Never repair a key file."):
+            self.assertFalse(self.keeps_other_hosts_out(text), text)
 
     def test_setup_keeps_other_hosts_out_of_prerequisites_and_handoff(self):
         # Mutations: treat every doctor finding as a setup prerequisite, repair another host,
         # make the host rule Claude-only, or replace the final handoff with a repair question.
         step0 = squash(re.search(r"^## Step 0:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
-        self.assertIn("Only the current host's prerequisites are setup prerequisites.", step0)
-        self.assertIn("Other-host findings do not block this setup and are never repaired here.", step0)
+        self.assertTrue(self.keeps_other_hosts_out(step0),
+                        "Step 0 does not say that other hosts are left alone")
         step1 = squash(re.search(r"^## Step 1:.*?\n(.*?)(?=^## )", read(SKILL), re.S | re.M).group(1))
         self.assertIn("On every supported host, `/agent-setup` uses only that current host's prerequisites.",
                       step1)
@@ -2252,7 +2340,7 @@ class SkillTest(Sandbox):
     def test_no_text_offers_claude_with_danger(self):
         # Getty 2026-12-06: no starter that skips every permission question is offered any more
         for doc in docs() + user_docs():
-            text = read(doc)
+            text = squash(read(doc))
             for words in ("claude_with_danger", "install danger", "`danger`"):
                 self.assertNotIn(words, text, "%s: %r" % (doc.name, words))
 
@@ -2327,7 +2415,7 @@ class SkillTest(Sandbox):
             self.assertRegex(text, r"about five.{0,80}\(a hint, never a limit\)", name)
         self.assertIn("never one agent for the whole lab", squash(read(REFS / "topics" / "homelab.md")))
         for doc in skill_docs("agent-setup"):
-            self.assertNotIn("As little as possible", read(doc), doc.name)
+            self.assertNotIn("As little as possible", squash(read(doc)), doc.name)
 
     def test_files_left_out_are_named_in_plan_and_hand_over(self):
         # Fable M8: media, archives and big files have no undo
@@ -2407,7 +2495,7 @@ class SkillTest(Sandbox):
     def test_skilletor_needs_no_node(self):
         # Fable M23: skilletor runs on getty-bun
         for doc in user_docs() + [MACHINE, REFS / "using-the-team.md"]:
-            self.assertNotRegex(read(doc), r"Node\.js 18", doc.name)
+            self.assertNotRegex(squash(read(doc)), r"Node\.js 18", doc.name)
 
     def test_the_readme_starts_with_a_screen_for_everyone(self):
         # Codex 16, Fable M22, M15, L11, L13; c74 replaced the "## At a glance" block (a claim about
@@ -2476,8 +2564,9 @@ class SkillTest(Sandbox):
         self.assertIn("Never edit or commit in an area's folder, except in a bulk job (edits and "
                       "local commits): its team and `OWNERS` decide there. Push, tag and release "
                       "need their own yes.", admin)
-        self.assertIn("Never edit or commit in an area's folder except in a bulk job, nor start "
-                      "its agents here", admin)
+        self.assertIn("Never edit, commit or push in an area's folder, nor start its agents here: its "
+                      "team, rules and `OWNERS` decide there; a bulk job allows edits and local commits.",
+                      admin)
         self.assertIn("[more/admin-bulk-job.md](more/admin-bulk-job.md)", admin)
         self.assertIn("the one exception to the folder rule; never a push or tag", admin)
         for old in ("save a bulk job", "but in a bulk job"):

@@ -198,8 +198,12 @@ understood: ..." and you agreed. Then it checks a list of topics (a home lab, a 
 server, documents, software, and a few more) for ones that fit, may look for skills that
 help a job that has a gap and says what each costs in context, brainstorms the team with
 you (briefly where the choice is clear), lets you pick its agents from a short list, and
-shows a plan. Each stage ends with your yes, "only the bare
-minimum" is possible at any time, and nothing else leaves the computer without your word.
+shows a plan. Each stage ends with your yes. A repository with code goes faster: after
+your yes it reads the project at once, says in one message what it found and which team it
+would build, and asks one question about your goal; what it understood then opens the
+plan, which ends in one short dialog (who commits, a second copy, "Shall I build it?").
+"Only the bare minimum" is possible at any time, and nothing else leaves the computer
+without your word.
 What it learns about your system it keeps, with your yes, in one place under your own
 user, which you can read, change and delete; the projects it sets up never refer to it.
 The files are in `skills/agent-setup/references/`, the topic list is `share/activities.yaml`.

@@ -49,9 +49,8 @@ Call each by its full path, `bash` in front: `bash "<skill base dir>/../../bin/a
 is in the step's reference (`ack-doctor`, `ack-wrappers`: [providers.md](../agent-machine/references/providers.md)).
 ## Step 0: the model of this session
 Run `ack-doctor --setup` (it changes none of the user's files; skilletor may fetch its program).
-Only the current host's prerequisites are setup prerequisites. Other-host findings do not block this setup and are
-never repaired here. Other hosts are `/agent-machine`'s business. Say its findings
-in everyday words, never "marketplace", "plugin" or "registry"
+Only the current host's prerequisites count; other hosts are `/agent-machine`'s business, never repaired here.
+Say its findings in everyday words, never "marketplace", "plugin" or "registry"
 unexplained: "One free add-on the setup needs is missing: <its effect, one sentence>. May I set it up? I recommend yes."
 Use the user's language once they wrote, before that the system's (`LANG`), or ask.
 Line `session-model` names the model (`default`: the name your system prompt gives) and, after `via`, a provider's host.
@@ -67,8 +66,9 @@ On every supported host, `/agent-setup` uses only that current host's prerequisi
 `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor` all `ok`: skip this step.
 Else fix only current-host Claude Code prerequisites, each in one question as in Step 0, by step 1 of
 [machine.md](../agent-machine/references/machine.md). A project that develops Codex or Hermes may still create their project agent
-files. In Codex or Hermes superpowers is user-wide, no setup prerequisite: `superpowers:brainstorming` missing in this session,
-say once that brainstorming runs worse without it and `/agent-machine` sets it up; no install, no question.
+files. When this session runs in Codex or Hermes, superpowers is user-wide, no setup prerequisite: if
+`superpowers:brainstorming` is missing in this session, say once that brainstorming runs worse without it and
+`/agent-machine` sets it up; no install, no question.
 On Claude Code, superpowers is required: no yes, no team. Then the user types `/reload-plugins`.
 These and the kit's own sources follow their branch, a plan line; every other source is pinned
 ("Trust and freshness" in [skill-search.md](references/skill-search.md)).

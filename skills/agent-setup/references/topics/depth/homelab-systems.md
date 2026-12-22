@@ -28,8 +28,8 @@ untouched. An API-only row has no command-line damage pattern; the plan says so.
 
 ## The probe
 
-A probe that reaches the system over the network, curl or a client with its own config kept
-here (a kubeconfig, a talosconfig, an mc alias), runs from this machine; curl that needs a
+A probe that reaches the system over the network, such as curl or a client with its own config
+kept here (a kubeconfig, a talosconfig, an mc alias), runs from this machine; curl that needs a
 credential reads `-K "$<SYSTEM>_CURL_CONFIG"`, a config file the user names by location, never by
 value. Otherwise (a command that runs on the host itself) it goes over the one SSH form of
 [reaching-systems.md](../../reaching-systems.md). A Windows host: over SSH when the user names it

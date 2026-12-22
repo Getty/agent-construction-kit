@@ -31,10 +31,9 @@ A clear admin is enough; the assistant is only a proposal:
   admins, this computer's card the assistant's. The clear admin as an `AREAS` row of the assistant
   (kind `admin`) is the one exception, only on the user's own yes to that, never the default.
 
-Either folder lies as "Where folders go" in team-home.md says, with a repository of its own.
-Its prefix is the folder's name; a clear admin's prefix is its field's name (`<lab>` for
-`~/<lab>-admin`), as its agents are named (`<lab>-proxmox`, `<lab>-scout`). Read first; a
-change to a system only on the user's yes.
+Either folder lies as "Where folders go" in team-home.md says, with its own repository. Its prefix
+is its name; a clear admin's prefix is its field's name (`<lab>` for `~/<lab>-admin`), like its
+agents (`<lab>-proxmox`, `<lab>-scout`). Read first; a change to a system only on the user's yes.
 - It holds no other area's work: no area's files, code or notes live here. It reaches an
   area only by the four ways below and never spawns an area's agents: they start only in
   a session in their own folder, with that folder's rules and skills.
@@ -59,8 +58,8 @@ Filled for the admin: `## Lanes` has the scout's row (a clear admin: its field's
 `## Check and commits`: `ack-team check` is the check, since it holds each `AREAS` row to a finished
 team. `## Hazards` gains "Never edit or commit in an area's folder, except in a bulk job (edits and
 local commits): its team and `OWNERS` decide there. Push, tag and release need their own yes."
-`OWNERS` ([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`, `CLAUDE.md`, `OWNERS`
-and `.claude/` to `main`, a clear admin's field files to their agents.
+`OWNERS` ([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`, `CLAUDE.md`, `OWNERS`,
+`.gitignore` and `.claude/` to `main`, a clear admin's field files to their agents.
 
 `CLAUDE.md` gets team-rules.md's section and one line: "This folder <its own job> and steers
 the folders in `AREAS`; work for an area goes there as a card (skill `<prefix>-hub`)."
@@ -132,9 +131,10 @@ folders `AREAS` lists, one row each: folder, kind, board. Read it, never copy it
 
 ## Handing work to an area
 
-Never edit or commit in an area's folder except in a bulk job, nor start its agents here: its team,
-rules and `OWNERS` decide there. <The four ways of "Handing work to an area" in kind-admin.md, one
-line each, with this admin's board and folder; then "A bulk job" from more/admin-bulk-job.md.>
+Never edit, commit or push in an area's folder, nor start its agents here: its team, rules and
+`OWNERS` decide there; a bulk job allows edits and local commits. <The four ways of "Handing work to
+an area" in kind-admin.md, one line each, with this admin's board and folder; then "A bulk job" from
+more/admin-bulk-job.md.>
 
 ## Gates
 
@@ -189,11 +189,11 @@ Work between two areas goes the same way, as a card the admin hands over: no dir
 
 ## The check
 
-`ack-team check` in the admin's folder ("Verification" in [team-rules.md](team-rules.md), its
-`areas` row): the usual lines and one line per `AREAS` row. `areas<TAB>ok<TAB><folder>`: the folder
-exists, is the top of a repository, has an agent file and the board its row names.
-`areas<TAB>missing<TAB><folder>`: its text says which fails and what to do; build or finish that
-area's team, or correct the row. `areas<TAB>missing<TAB>AREAS`: the table itself is wrong, as its
-text says. `areas<TAB>warn<TAB>AREAS`: no row yet. `areas<TAB>warn<TAB><folder>`: its
-`.local.admin.md` names another admin whose `AREAS` lists it too: ask which one keeps it ("An area
-under an admin" in team-home.md). Run it after the areas are built, until no line is `missing`.
+`ack-team check` in the admin's folder ([more/team-check.md](more/team-check.md), its `areas` row):
+the usual lines and one line per `AREAS` row. `areas<TAB>ok<TAB><folder>`: the folder exists, is the
+top of a repository, has an agent file and the board its row names.
+`areas<TAB>missing<TAB><folder>`: its text says which fails; build or finish that area's team, or
+correct the row. `areas<TAB>missing<TAB>AREAS`: the table is missing or wrong, as its text says.
+`areas<TAB>warn<TAB>AREAS`: no row yet, only its `#` line: an assistant beside a clear admin steers
+nothing yet. `areas<TAB>warn<TAB><folder>`: its `.local.admin.md` names another admin whose `AREAS`
+lists it too: ask which one keeps it. Run it after the areas are built, until no line is `missing`.

@@ -1,7 +1,8 @@
 # Agents: capabilities, files and templates
 
-Each agent is `.claude/agents/<prefix>-<role>.md`: frontmatter routes and briefs it; its short
-body sets the lane. Skilletor provides/updates skills; the main invokes them while the agent's `skills:` list preloads them (its first 32 names), never copy skill text.
+Each agent is `.claude/agents/<prefix>-<role>.md`: frontmatter routes and briefs it; its short body sets the lane.
+Skilletor provides/updates skills; the main invokes them while the agent's `skills:` list preloads them (its first 32
+names), never copy skill text.
 
 ## Contents
 
@@ -48,9 +49,8 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
 
 ## Frontmatter contract and body
 
-- Use only `name` (file name without `.md`), `description`, `model`, `disallowedTools` and
-  `skills`. Route on a specific description; never `allowed-tools` (ignored) or `tools:`
-  (an allow-list that removes unlisted tools).
+- Use only `name` (file name without `.md`), `description`, `model`, `disallowedTools` and `skills`. Route on a specific
+  description; never `allowed-tools` (ignored) or `tools:` (an allow-list that removes unlisted tools).
 - The read-only scout and reviewer get `disallowedTools: Edit, Write, NotebookEdit, Agent`, the read-only
   coordinator `Edit, Write, NotebookEdit`; each keeps Bash to read and run checks, and read-only holds for every
   tool, shell and MCP included: no file, card or git state changes through it. The researcher gets
@@ -62,9 +62,9 @@ unambiguous routing. `haiku` is cheap, `sonnet` middle, `opus` strong and `inher
   body line like "You start no agents" is an instruction; a denied tool is not there.
 - Agent definitions used as agent-team teammates (experimental, off by default) do not preload
   `skills:`; facts every agent needs go in the project rules, not only in a skill.
-- `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it
-  starts the agent, up to the first 32 names: a later one is not preloaded. Every entry exists in `.claude/skills/` or as an enabled `<plugin>:<skill>`:
-  Claude Code skips an unknown name without a word. Beyond the base skills and `<prefix>-core`, an
+- `skills` is a top-level key of the frontmatter, a list; Claude Code loads each entry when it starts the agent, up to
+  the first 32 names: a later one is not preloaded. Every entry exists in `.claude/skills/` or as an enabled
+  `<plugin>:<skill>`: Claude Code skips an unknown name without a word. Beyond the base skills and `<prefix>-core`, an
   entry only for a named gap, usually none to two per agent ("Search and rate" in [skill-search.md](skill-search.md)).
 - Body: `You are the <prefix>-<role> for **<project>**.`, two or three sentences on lane, return
   and boundary, card lines, "Apply the skills above silently.", then only project-specific traps.
@@ -192,8 +192,8 @@ in the project: the description drops "and the changelog entry", the body the ch
 
 `OWNERS` is the single authoritative path map: [team-ownership.md](team-ownership.md). Descriptions
 name responsibility/incoming work, not copied paths. The main agent maintains `OWNERS`; a coordinator only proposes routing;
-before assigning or reviewing, look up touched/planned paths in `OWNERS` (the longest matching path wins),
-fixing unknown ownership in `OWNERS` first. One card per result, not per owner. Configuration or docs need a selected
-owner rule in `OWNERS`, for a specialist or `main`. The main or coordinator never bypasses or overrides
-`OWNERS`; registry upkeep follows its mapped writer. Map the changelog with the committer in `OWNERS` when selected.
-A large application split by path, with the committer as dispatcher: [team-patterns.md](team-patterns.md).
+before assigning or reviewing, look up touched/planned paths in `OWNERS` (an exact row wins, else the longest row ending in
+`/`: only those are directories), fixing unknown ownership in `OWNERS` first. One card per result, not per owner.
+Configuration or docs need a selected owner rule in `OWNERS`, for a specialist or `main`. The main or coordinator never
+bypasses or overrides `OWNERS`; registry upkeep follows its mapped writer. Map the changelog with the committer in `OWNERS`
+when selected. A large application split by path, with the committer as dispatcher: [team-patterns.md](team-patterns.md).

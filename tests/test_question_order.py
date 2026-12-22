@@ -249,12 +249,33 @@ class ReviewFixesTest(unittest.TestCase):
         read_once = part(TALK, "Read at once")
         in_order(self, read_once, [
             "It also covers the read-only git queries this path needs, in this repository only",
-            "`git config user.name` and `user.email` (only whether each is set)",
-            "the number of authors (`git shortlog -s HEAD`, the count only)",
+            "`ack-repo evidence` asks them, with `--skip <folder>` for each closed folder",
+            "its `identity` lines say whether `user.name` and `user.email` are set",
+            "its `authors` line the number of authors (`0` without a commit), never a value or a name",
             'item 5 of "Understand" in setup-conversation.md still holds for other systems and every other command',
         ])
+        # c125: no query run by hand, which would print the values and the names
+        self.assertNotRegex(read_once, r"\bgit (?:config|shortlog)\b")
         has(self, "replaces items 1 and 3, and this yes covers its git queries (no item 5 question)",
             part(CONVERSATION, "Scan"))
+
+    def test_the_name_in_the_history_is_asked_only_when_missing_and_without_a_command(self):
+        # `git config user.name` would print the value; the `identity` line already says enough
+        # (mutation: drop "only when ...", or name the command in the question)
+        item = squash(read(ANALYSIS).partition("**The name in the history**")[2]
+                      .partition("**How work is checked**")[0])
+        # `unknown` and no `identity` line at all (no evidence ran) ask too
+        has(self, "only when an `identity` line says `missing` or `unknown`, or there is none "
+                  "(no `ack-repo evidence` ran): \"Your saved versions carry a", item)
+        self.assertNotIn("git config", item)
+
+    def test_a_no_to_reading_a_repository_goes_on_with_questions_only(self):
+        # c125 item 9 (mutation: drop the route from the contents row, or the paragraph)
+        row = squash(re.search(r"^\| contents: .*$", read(CONVERSATION), re.M).group(0))
+        has(self, "its no: read nothing there, and go on by \"Understand\" with questions only, from "
+                  "`ack-repo inspect` and the answers", row, "the contents row")
+        has(self, "After a no to the scan's question nothing is read and no `ack-repo evidence` runs",
+            part(TALK, "Read at once"))
 
     def test_the_neighbour_look_is_one_message_between_the_goal_answer_and_the_plan(self):
         # (mutation: drop the placement sentence, or the family question's "after that look")

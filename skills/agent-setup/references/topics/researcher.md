@@ -17,7 +17,7 @@ page reader, browser control, all after a yes).
 
 ## Second opinion
 
-If the scan and `ack-doctor` show OpenAI (Codex installed and signed in), propose Codex as
+If the scan shows Codex with a stored login (`found` lines, tag `codex`), propose Codex as
 a second opinion: `codex mcp-server` as an entry in the user scope, so Claude Code can ask
 it for a counter-check of a finding, a prompt or a decision. Say what leaves the machine
 (prompts and the files it reads go to OpenAI, on the user's account, with its costs and

@@ -210,7 +210,7 @@ First `ack-machine upgrade --status`; it changes nothing:
 | `schedule<TAB>no<TAB><method><TAB><HH:MM>` | the offer of Step 2 of SKILL.md, naming this method |
 | `schedule<TAB>no-method<TAB><method><TAB><HH:MM>` | no scheduler the kit can use (Linux without a systemd user manager, as in WSL without systemd or a container; macOS without `launchctl`; Windows without `schtasks`): no daily offer; say so and ask instead whether to set up the update for a run by hand (recommend yes); on a yes, `--schedule` as below, exit 3 |
 | `last-run<TAB>ok<TAB><date><TAB><detail>` | nothing to do |
-| `last-run<TAB>none<TAB><date><TAB><detail>` | it has not run yet; nothing to do |
+| `last-run<TAB>none<TAB><date><TAB><detail>` | it has not run yet; nothing to do, unless `ack-doctor` warns on its `upgrade` line (set up more than 48 hours ago: its row in [providers.md](providers.md)) |
 | `last-run<TAB>warn<TAB><date><TAB><detail>` | it ran, with warnings: name the date and the steps in the detail. `claude auth`: the login has lapsed or expires within days; the user signs in again (`/login` in Claude Code). Any other: relay its words |
 | `last-run<TAB>failed<TAB><date><TAB><detail>` | a step failed: name it with the date and the log's path. `claude` or `skilletor` not found: the program moved since the setup; run `--schedule` again from this session (with `=<HH:MM>` for the time it had). Any other: relay the step's line from the log |
 | `log<TAB><path>` | the log; name this path in the sentence before the question |
@@ -220,7 +220,7 @@ the user named, in 24 hours:
 
 | Output | Next step |
 |---|---|
-| `copy<TAB>written<TAB><dir>` | the copy the schedule starts; nothing to do |
+| `copy<TAB>written<TAB><dir>` (or `kept`, when run from the copy itself) | the copy the schedule starts; nothing to do |
 | `schedule<TAB>installed<TAB><method><TAB><HH:MM>` | set up: say so, with the method and the time |
 | `runs<TAB><command>` | what the scheduler starts; name it only when asked |
 | `log<TAB><path>` | where each run writes its result |

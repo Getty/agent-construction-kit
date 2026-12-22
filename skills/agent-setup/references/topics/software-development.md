@@ -29,7 +29,8 @@ code (the worker and the reviewer), never every role. A project for several host
 skills of each host; host skills may go past the usual two per agent. A host's source not
 added yet: propose that source first, as "Trust and freshness" in skill-search.md says.
 Check the names in the source (`skilletor available` once it is added, before that the
-source repository at the shown revision); a name not in it: say so and propose the rest.
+source repository at the revision the plan shows, for `Getty/skills` its branch head); a name
+not in it: say so and propose the rest.
 
 | Host | Hints | Skills | Source |
 |---|---|---|---|

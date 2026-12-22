@@ -140,6 +140,16 @@ class ConversationTest(unittest.TestCase):
                       "hints", "never a verdict", "which host", "`skilletor available`",
                       "say so and propose the rest"):
             self.assertIn(words, text)
+        # c114 (mutation: drop a sentence, swap the two places of the check, give a number or turn
+        # the gap round, drop the pointer)
+        for words in ("the agents write code for that host, and its skills fill it",
+                      "host skills may go past the usual two per agent.",
+                      "A host's source not added yet: propose that source first",
+                      "Check the names in the source (`skilletor available` once it is added, before that "
+                      "the source repository at the revision the plan shows, for `Getty/skills` its "
+                      "branch head)"):
+            self.assertIn(words, text)
+        self.assertIn("For an agent host: \"Agent hosts\" below.", squash(doc_section(card, "Skills")))
 
     def test_the_new_files_are_short_english_and_hold_nothing_real(self):
         for path in new_files():
@@ -877,6 +887,12 @@ class ConversationTest(unittest.TestCase):
         self.assertIn("(`host ssh 1`: one file, not one host)", rows["`profile`"])
         self.assertIn("the host names only through `--read ssh-hosts`, after the user's yes",
                       rows["`readable`"])
+
+    def test_a_home_folder_without_a_project_line_is_asked_about_by_name(self):
+        # c46: a customer or lab folder is work without git, which no `project` line shows
+        rows = {r[0]: r[1] for _, r in tables(read(REFS / "survey-lines.md"), "Survey line")}
+        self.assertIn("a `dir` with no `project` line below it may be work without git (a customer or lab "
+                      "folder): ask in the mirror what it is, by its name", rows["`entry`"])
 
     # ---- the place on Windows, Windows agents, the gap rule (brief ack-windows-home, 2026-12-06)
 

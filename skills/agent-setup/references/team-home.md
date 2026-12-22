@@ -106,8 +106,8 @@ setup-conversation.md); its "A family" and "How work is checked" are not asked: 
 On Windows with an admin, first `ack-machine shortcut --show` (step 2 below). Then one message,
 every folder on its own line with what lands in it, then "Shall I build it?"; the user may change or
 drop any line; only a yes leads on. Per area: folder, topic, team, check, gate, new repository or
-test runner; the admin: folder, team, board, `AREAS`; the proposals in groups, each with why it is
-not built; the answers. For a shop:
+test runner, under an admin its `.local.admin.md`; the admin: folder, team, board, `AREAS`; the
+proposals in groups, each with why it is not built; the answers. For a shop:
 
 > Here is my plan. Nothing is written into your home folder itself.
 > - `~/dev/harbor-shop`: a team for the shop: `harbor-checkout` changes the code,
@@ -127,10 +127,11 @@ Nothing is written into the home folder itself.
 
 1. The areas first, each by "After the yes: build order" in [team-analysis.md](team-analysis.md),
    items 1 to 10 (the light form by its section in setup-conversation.md), its hand-over left for
-   step 4. A new folder: create it, then `ack-repo init DIR`. `git<TAB>home`: `ack-repo init --own
-   DIR`; `git<TAB>inside`: the place breaks "Where folders go"; stop and choose another with the
-   user. A new repository gets the second copy chosen ([team-second-copy.md](team-second-copy.md))
-   before build item 10 pushes: never a push to a remote nobody made.
+   step 4. A new folder (create it) or `git<TAB>missing` with the history's yes: `ack-repo init
+   DIR`. `git<TAB>home`: `ack-repo init --own DIR`; `git<TAB>inside`: the place breaks "Where
+   folders go"; stop and choose another with the user. A repository without a `remote` line, new or
+   not, gets the second copy chosen ([team-second-copy.md](team-second-copy.md)) before build item
+   10 pushes: never a push to a remote nobody made.
 2. With an admin ([kind-admin.md](kind-admin.md)): each area's `.claude/rules/.local.admin.md` ("An
    area under an admin"), then the admin's repository and second copy, team, rules, `AREAS` with one
    row per area that now has a team, and its board with the proposal cards; so its check runs once,
@@ -160,8 +161,9 @@ repositories are shared or public, and the admin is private to this computer.
 - `git status --short` there must not show it (skilletor's `.claude/.gitignore` ignores it).
   Shown: add `/.claude/rules/.local.admin.md` to the file `git rev-parse --git-path info/exclude`
   names (create it if missing), which changes no committed file; check again.
-- No committed file of the area names the admin; its rules header keeps `manager=none`. An
-  existing team is not changed: steering it adds its `AREAS` row and this file only.
+- No committed file of the area names the admin; its rules header keeps `manager=none`. An existing
+  team is not changed: steering it adds its `AREAS` row and this file only. One without a board gets
+  one first, as a plan line (team-board.md), or no row: it stays a proposal.
 - Its board is its own: the admin writes a card there, files only in a bulk job (kind-admin.md).
 
 ## What is built, what becomes a proposal

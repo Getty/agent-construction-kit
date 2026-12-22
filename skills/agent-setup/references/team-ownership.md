@@ -13,9 +13,9 @@ longest matching directory prefix wins.
 
 An owner is `main` or an agent declared in this repository. There is no implicit fallback:
 an unowned path is an error. Reject malformed rows, duplicate normalized paths and paths that
-escape the repository. Spaces and CRLF work. Tabs or newlines in a requested filename cannot
-be represented and must be rejected. Directory rules may describe planned paths that do not yet
-exist.
+escape the repository. Spaces and CRLF work. Tabs or newlines in a path, a row's or a looked-up
+file's, cannot be represented and must be rejected. Directory rules may describe planned paths
+that do not yet exist.
 
 ```text
 # write ownership
@@ -34,8 +34,7 @@ reviewing a finished card, resolve each touched or planned path; resolve an unkn
 
 Read `OWNERS` and apply the rules above: an exact row for the file wins; otherwise the row for
 the longest directory prefix that contains it. Paths are relative to the repository root. A file
-with no matching row is unowned: add the row to `OWNERS` before assigning the work. Nothing
-beyond reading the file is needed.
+with no matching row is unowned. Nothing beyond reading the file is needed.
 
 `ack-team check` validates the map on its `owners` line: `ok` for a valid map, `missing` (the
 check fails) for a map the rules above reject, and `warn` without `OWNERS`, as in a team made

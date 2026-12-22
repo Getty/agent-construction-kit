@@ -63,8 +63,9 @@ paths explicitly mapped to `main` in `OWNERS`; cards cover other agent work.
 ## Check and commits
 
 `<check>` is the check; a card is done only on a passing run, because <the trap>. Before
-assignment and review, look up every touched or planned path in `OWNERS` (the longest matching
-path wins); unknown ownership is fixed in `OWNERS` first. <The explicitly selected committer line.>
+assignment and review, look up every touched or planned path in `OWNERS` (an exact row wins,
+else the longest row ending in `/`: only those are directories); unknown ownership is fixed in
+`OWNERS` first. <The explicitly selected committer line.>
 
 ## Board
 

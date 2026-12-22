@@ -27,10 +27,12 @@ read" in setup-conversation.md keeps shut (keys, `.env` files). Ask git for thes
 never for the whole tree: `git ls-files --` with the names below as pathspecs, and `':!<folder>'`
 for each closed folder, `':!*.env*'`, `':!*.pem'` and `':!*.key'`, so no key file is ever
 listed. The scan's yes covers this command; it is not asked again. It also covers the read-only
-git queries this path needs, in this repository only: `git config user.name` and `user.email`
-(only whether each is set) and the number of authors (`git shortlog -s HEAD`, the count only);
-item 5 of "Understand" in setup-conversation.md still holds for other systems and every other
-command. Then read:
+git queries this path needs, in this repository only; `ack-repo evidence` asks them, with
+`--skip <folder>` for each closed folder: its `identity` lines say whether `user.name` and
+`user.email` are set, its `authors` line the number of authors (`0` without a commit), never a
+value or a name; item 5 of "Understand" in setup-conversation.md still holds for other systems
+and every other command, except the `gh` or `glab` query of the remote's visibility that "What
+you read" covers. Then read:
 
 - `README*`, `CONTRIBUTING*`, `CLAUDE.md`, `AGENTS.md`;
 - the manifests (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `cpanfile`, ...)
@@ -46,6 +48,10 @@ commits); and the next work the repository names (a roadmap, open points in the 
 There is no `ack-survey signals` in a repository with code: `ack-repo inspect` and this reading
 say more, and the survey adds the machine's hardware, which no step here needs. Nothing beyond
 these files: what they point to and do not show is unknown, never a further look.
+
+After a no to the scan's question nothing is read and no `ack-repo evidence` runs: the message
+below has nothing to rest on, so items 1 to 4 of "Understand" in setup-conversation.md take
+its place ("What you read" there).
 
 ## The message after the reading
 
@@ -82,7 +88,8 @@ their own unless named here:
   licence and check ("Trust and freshness" in skill-search.md) are there.
 - **Brainstorming** (`superpowers:brainstorming`, stage 4) runs short: where the picture
   leaves no choice of structure (one part, no split between agents), it is no separate round of
-  questions and ends in the provisional team; a real choice of structure is one question.
+  questions and ends in the provisional team; a real choice of structure is one question, never
+  the family: "Neighbour repositories" and question 3 decide that.
 - **Agents to pick**: the dialog of [agents-to-pick.md](agents-to-pick.md) only when an
   optional agent with a real trade-off exists; without one the plan's yes covers the agents.
 - **More**: another system (a server, a service the code talks to) waits for its own question
@@ -104,11 +111,13 @@ name, as stage 5 says. In this path none of its questions is a message of its ow
   and "Shall I build it?". The second copy comes only without a `remote` line
   ([team-second-copy.md](team-second-copy.md)); the option text of the copy question names the
   risk ("Only on this computer: if the disk fails, the history is gone").
-- A further question only on a real occasion, in the same dialog while it has room: no name
-  in the history (question 4), a remote whose visibility `gh` or `glab` cannot tell, a remote
-  other people use, a test runner to install (question 5), an optional agent with a real
-  trade-off, work for clients or under professional secrecy, a family (question 3, once the
-  look of "Neighbour repositories" has shown the neighbours).
+- A further question only on a real occasion: no name in the history (question 4), a remote
+  whose visibility `gh` or `glab` cannot tell, a remote other people use, a test runner to
+  install (question 5), work for clients or under professional secrecy, a family (question 3,
+  once the look of "Neighbour repositories" has shown the neighbours). It joins that dialog,
+  which takes four in all ([talking.md](talking.md)); what does not fit goes first, in a
+  dialog of its own, so that "Shall I build it?" stays the last question. An optional agent
+  is no such occasion: its dialog came before the plan ("After the answer").
 - Remote Control and other machine or phone options wait for the hand-over
   ([using-the-team.md](using-the-team.md)); none is a question of the setup.
 
@@ -117,10 +126,11 @@ name, as stage 5 says. In this path none of its questions is a message of its ow
 `ack-repo inspect` printed `git<TAB>inside<TAB><top>`: the scope is that repository. Before the
 scan's question, say the repository root you found ("This folder lies inside the repository
 `<top>`.") and ask only whether the team is for the whole repository or for this subpath. The
-whole repository: the user starts Claude in `<top>` (Step 2 of SKILL.md); this subpath:
-question 1 of [team-analysis.md](team-analysis.md) for `inside`. Inside a repository, never
-ask about the rest of the home folder and never offer a home survey: a team for several areas
-is `/agent-setup` in the home folder, a next step of the hand-over.
+whole repository: the user starts Claude in `<top>` (Step 2 of SKILL.md); this subpath: the
+light form here, as question 1 of [team-analysis.md](team-analysis.md) says for `inside`, with
+no second offer of `<top>`. Inside a repository, never ask about the rest of the home folder
+and never offer a home survey: a team for several areas is `/agent-setup` in the home folder,
+a next step of the hand-over.
 
 ## Neighbour repositories
 

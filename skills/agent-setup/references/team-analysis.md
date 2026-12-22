@@ -21,13 +21,14 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
 - `git<TAB>inside<TAB><top>`: the folder lies inside the repository `<top>`. First ask as "A folder inside a
   repository" in [repository-talk.md](repository-talk.md) says: the team for `<top>` or this folder alone (question 1).
   `git<TAB>home<TAB><top>`: the user's home folder, kept in git; never build in it: question 1, or Step 2 of SKILL.md
-  when `<top>` is this folder (hub mode). Neither prints `commits`, `branch`, `dirty` or `remote`; the other lines are
+  when `<top>` is this folder (hub mode). Neither prints `commits`, `branch`, `dirty` or `remote`; any other line is
   this folder's. `home<TAB><dir>`: the home folder itself, in git or not; no line follows: hub mode, Step 2 of SKILL.md.
 - `git<TAB>refused<TAB><dir><TAB><reason>`: git refuses `<dir>/.git` (dubious ownership, broken). Tell the user and stop
   until it is fixed, by them: nothing is built or initialised there; never change their global git config.
 - `branch<TAB><name>`: `detached` means no branch is checked out; ask which branch the team commits to. `dirty<TAB><n>`:
-  files changed or untracked now; keep the list `git status --short -uall` prints: they stay the user's (build item 9),
-  named in the plan. `commits<TAB>0` (normal when new): every file is the user's, for a first commit.
+  files changed or untracked now; keep the list `git status --short -uall` prints (each time with `-- . ':!<folder>'`
+  per closed folder, so no name below one is listed): they stay the user's (build item 9), named in the plan.
+  `commits<TAB>0` (normal when new): every file is the user's, for a first commit.
 - `remote<TAB><name><TAB><kind><TAB><url>`: where copies of the history go; `<kind>` is `github`, `codeberg`, `gitlab`,
   `forge` (a self-hosted server), `disk` or `other`.
 - `signal<TAB><kind><TAB><file>`: how it is built; that file has the build, test and release commands. None: question 5.
@@ -95,9 +96,8 @@ of its own: 6 is a plan line; 2 to 5 and who commits join the plan's dialog ([re
    `<top>`. A team needs one of its own; your files stay where they are. May I create it? I recommend yes." (No: the
    light form; its files then lie in `<top>`.) Then `ack-repo init --own`; exit 3 means `<top>` already tracks files
    here: say so and stop. `inside` for this folder alone: no repository inside another ("Where folders go" in
-   [team-home.md](team-home.md)): offer the team for `<top>` (Step 2 of SKILL.md) or the light form here, never
-   `--own`. Exit 2 of either init for the home folder: Step 2 of SKILL.md. A new repository: from here on treat it as
-   `commits<TAB>0`.
+   [team-home.md](team-home.md)): the light form here, never `--own`; `<top>` was the other answer. Exit 2 of either
+   init for the home folder: Step 2 of SKILL.md. A new repository: from here on treat it as `commits<TAB>0`.
 2. **A second copy**, only once `git` is `ok` or `created`, without a `remote` line:
    [team-second-copy.md](team-second-copy.md).
 3. **A family**, only with `sibling` lines, after the neighbour look of [repository-talk.md](repository-talk.md); read
@@ -105,9 +105,9 @@ of its own: 6 is a plan line; 2 to 5 and who commits join the plan's dialog ([re
    around a common core? Then each gets its own team, and they pass work to each other. I recommend that if they share
    code." Offer as one family the siblings with a sign of one (a `-core` name such as `harbor-core`, a file that ties
    them); name the rest "probably unrelated". Yes: `shape` is `family`; the user's no drops a sibling.
-4. **The name in the history**, only when `git config user.name` or `user.email` is empty: "Your saved versions carry a
-   name and an e-mail; both become visible if the project is ever published. Which shall I use? I recommend your name
-   and an e-mail you don't mind others seeing; it is not checked." Set after the plan's yes.
+4. **The name in the history**, only when an `identity` line says `missing` or `unknown`, or there is none (no
+   `ack-repo evidence` ran): "Your saved versions carry a name and an e-mail; both become visible if the project is ever
+   published. Which shall I use? I recommend your name and an e-mail others may see; it is not checked." (build item 1)
 5. **How work is checked**, only when no `signal` file names a test command.
    - Code files (`*.py`, `*.js`, ...) without a build file: take the test runner from the test files (`import pytest`,
      `import unittest`). Present: the plan names the command, which runs once after the plan's yes. Missing: "Your tests

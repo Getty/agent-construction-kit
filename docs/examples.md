@@ -6,33 +6,25 @@ Back to the [README](../README.md).
 ## Example: a team for a software project
 
 You have a repository, say a web shop called `harbor`, and you type:
-**`/agent-setup`**. After reading the project, it asks one question at a time:
+**`/agent-setup`**. It asks before it reads, reads the project at once, and then asks one
+question about your goal:
 
-> **Claude:** The history of `harbor` exists only on this computer. You have an account
-> at GitHub as `sam`. I suggest a private copy of this project there. Shall I create it?
-> That sends only the project's name there; no file is uploaded without your word.
+> **Claude:** What I read here is sent to Anthropic so that I can work with it. May I look
+> into the files here? Name any folder I must never open.
 >
-> **You:** yes
+> **You:** yes, everything
 >
-> **Claude:** `harbor` is one web shop with its tests (`npm test`), so I suggest one team
-> for this repository. Is that right?
+> **Claude:** `harbor` is a web shop written in JavaScript. Seen: `package.json` runs the
+> tests with `npm test`, and the README names a coupon field and a faster checkout as the
+> next work. Concluded: no copy elsewhere, so the history exists only on this computer.
+> Unknown: where the shop runs. I suggest two helpers: a worker, which changes the code,
+> and a reviewer, which checks each finished job and changes nothing. The README names the
+> coupon field and the faster checkout in no order. Which first, or something else?
 >
-> **You:** yes
+> **You:** the coupon field
 >
-> **Claude:** Your saved versions carry a name and an e-mail; both become visible if the
-> project is ever published. Which shall I use?
->
-> **You:** Sam Doe, sam@example.org
->
-> **Claude:** Each job becomes a card on a board. The file `BOARD.md` needs nothing
-> installed. karr is a board program that also passes cards between projects; I would
-> download and install it for you. karr sends the cards, with the e-mail of whoever
-> changed them, to your GitHub copy with every change. I recommend the file: karr pays
-> off for a family of projects that hand work to each other.
->
-> **You:** the file
->
-> **Claude:** Here is my plan for `harbor`.
+> **Claude:** This is what I understood: `harbor` is a web shop with its tests, and the
+> coupon field comes first. Here is my plan for `harbor`.
 > - Two core helpers: `harbor-worker` changes the code and writes its tests first;
 >   `harbor-reviewer` checks each finished job and runs `npm test`, and changes nothing.
 >   A checkout change needs an independent check before it is saved. A scout, a researcher, a test
@@ -40,11 +32,16 @@ You have a repository, say a web shop called `harbor`, and you type:
 > - Their know-how: `harbor-core`, a skill written from your code and your `CONTRIBUTING.md`.
 > - `OWNERS` says which helper changes which files.
 > - The house rules: careful work, the helpers do the work, nothing leaves without your word.
-> - The board: `BOARD.md`.
-> - Saved work carries "Sam Doe <sam@example.org>", in this project only.
+> - The board: the file `BOARD.md`, which needs nothing installed; karr, a board program
+>   that also passes cards between projects, can come later.
 > - At the end I save all of this as one commit.
->
-> Shall I build it?
+
+The plan ends in one dialog with three questions: who saves the reviewed work as commits
+(recommended: this session, so no helper is added for it); whether a second copy of the
+history goes to your GitHub account `sam` ("That sends only the project's name there; no
+file is uploaded without your word."; the other option names its risk, "Only on this
+computer: if the disk fails, the history is gone"); and "Shall I build it?". The name and
+e-mail of your saved versions are asked only when git has none here.
 
 After your yes, the repository has:
 
@@ -95,7 +92,7 @@ Two more things the setup takes care of:
   private repository. Without one it offers a copy on a USB drive, a second disk or a
   network drive, and updates it after every commit. A drive copy is a full git remote:
   `git push` works the same, and no account is needed. Or the history stays on this
-  computer only; the kit confirms that once.
+  computer only; that option says its risk.
 - **A family of repositories.** Projects next to each other around a common core
   (`harbor-core`, `harbor-web`, `harbor-cli`) can each get a team of their own; work that
   crosses from one to another goes there as a card, never as an edit.

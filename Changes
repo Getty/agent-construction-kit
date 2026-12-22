@@ -27,6 +27,19 @@ Revision history for agent-construction-kit
     sensitivity.
   - A TERM that arrives right after a time-bounded call starts now exits 143
     and stops the started command.
+  - `/agent-setup` in a repository takes git identity and the number of
+    authors from `ack-repo evidence`, never a name or an e-mail; after a no
+    to reading it goes on with questions only; questions that do not fit the
+    plan dialog come before it, so "Shall I build it?" stays last.
+  - `/agent-setup` for several areas: an existing team without a board gets
+    one first or stays a proposal, the plan names each area's
+    `.claude/rules/.local.admin.md`, the second copy is made before the first
+    push, and an assistant beside a clear admin is said to steer nothing yet.
+  - Teams built by `/agent-setup` look a path up in `OWNERS` as `ack-team`
+    does: an exact row wins, else the longest row ending in `/`.
+  - The home survey of `/agent-setup` asks what a folder without git holds.
+  - `/agent-machine`: a daily update that has not run yet is left alone only
+    while `ack-doctor` does not warn about it.
 
 0.14.0    2026-12-21 05:35:10Z
   - `ack-doctor --setup` leaves out the Codex and Hermes superpowers lines

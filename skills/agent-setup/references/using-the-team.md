@@ -139,10 +139,11 @@ After the hand-over, a sentence or two each, for what applies; nothing else:
   personal or shared skill collection may be a local or private repository with `skills/<name>/SKILL.md`;
   edit it at the source, then run `skilletor sync`, never hand-edit an installed copy. Choosing one does
   not create a remote, publish or push it.
-- The analysis saw several repositories or areas, or the user asked about their machines
-  or services: "Type `/agent-setup` in your home folder: it looks, with your permission, at
-  what is on this computer and sets up a team for each area you confirm; for several areas
-  it can add one folder, the admin, that keeps track of them."
+- The analysis saw several repositories or areas, or the user asked about their machines or
+  services, and no admin steers this folder (no `.claude/rules/.local.admin.md`): "Type
+  `/agent-setup` in your home folder: it looks, with your permission, at what is on this
+  computer and sets up a team for each area you confirm; for several areas it can add one
+  folder, the admin, that keeps track of them."
 - Only where the user wants this computer itself looked after: "In your home folder,
   `/agent-setup` can set up an assistant that holds a card for this computer's care, on every
   platform; the team for that care you build when you want." On Windows add: "That care

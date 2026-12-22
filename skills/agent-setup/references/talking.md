@@ -70,7 +70,7 @@ a team, an area (a folder with its team), the admin on top, the assistant.
 - Never offer a choice the user cannot sensibly make: do the obvious default and say it as a plan
   line, with its effect ("The board is the file `BOARD.md`; karr can come later.").
 - Say the status, never the internal mechanics: what works now and what the user gets, not
-  which command, flag or file did it.
+  which command, flag or file did it. The file a fact was seen in is no mechanics: name it.
 - Ask only where the answer materially changes the result. Keep apart what you saw, what you
   concluded and what is unknown; an unknown that changes nothing stays a line, not a question.
 

@@ -235,6 +235,17 @@ class GuardTest(unittest.TestCase):
         self.assertNotIn("`Bash(ssh *)`", guard)
         self.assertNotIn("the lab's `ask` list", depth)
         self.assertNotIn("the lab's `ask` lines", homelab)
+        # c122: both procedure files say it, when a system is added and when one is dropped
+        for words in ("It adds no system or SSH permission patterns to `.claude/settings.json`; "
+                      "user-written rules stay untouched",
+                      "It never changes system or SSH permission patterns; user rules, the rest of the "
+                      "team and the system stay untouched"):
+            self.assertIn(words, homelab)
+        for words in ("Never add, merge or remove system or SSH permission patterns in "
+                      "`.claude/settings.json`; existing user-written rules stay untouched.",
+                      "No system or SSH permission pattern in `.claude/settings.json` is removed; "
+                      "user-written permission rules stay untouched."):
+            self.assertIn(words, depth)
 
 
 
