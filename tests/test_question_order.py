@@ -136,6 +136,16 @@ class RepositoryWithCodeTest(unittest.TestCase):
         self.assertNotIn("Keep it that way?", local)
         self.assertNotIn("confirm it once", local)
 
+    def test_a_question_the_full_plan_dialog_has_no_room_for_goes_before_it(self):
+        # c125 item 7, pinned by c133 (mutation: drop the rule, put the overflow after the dialog, or
+        # deny the exception in the head of the section)
+        text = part(TALK, "The plan")
+        has(self, "none of its questions is a message of its own, except one the full dialog below has "
+                  "no room for", text)
+        has(self, "It joins that dialog, which takes four in all ([talking.md](talking.md)); what does "
+                  'not fit goes first, in a dialog of its own, so that "Shall I build it?" stays the last '
+                  "question", text)
+
     def test_sources_and_bundles_are_plan_lines_and_machine_options_wait(self):
         # c123 A5. The kit's own source and bundles are said with their effect; a foreign source
         # keeps its own yes (skill-search.md, pinned in test_conversation.py); Remote Control etc. at the hand-over.
@@ -243,6 +253,12 @@ class ReviewFixesTest(unittest.TestCase):
         for exclude in ("`':!*.env*'`", "`':!*.pem'`", "`':!*.key'`"):
             has(self, exclude, read_once)
         has(self, "The scan's yes covers this command; it is not asked again", read_once)
+
+    def test_the_dirty_file_list_names_nothing_below_a_closed_folder(self):
+        # c125 item 12, pinned by c133 (mutation: drop the pathspec or "per closed folder")
+        has(self, "keep the list `git status --short -uall` prints (each time with `-- . ':!<folder>'` "
+                  "per closed folder, so no name below one is listed)",
+            part(ANALYSIS, "Reading the repository"))
 
     def test_the_scan_yes_covers_the_read_only_git_queries_of_this_repository_only(self):
         # (mutation: drop the sentence in repository-talk.md or the pointer in the Scan section)

@@ -1,6 +1,9 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `/agent-setup` offers a Codex second opinion only after the home survey,
+    says a closed folder has no undo, and gives the admin's `.ack.md` an
+    `OWNERS` row; `ack-repo --help` says `dirty` skips submodule-local edits.
   - `/agent-setup` names a fourth house rule, `git-shared-tree` (agents in one
     tree never stash, reset, restore, clean, switch the branch or move HEAD;
     only the committer lands work), and an existing team that lacks a house
@@ -50,7 +53,8 @@ Revision history for agent-construction-kit
     push, and an assistant beside a clear admin is said to steer nothing yet.
   - Teams built by `/agent-setup` look a path up in `OWNERS` as `ack-team`
     does: an exact row wins, else the longest row ending in `/`.
-  - The home survey of `/agent-setup` asks what a folder without git holds.
+  - The home survey of `/agent-setup` names a folder without git as unknown,
+    for the open question to settle.
   - `/agent-machine`: a daily update that has not run yet is left alone only
     while `ack-doctor` does not warn about it.
 

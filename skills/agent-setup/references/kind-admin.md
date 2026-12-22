@@ -59,7 +59,7 @@ Filled for the admin: `## Lanes` has the scout's row (a clear admin: its field's
 team. `## Hazards` gains "Never edit or commit in an area's folder, except in a bulk job (edits and
 local commits): its team and `OWNERS` decide there. Push, tag and release need their own yes."
 `OWNERS` ([team-ownership.md](team-ownership.md)) maps `AREAS`, `BOARD.md`, `CLAUDE.md`, `OWNERS`,
-`.gitignore` and `.claude/` to `main`, a clear admin's field files to their agents.
+`.ack.md`, `.gitignore` and `.claude/` to `main`, a clear admin's field files to their agents.
 
 `CLAUDE.md` gets team-rules.md's section and one line: "This folder <its own job> and steers
 the folders in `AREAS`; work for an area goes there as a card (skill `<prefix>-hub`)."

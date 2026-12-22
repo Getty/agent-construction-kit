@@ -402,13 +402,14 @@ class ConversationTest(unittest.TestCase):
 
     def test_the_survey_lines_are_the_whole_home_scan(self):
         # runs 3, home start: the survey named neither of two plain folders; then came `--help`
-        # twice, a survey of each subfolder, `ls` of `~/.ssh` and `cat` of a file
+        # twice, a survey of each subfolder, `ls` of `~/.ssh` and `cat` of a file. What the lines do
+        # not name, the mirror names as unknown; it asks no question of its own (c133)
         # (mutation: drop a part, or let the key folders be listed)
         scan = squash(read(REFS / "setup-conversation.md").partition("\n## Scan")[2].partition("\n## ")[0])
         order = ('that message asks one question instead, in these words: "May I look at the folder '
                  'names in your home folder?',
                  "are the whole scan: what they do not name",
-                 "you ask in the mirror, never look up", "no second survey", "no `--help`")
+                 "the mirror names as unknown; never look it up", "no second survey", "no `--help`")
         for words in order:
             self.assertIn(words, scan)
         self.assertEqual([scan.index(w) for w in order], sorted(scan.index(w) for w in order))
@@ -458,11 +459,12 @@ class ConversationTest(unittest.TestCase):
 
     def test_nothing_is_called_empty_without_a_line(self):
         # runs 4, Mara: "the folder seems empty" after a survey that named nothing; it held 10 files
-        # (mutation: drop the sentence)
+        # c133: the mirror asks no question of its own, so what no line shows is said as unknown
+        # (mutation: drop the sentence, or make it a question again)
         understand = squash(read(REFS / "setup-conversation.md").partition("\n## Understand")[2]
                             .partition("\n## ")[0])
         self.assertIn("Call a folder empty, or say nothing is there, only when a line of the survey shows "
-                      "it; otherwise ask.", understand)
+                      "it; otherwise say unknown.", understand)
 
     def test_the_home_consent_is_one_question_with_its_exceptions(self):
         # runs 4, Ines: the scan consent and the closed folder in one message, two questions
@@ -888,11 +890,13 @@ class ConversationTest(unittest.TestCase):
         self.assertIn("the host names only through `--read ssh-hosts`, after the user's yes",
                       rows["`readable`"])
 
-    def test_a_home_folder_without_a_project_line_is_asked_about_by_name(self):
-        # c46: a customer or lab folder is work without git, which no `project` line shows
+    def test_a_home_folder_without_a_project_line_is_named_as_unknown(self):
+        # c46: a customer or lab folder is work without git, which no `project` line shows; c133: the
+        # mirror names it, asks no question of its own, and the open question's answer settles it
         rows = {r[0]: r[1] for _, r in tables(read(REFS / "survey-lines.md"), "Survey line")}
         self.assertIn("a `dir` with no `project` line below it may be work without git (a customer or lab "
-                      "folder): ask in the mirror what it is, by its name", rows["`entry`"])
+                      "folder): the mirror names it as unknown, by its name, and the open question's "
+                      "answer settles it", rows["`entry`"])
 
     # ---- the place on Windows, Windows agents, the gap rule (brief ack-windows-home, 2026-12-06)
 

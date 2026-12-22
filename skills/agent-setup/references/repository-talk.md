@@ -98,7 +98,8 @@ their own unless named here:
 ## The plan
 
 Now load [team-analysis.md](team-analysis.md) to the end of "The plan", and what its questions
-name, as stage 5 says. In this path none of its questions is a message of its own:
+name, as stage 5 says. In this path none of its questions is a message of its own, except one
+the full dialog below has no room for:
 
 - Its head: the plan opens with "This is what I understood", then the picture in a few
   sentences, the answer to the goal included; a correction changes the plan, it starts no new

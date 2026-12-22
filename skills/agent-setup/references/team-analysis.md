@@ -26,9 +26,9 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
 - `git<TAB>refused<TAB><dir><TAB><reason>`: git refuses `<dir>/.git` (dubious ownership, broken). Tell the user and stop
   until it is fixed, by them: nothing is built or initialised there; never change their global git config.
 - `branch<TAB><name>`: `detached` means no branch is checked out; ask which branch the team commits to. `dirty<TAB><n>`:
-  files changed or untracked now; keep the list `git status --short -uall` prints (each time with `-- . ':!<folder>'`
-  per closed folder, so no name below one is listed): they stay the user's (build item 9), named in the plan.
-  `commits<TAB>0` (normal when new): every file is the user's, for a first commit.
+  files changed or untracked now (not local edits in a submodule); keep the list `git status --short -uall` prints (each
+  time with `-- . ':!<folder>'` per closed folder, so no name below one is listed): they stay the user's (build item 9),
+  named in the plan. `commits<TAB>0` (normal when new): every file is the user's, for a first commit.
 - `remote<TAB><name><TAB><kind><TAB><url>`: where copies of the history go; `<kind>` is `github`, `codeberg`, `gitlab`,
   `forge` (a self-hosted server), `disk` or `other`.
 - `signal<TAB><kind><TAB><file>`: how it is built; that file has the build, test and release commands. None: question 5.
@@ -46,7 +46,7 @@ After the yes of "What you read" in [setup-conversation.md](setup-conversation.m
 A folder without code: only after the yes that names the kind of files; a folder the user closed, never. `ack-repo evidence [--skip <path>]... [<dir>]`, too, runs only after the yes of "What you read": it reads a few fixed files and asks git, never runs project code.
 Its status `declared`: written in a file, not run or checked; `observed`: seen; `unknown`: not found where it looked, or it could not look. `skipped<TAB><path><TAB><reason>` and `partial<TAB><file><TAB><n>` (`<n>` more lines left out) mean not examined, never absent.
 `check<TAB>declared<TAB><file>:<line><TAB><command>` a test or check, `run<TAB>declared<TAB><file>:<line><TAB><command>` a CI step, `ci<TAB>declared<TAB><file>:<line><TAB><key>=<value>` a platform or version, never one that ran, `prefix<TAB>declared<TAB><file>:<line><TAB><name>` per manifest;
-`identity<TAB>observed<TAB>user.name<TAB>set|missing` (also `user.email`), `authors<TAB>observed<TAB>git<TAB><n>`, `contributing<TAB>observed<TAB><file><TAB>yes|no`, `license<TAB>observed<TAB><file><TAB>yes|no`; `evidence<TAB><dir>` and `read<TAB><file>` open and list the reading.
+`identity<TAB>observed<TAB>user.name<TAB>set|missing` (also `user.email`; `identity<TAB>unknown<TAB>user.name<TAB>-`: git could not answer), `authors<TAB>observed<TAB>git<TAB><n>`, `contributing<TAB>observed<TAB><file><TAB>yes|no`, `license<TAB>observed<TAB><file><TAB>yes|no`; `evidence<TAB><dir>` and `read<TAB><file>` open and list the reading.
 `ack-doctor` `tool:karr` decides the board; superpowers is the base (Step 1), `plugin:mattpocock-skills` only an extra.
 
 **Shared or own.** `Project: shared` is independent of `settings_guard` and remote visibility; it has outside contributors; `Project: own` has only the user or their team.
@@ -107,7 +107,7 @@ of its own: 6 is a plan line; 2 to 5 and who commits join the plan's dialog ([re
    them); name the rest "probably unrelated". Yes: `shape` is `family`; the user's no drops a sibling.
 4. **The name in the history**, only when an `identity` line says `missing` or `unknown`, or there is none (no
    `ack-repo evidence` ran): "Your saved versions carry a name and an e-mail; both become visible if the project is ever
-   published. Which shall I use? I recommend your name and an e-mail others may see; it is not checked." (build item 1)
+   published. Which shall I use? I recommend your name and an e-mail others may see; it is not checked." Set in build item 1.
 5. **How work is checked**, only when no `signal` file names a test command.
    - Code files (`*.py`, `*.js`, ...) without a build file: take the test runner from the test files (`import pytest`,
      `import unittest`). Present: the plan names the command, which runs once after the plan's yes. Missing: "Your tests
@@ -134,7 +134,7 @@ One plain-language message. Where the talk gave the understanding no yes of its 
   files, beyond that folders with counts. Out by default, into `.gitignore`, each with its reason: caches and build
   output (`__pycache__/`, `node_modules/`), apparent keys (`.env`, `*.pem`), media, archives, databases, game worlds,
   files over about 50 MB; other people's documents only after asking. The user may move any file in or out. Media,
-  archives or big files out: the plan says "These files have no undo and are not in the second copy."
+  archives, big files, a closed folder (never listed) out: say "These files have no undo and are not in the second copy."
 - Files dirty before the build stay out of the team's commits; a build-changed `.gitignore`, `CLAUDE.md` or
   `.claude/settings.json` is named here, and the yes covers it. A repository whose remote other people use (a
   customer's, an employer's): ask whether the team's files go into its history or stay local (recommended for a

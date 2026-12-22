@@ -111,9 +111,9 @@ proposals in groups, each with why it is not built; the answers. For a shop:
 
 > Here is my plan. Nothing is written into your home folder itself.
 > - `~/dev/harbor-shop`: a team for the shop: `harbor-checkout` changes the code,
->   `harbor-review` checks it and runs the tests (`pytest`).
+>   `harbor-review` checks it and runs the tests (`pytest`). `.local.admin.md` names `~/assistant`.
 > - `~/harbor-admin`, new: one agent per server, `harbor-web` and `harbor-db`; each reads
->   the state of its server and changes nothing there without your word.
+>   the state of its server and changes nothing there without your word. `.local.admin.md` too.
 > - `~/assistant`, new, as you wanted: it keeps the list of both teams and passes work between
 >   them; a card there holds this computer's care, a team you build later if you want.
 > - Not built, kept as cards in `~/assistant`: the 19 other projects; you picked only the shop.

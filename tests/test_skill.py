@@ -2184,21 +2184,25 @@ class SkillTest(Sandbox):
     @staticmethod
     def keeps_other_hosts_out(text):
         """True when one sentence of TEXT speaks of the current or another host and says the
-        other hosts are not repaired here (or are `/agent-machine`'s)."""
+        other hosts are not repaired here. Naming `/agent-machine` alone does not say it."""
         hosts = re.compile(r"(?i)\bcurrent[- ]host|\bother[- ]hosts?\b|\banother host\b")
         left = re.compile(r"(?i)\b(?:never|not)\b(?:\s+[\w-]+){0,3}?\s+(?:repair|fix)(?:ed|es|ing)?\b"
-                          r"|\bno repairs?\b|`/agent-machine`")
+                          r"|\bno repairs?\b")
         return any(hosts.search(s) and left.search(s) for s in re.split(r"(?<=[.!?])\s+", text))
 
     def test_the_other_host_sentence_check_takes_one_sentence_and_misses_a_lost_idea(self):
         for text in (
                 "Other-host findings do not block this setup and are never repaired here.",
-                "Only the current host's prerequisites count; other hosts are `/agent-machine`'s business.",
+                "Only the current host's prerequisites count; other hosts are `/agent-machine`'s business, "
+                "never repaired here.",
                 "Other hosts' findings do not block this setup and are not repaired here."):
             self.assertTrue(self.keeps_other_hosts_out(text), text)
         for text in (
                 "Only the current host's prerequisites are setup prerequisites.",
                 "Findings of other hosts block this setup and are repaired here.",
+                "Only the current host's prerequisites count; other hosts are `/agent-machine`'s business.",
+                "Only the current host's prerequisites count; other hosts are `/agent-machine`'s business, "
+                "but repaired here too.",
                 "Say what the doctor found. Never repair a key file."):
             self.assertFalse(self.keeps_other_hosts_out(text), text)
 
@@ -2422,6 +2426,10 @@ class SkillTest(Sandbox):
         sentence = "These files have no undo and are not in the second copy."
         for name in ("team-analysis.md", "using-the-team.md"):
             self.assertIn(sentence, squash(read(REFS / name)), name)
+        # c133: a closed folder left out of the first commit has no undo either
+        # (mutation: drop the folder from the list, or let it be listed)
+        self.assertIn('a closed folder (never listed) out: say "%s"' % sentence,
+                      squash(doc_section(REFS / "team-analysis.md", "The plan")))
 
     def test_the_kits_own_sources_follow_their_branch(self):
         # Codex 6, Fable M9: the pin rule has one named exception, a plan line

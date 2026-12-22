@@ -61,9 +61,9 @@ scan whether this service may receive such files ("Are you allowed to send your 
    way its answer holds for the whole survey: no second question of the same kind.
 3. In both, a folder the user locked goes as `--skip NAME`, and the survey's lines, `entry`
    included, are the whole scan: what they do not name (Docker or Kubernetes contexts, network
-   drives, a streaming program, a game server's files) you ask in the mirror, never look up: no
-   second survey, no `--help`, no `ls`, `find`, `Glob` or `Grep` on the user's files before or after
-   it, no `Read` beyond the table below. What each line says: [survey-lines.md](survey-lines.md).
+   drives, a streaming program, a game server's files) the mirror names as unknown; never
+   look it up: no second survey, no `--help`, no `ls`, `find`, `Glob` or `Grep` on the user's files
+   before or after it, no `Read` beyond the table below. Lines: [survey-lines.md](survey-lines.md).
 
 Each row's yes holds for this talk; every way of `/agent-setup` (new, existing, update) reads by it:
 
@@ -87,7 +87,7 @@ the understanding go as [repository-talk.md](repository-talk.md) says, instead o
    you run and of Perl releases."), with no question of its own: the message ends with the open
    question of item 2, and a wrong guess shows in its answer. When the scan found next to
    nothing, say so and conclude nothing from what nearly every computer has. Call a folder
-   empty, or say nothing is there, only when a line of the survey shows it; otherwise ask.
+   empty, or say nothing is there, only when a line of the survey shows it; otherwise say unknown.
 2. **Ask openly before the catalogue asks**: one open question, without a recommendation:
    "What would you most like help with here?" In a folder among several areas: ask which one
    this folder is for; in an empty folder: ask what will be made here.

@@ -87,19 +87,19 @@ for the topic and `ack-doctor` shows `plugin:mattpocock-skills` `ok`.
 
 ## The project skill `<prefix>-core`
 
-Only what an agent cannot get from reading the code, taken from README, CONTRIBUTING, ADRs, CI and
-`git log`: non-standard commands and their traps, conventions, the commit/changelog/release path. No
-directory tour, no summary of what the code does; each line one fact with its source. Always write `.claude/skills/<prefix>-core/SKILL.md`
-before agents, `name: <prefix>-core`, description starting "Use when working in <project>". For a new project,
-state its purpose, planned code/tests and "no tests yet"; a card extends it.
+Only what an agent cannot get from reading the code, taken from README, CONTRIBUTING, ADRs, CI and `git log`:
+non-standard commands and their traps, conventions, the commit/changelog/release path. No directory tour, no summary of
+what the code does; each line one fact with its source. Always write `.claude/skills/<prefix>-core/SKILL.md` before
+agents, `name: <prefix>-core`, description starting "Use when working in <project>". For a new project, state its
+purpose, planned code/tests and "no tests yet"; a card extends it.
 
 ## Optional patterns and templates
 
-Select patterns tied to accepted deliverables and routing. The templates are optional starting points:
-adapt purpose-specific names, descriptions, skills and checks, never a standard set. `<project>`: the project's own name, not the prefix;
-`<base>` is its selected Base skills; `<check>` its test command; `<card lines>` is from
-[team-board.md](team-board.md). Fill every placeholder; drop an empty entry. Coordinator: [team-family.md](team-family.md).
-`doc-writer`, `adr-auditor`, `researcher` (outside sources, unlike the project-only scout): [team-patterns.md](team-patterns.md).
+Select patterns tied to accepted deliverables and routing. The templates are optional starting points: adapt purpose-specific
+names, descriptions, skills and checks, never a standard set. `<project>`: the project's own name, not the prefix; `<base>`
+is its selected Base skills; `<check>` its test command; `<card lines>` is from [team-board.md](team-board.md). Fill every
+placeholder; drop an empty entry. Coordinator: [team-family.md](team-family.md). `doc-writer`, `adr-auditor`, `researcher`
+(outside sources, unlike the project-only scout): [team-patterns.md](team-patterns.md).
 
 ```markdown
 ---
