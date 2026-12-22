@@ -9,7 +9,9 @@
 # cache its pinned binary, and each bounded call keeps its output in a temporary
 # directory that it removes. Where codex or hermes is installed it also asks it for its
 # plugin list (`codex plugin list --json`, `hermes plugins list --json`, 15 s each).
-# superpowers: plugin:superpowers (Claude Code) is required, missing is exit 1;
+# superpowers: plugin:superpowers (Claude Code) is required, missing is exit 1; a project row
+# of another project counts only when your settings enable it here too (`claude plugin list
+# --json` says so, 15 s, asked only when superpowers itself has a project or local row);
 # plugin:superpowers:codex and :hermes only warn, never change the exit code.
 # --setup (for /agent-setup) leaves those two lines out and asks neither codex nor hermes;
 # every other line and the exit code stay the same. Any other argument: usage error, exit 2.

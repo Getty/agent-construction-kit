@@ -2,7 +2,7 @@
 // runMachine with a platform and a fake runner, so no launchd agent or scheduled task is ever
 // made for real. Linux end to end is tests/test_upgrade.py.
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, linkSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Runner } from "@getty/agent-bun-runtime/upgrade";
 import { Sandbox } from "../lib/testlib.ts";
@@ -211,7 +211,9 @@ describe("ack-machine upgrade: robustness (c106)", () => {
       return { code: 0, out: "" };
     };
     try {
-      await expect(upgrade("win32", ["--schedule"], { calls: [], run })).rejects.toThrow("runner broke");
+      const r = await upgrade("win32", ["--schedule"], { calls: [], run });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("the schedule could not be installed (runner broke).");
       expect(process.stdout.write).toBe(out);
       expect(process.stderr.write).toBe(err);
     } finally {
@@ -262,6 +264,146 @@ describe("ack-machine upgrade: robustness (c106)", () => {
       const s = await scheduleState({ platform: "linux", home, run: fake().run, probe: false });
       expect(s.since).toBe(newer.getTime());
     }
+  });
+});
+
+describe.skipIf(!posix)("ack-machine upgrade: a failed --schedule (c132)", () => {
+  const units = join(home, ".config", "systemd", "user");
+  const service = join(units, "getty-bun-upgrade.service");
+  const timer = join(units, "getty-bun-upgrade.timer");
+  const link = join(units, "timers.target.wants", "getty-bun-upgrade.timer");
+  const there = (p: string): boolean => lstatSync(p, { throwIfNoEntry: false }) !== undefined;
+  const relink = (to: string): void => {
+    mkdirSync(join(link, ".."), { recursive: true });
+    if (!there(link)) symlinkSync(to, link);
+  };
+  /** systemctl as `enable --now` works: the link first, then the start, which fails; what the units hold at each reload is kept. */
+  const failing = (to = timer): Fake & { reloaded: string[] } => {
+    const calls: string[][] = [];
+    const reloaded: string[] = [];
+    const run: Runner = async (cmd, args) => {
+      calls.push([cmd, ...args]);
+      if (args.includes("daemon-reload")) reloaded.push(existsSync(timer) ? readFileSync(timer, "utf8") : "");
+      if (!args.includes("enable")) return { code: 0, out: "" };
+      relink(to);
+      return { code: 1, out: "Failed to start getty-bun-upgrade.timer" };
+    };
+    return { calls, run, reloaded };
+  };
+
+  test("systemd, nothing there before: no unit file and no dangling link stays, and systemd forgets the units", async () => {
+    for (const to of [timer, "../getty-bun-upgrade.timer"]) {
+      const f = failing(to);
+      const r = await upgrade("linux", ["--schedule"], f);
+      expect(r.code).toBe(1);
+      expect([service, timer, link].map(there)).toEqual([false, false, false]);
+      expect(f.reloaded.at(-1)).toBe("");
+    }
+  });
+
+  test("systemd, a link of that name to another file stays", async () => {
+    const own = join(home, "own.timer");
+    writeFileSync(own, "");
+    relink(own);
+    expect((await upgrade("linux", ["--schedule"], failing())).code).toBe(1);
+    expect(there(link)).toBe(true);
+  });
+
+  test("systemd, a schedule there before: its files, their date and its link are back, and systemd reads them again", async () => {
+    expect((await upgrade("linux", ["--schedule=04:30"], fake())).code).toBe(0);
+    relink(timer);
+    const old = new Date("2026-12-01T00:00:00Z");
+    for (const p of [service, timer]) utimesSync(p, old, old);
+    const before = [service, timer].map((p) => readFileSync(p, "utf8"));
+    const f = failing();
+    const r = await upgrade("linux", ["--schedule=06:00", "--no-plugins"], f);
+    expect(r.code).toBe(1);
+    expect([service, timer].map((p) => readFileSync(p, "utf8"))).toEqual(before);
+    expect(statSync(timer).mtimeMs).toBe(old.getTime());
+    expect(there(link)).toBe(true);
+    // the core reloads the new time before it enables; the last reload reads the old one
+    expect(f.reloaded.map((t) => /(\d\d:\d\d):00/.exec(t)?.[1])).toEqual(["06:00", "04:30"]);
+    expect(r.err).toContain("the one from before is back");
+  });
+
+  test("launchd, a schedule there before: the old agent is written back and loaded again", async () => {
+    expect((await upgrade("darwin", ["--schedule=04:30"], fake())).code).toBe(0);
+    const before = readFileSync(plist, "utf8");
+    const f = fake({ "launchctl load -w": { code: 1, out: "Load failed" } });
+    const r = await upgrade("darwin", ["--schedule=06:00"], f);
+    expect(r.code).toBe(1);
+    expect(readFileSync(plist, "utf8")).toBe(before);
+    // the core unloaded it before its own load failed
+    expect(f.calls.at(-1)).toEqual(["launchctl", "load", plist]);
+    expect(r.err).toContain("the one from before is back");
+  });
+
+  /** systemctl whose enable makes MODE of PATHS, then fails. */
+  const locking = (mode: number, ...paths: string[]): Fake => {
+    const calls: string[][] = [];
+    const run: Runner = async (cmd, args) => {
+      calls.push([cmd, ...args]);
+      if (!args.includes("enable")) return { code: 0, out: "" };
+      for (const p of paths) chmodSync(p, mode);
+      return { code: 1, out: "Failed to start getty-bun-upgrade.timer" };
+    };
+    return { calls, run };
+  };
+
+  // the locks below hold for no root user
+  const root = process.getuid?.() === 0;
+  test.skipIf(root)("systemd, the core cannot write its second file: the first is back, the cause is named, exit 1", async () => {
+    expect((await upgrade("linux", ["--schedule=04:30"], fake())).code).toBe(0);
+    const before = [service, timer].map((p) => readFileSync(p, "utf8"));
+    chmodSync(timer, 0o444);
+    const r = await upgrade("linux", ["--schedule=06:00", "--no-plugins"], fake());
+    expect(r.code).toBe(1);
+    expect([service, timer].map((p) => readFileSync(p, "utf8"))).toEqual(before);
+    expect(r.err).toMatch(/^ack-machine: the schedule could not be installed \(EACCES[^\n]*\); the one from before is back\.\nack-machine: [^\n]+\n$/);
+  });
+
+  test.skipIf(root)("systemd, one file cannot be put back: the other one is, and the message names the first", async () => {
+    expect((await upgrade("linux", ["--schedule=04:30"], fake())).code).toBe(0);
+    const before = readFileSync(timer, "utf8");
+    const r = await upgrade("linux", ["--schedule=06:00", "--no-plugins"], locking(0o444, service));
+    expect(r.code).toBe(1);
+    expect(readFileSync(timer, "utf8")).toBe(before);
+    expect(r.err).toContain(`the one from before could not be put back (${service})`);
+  });
+
+  test.skipIf(root)("systemd, nothing there before and the new files cannot go: the message names them", async () => {
+    try {
+      const r = await upgrade("linux", ["--schedule"], locking(0o555, units));
+      expect(r.code).toBe(1);
+      expect(existsSync(timer)).toBe(true);
+      expect(r.err).toContain(`files of it are left behind (${service}, ${timer})`);
+      expect(r.err).not.toContain("from before");
+    } finally {
+      chmodSync(units, 0o755);
+    }
+  });
+
+  test.skipIf(root)("launchd, an agent file that is not back is not loaded", async () => {
+    expect((await upgrade("darwin", ["--schedule=04:30"], fake())).code).toBe(0);
+    const calls: string[][] = [];
+    const run: Runner = async (cmd, args) => {
+      calls.push([cmd, ...args]);
+      if (args[0] !== "load") return { code: 0, out: "" };
+      chmodSync(plist, 0o444);
+      return { code: 1, out: "Load failed" };
+    };
+    const r = await upgrade("darwin", ["--schedule=06:00"], { calls, run });
+    expect(r.code).toBe(1);
+    expect(calls.filter((c) => c[1] === "load")).toEqual([["launchctl", "load", "-w", plist]]);
+    expect(r.err).toContain(`the one from before could not be put back (${plist})`);
+  });
+
+  test("launchd, the old agent does not load again: the message says that its file is back and only that failed", async () => {
+    expect((await upgrade("darwin", ["--schedule=04:30"], fake())).code).toBe(0);
+    const r = await upgrade("darwin", ["--schedule=06:00"], fake({ "launchctl load": { code: 1, out: "Load failed" } }));
+    expect(r.code).toBe(1);
+    expect(readFileSync(plist, "utf8")).toContain("<integer>30</integer>");
+    expect(r.err).toContain("the files of the one from before are back, but launchd did not load them again");
   });
 });
 

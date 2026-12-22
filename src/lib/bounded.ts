@@ -66,7 +66,15 @@ export async function runBounded(secs: number, cmd: string, args: string[], env:
     ["SIGHUP", onSignal(129)],
   ];
   for (const [sig, h] of handlers) process.on(sig, h);
-  child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env: env as NodeJS.ProcessEnv });
+  const unhandle = (): void => {
+    for (const [sig, h] of handlers) process.off(sig, h);
+  };
+  try {
+    child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env: env as NodeJS.ProcessEnv });
+  } catch (e) {
+    unhandle(); // no call is running: a signal ends the caller as before
+    throw e;
+  }
   const chunks: Buffer[] = [];
   const errChunks: Buffer[] = [];
   child.stdout.on("data", (c: Buffer) => chunks.push(c));
@@ -90,7 +98,7 @@ export async function runBounded(secs: number, cmd: string, args: string[], env:
   const winner = await Promise.race([closed.then(() => "closed" as const), timer]);
   // the child went with the signal: the caller must not go on, the handler ends the process
   if (ending) await new Promise<never>(() => {});
-  for (const [sig, h] of handlers) process.off(sig, h);
+  unhandle();
   let code: number;
   if (winner === "timeout" && !done) {
     if (child.pid !== undefined) await boundedStop(child.pid, () => done, group);

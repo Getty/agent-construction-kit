@@ -291,6 +291,29 @@ function setup(): { sb: Sandbox; t: Transcripts } {
   return { sb, t: new Transcripts(sb) };
 }
 
+describe("ack-feedback header", () => {
+  test("c132: an exported GIT_DIR does not steer the kit's version", async () => {
+    const { sb, t } = setup();
+    t.session("aaaaaaaa-1111", join(sb.home, "shop"), [user(command("agent-setup"), "2026-12-01T10:00:00Z")]);
+    const git = (dir: string, ...a: string[]) =>
+      expect(Bun.spawnSync(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-C", dir, ...a], { env: sb.env({ PATH: process.env["PATH"] }) as Record<string, string> }).exitCode).toBe(0);
+    const made = (name: string): string => {
+      sb.write(`${name}/x`, "x");
+      const d = join(sb.root, name);
+      git(d, "init", "-q");
+      git(d, "add", "x");
+      git(d, "commit", "-q", "-m", "first");
+      git(d, "tag", `tag-of-${name}`);
+      return d;
+    };
+    const kit = made("kit");
+    const other = made("other");
+    const r = await run(sb, ["write", "aaaaaaaa"], { root: kit }, { PATH: process.env["PATH"]!, GIT_DIR: join(other, ".git"), GIT_WORK_TREE: other });
+    expect(r.err).toBe("");
+    expect(written(r).text).toContain("- kit: tag-of-kit (git)");
+  });
+});
+
 describe("ack-feedback list", () => {
   test("only sessions that ran a command of the kit, newest first, with folder and first message", async () => {
     const { sb, t } = setup();

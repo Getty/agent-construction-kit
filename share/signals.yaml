@@ -21,13 +21,14 @@
 #     several entries matching one path: the strictest of them rules; a path with an exact
 #     entry of its own takes the strictest of its exact entries, and a wildcard
 #     (.config/*) rules only the names that have none
-#   registry  the registry or forge the file is the login of (pypi, crates.io, rubygems, cpan,
+#   registry   the registry or forge the file is the login of (pypi, crates.io, rubygems, cpan,
 #              maven, github, gitlab): that it exists says this user publishes there
 #   cli        the forge whose command line this folder belongs to (github, gitlab): it says the
 #              tool is set up, not that anyone is logged in (that needs registry-keys to name a host)
 #   only       dir: a match that is not a folder is no signal (for a wildcard such as .config/*)
 #   except     names (last part of the matched path) that are no signal of this entry: the
-#              noise of a wildcard, or a name that goes to its own entry (VirtualBox, immich)
+#              noise of a wildcard; a name with an exact path of its own (.config/immich) needs
+#              no line here, its own entry rules it
 #   read       the source a yes opens (ssh-hosts, git-remotes, project-names, history, registry-keys, env-names, ollama);
 #              never on a secret entry
 #
@@ -565,7 +566,7 @@ signals:
     sensitivity: plain
   - paths: [.config/*]
     only: dir
-    except: [pulse, dconf, ibus, fontconfig, gtk-2.0, gtk-3.0, gtk-4.0, enchant, menus, autostart, session, systemd, xdg-desktop-portal, dbus-1, goa-1.0, pipewire, wireplumber, procps, evolution, user-tmpfiles.d, environment.d, xdg-terminals, glib-2.0, Trolltech, trash, cinnamon, mate, xfce4, kde, plasma-workspace, pavucontrol, nautilus, update-notifier, ibus-typing-booster, gnome-session, gnome-initial-setup, monitors, VirtualBox, immich, jellyfin]
+    except: [pulse, dconf, ibus, fontconfig, gtk-2.0, gtk-3.0, gtk-4.0, enchant, menus, autostart, session, systemd, xdg-desktop-portal, dbus-1, goa-1.0, pipewire, wireplumber, procps, evolution, user-tmpfiles.d, environment.d, xdg-terminals, glib-2.0, Trolltech, trash, cinnamon, mate, xfce4, kde, plasma-workspace, pavucontrol, nautilus, update-notifier, ibus-typing-booster, gnome-session, gnome-initial-setup, monitors]
     kind: tool
     tag: "{name}"
     means: A tool keeps its configuration here, so it is installed and was used.

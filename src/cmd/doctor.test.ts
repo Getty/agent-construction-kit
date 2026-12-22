@@ -80,6 +80,7 @@ const fs = require("node:fs");
 const h = process.env.HOME;
 if (fs.existsSync(h + "/claude-fails")) { console.error("boom"); process.exit(1); }
 if (a === "--version") console.log("9.9.9 (Claude Code)");
+if (a === "plugin list --json" && fs.existsSync(h + "/plugins.json")) process.stdout.write(fs.readFileSync(h + "/plugins.json"));
 if (a === "plugin list") process.stdout.write(fs.readFileSync(h + "/plugins.txt"));
 if (a === "plugin marketplace list") {
   if (fs.existsSync(h + "/markets-fails")) { console.error("boom"); process.exit(1); }
@@ -87,7 +88,7 @@ if (a === "plugin marketplace list") {
 }
 `;
 
-async function run(plugins: string, markets: string, extra: Record<string, string> = {}, setup?: (sb: Sandbox) => void, args: string[] = []) {
+async function run(plugins: string, markets: string, extra: Record<string, string> = {}, setup?: (sb: Sandbox) => void, args: string[] = [], late?: (sb: Sandbox) => Record<string, string>) {
   const sb = new Sandbox();
   sandboxes.push(sb);
   sb.fakeBun("claude", CLAUDE);
@@ -103,7 +104,7 @@ async function run(plugins: string, markets: string, extra: Record<string, strin
   setup?.(sb);
   let out = "";
   let err = "";
-  const env = { ...sb.env({ PATH: `${sb.bin}:${tools}`, ...extra }) };
+  const env = { ...sb.env({ PATH: `${sb.bin}:${tools}`, ...extra, ...late?.(sb) }) };
   const code = await doctor(env, { out: (t) => (out += t), err: (t) => (err += t) }, { root, args });
   const lines = new Map(out.split("\n").filter(Boolean).map((l) => [l.split("\t")[0]!, l.split("\t").slice(1)] as const));
   return { code, out, err, lines, sb };
@@ -167,6 +168,19 @@ describe("doctor", () => {
     const r = await run("", "", { ANTHROPIC_MODEL: "m1", ANTHROPIC_BASE_URL: "https://u:secret@h.example:9/x", ANTHROPIC_AUTH_TOKEN: "secret" });
     expect(r.lines.get("session-model")).toEqual(["info", "m1 via h.example"]);
     expect(r.out).not.toContain("secret");
+  });
+
+  test.skipIf(!posix)("c132: an exported GIT_DIR does not steer the repo line", async () => {
+    const r = await run(GOOD, MARKETS, {}, undefined, [], (sb) => {
+      const other = join(sb.root, "other");
+      const git = (...a: string[]) => expect(Bun.spawnSync(["git", ...a], { env: sb.env({ PATH: process.env["PATH"] }) as Record<string, string> }).exitCode).toBe(0);
+      git("init", "-q", other);
+      git("-C", other, "remote", "add", "elsewhere", "https://other.example/x.git");
+      return { GIT_DIR: join(other, ".git") };
+    });
+    const plain = await run(GOOD, MARKETS);
+    expect(plain.lines.get("repo")).toBeDefined();
+    expect(r.lines.get("repo")).toEqual(plain.lines.get("repo")!);
   });
 
   test.skipIf(!posix)("a missing share directory is exit 2", async () => {
@@ -279,6 +293,43 @@ describe("doctor: superpowers is required for a team", () => {
     r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "project", "✔ enabled"]));
     expect(r.lines.get("plugin:superpowers")?.[0]).toBe("ok");
     expect(r.lines.get("plugin:superpowers")?.[1]).toContain("only in a project scope");
+  });
+
+  // c132: `claude plugin list` shows the project rows of every project; its --json names the project
+  const listed = (rows: [string, string, boolean, Record<string, unknown>?][]) =>
+    run(blocks(SK, ...rows.map(([id, scope, on]) => [id, scope, on ? "✔ enabled" : "✘ disabled"] as [string, string, string])), MARKETS_CPO, {}, (sb) => {
+      sk(sb);
+      const at = (more?: Record<string, unknown>) => (more?.["projectPath"] === "OTHER" ? { ...more, projectPath: sb.home } : more);
+      sb.write("home dir/plugins.json", JSON.stringify(rows.map(([id, scope, enabled, more]) => ({ id, scope, enabled, ...at(more) }))));
+    });
+  const CPO = "superpowers@claude-plugins-official";
+  const APD = "superpowers@anthropic-plugin-directory";
+  test.skipIf(!posix)("c132: a row of another project is no second marketplace", async () => {
+    const r = await listed([[APD, "project", false, { projectPath: "OTHER", projectEnabled: false }], [CPO, "user", true]]);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["ok", "superpowers is installed and enabled"]);
+  });
+  test.skipIf(!posix)("c132: superpowers in another project only is missing here", async () => {
+    const r = await listed([[CPO, "project", false, { projectPath: "OTHER", projectEnabled: false }]]);
+    expect(r.code).toBe(1);
+    expect(r.lines.get("plugin:superpowers")?.[0]).toBe("missing");
+  });
+  // `enabled` and `projectEnabled` hold for the folder asked from, not for the row's project
+  test.skipIf(!posix)("c132: a row of another project that the user's settings enable here counts, and not as this project's", async () => {
+    const foreign = { projectPath: "OTHER", projectEnabled: false };
+    let r = await listed([[CPO, "project", true, foreign]]);
+    expect(r.code).toBe(0);
+    expect(r.lines.get("plugin:superpowers")).toEqual(["ok", "superpowers is installed and enabled"]);
+    // a second marketplace that way: the command names no scope of a project that is not here
+    r = await listed([[APD, "project", true, foreign], [CPO, "user", true]]);
+    expect(r.lines.get("plugin:superpowers")?.[0]).toBe("warn");
+    expect(r.lines.get("plugin:superpowers")?.[1]).toEndWith(`run: claude plugin disable ${APD}`);
+  });
+  test.skipIf(!posix)("c132: this project's row counts: its folder, a folder above, or enabled by this project's settings", async () => {
+    for (const more of [{ projectPath: process.cwd() }, { projectPath: join(process.cwd(), "..") }, { projectPath: "OTHER", projectEnabled: true }]) {
+      const r = await listed([[CPO, "project", true, more]]);
+      expect(r.code).toBe(0);
+      expect(r.lines.get("plugin:superpowers")).toEqual(["ok", "superpowers is installed and enabled, but only in this project's scope"]);
+    }
   });
 
   const codexList = (installed: unknown[]) => `process.stdout.write(${JSON.stringify(JSON.stringify({ installed, available: [] }))})`;

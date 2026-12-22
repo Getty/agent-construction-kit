@@ -275,13 +275,31 @@ describe("what it finds", () => {
     expect(Object.keys(r.profiles).sort()).toEqual(["agents", "clouds", "editors", "hosts", "languages", "services", "shells", "tools", "vcs"]);
   });
 
-  test("c97: a name .config/* excepts has only its own entry: one signal, that entry's sensitivity", () => {
+  test("c97: a name with an entry of its own beside .config/* is one signal, with that entry's sensitivity", () => {
     const sb = sandbox();
     dir(sb, ".config/jellyfin");
     dir(sb, ".config/toolx");
     const { r } = analyze(sb);
     expect(r.signals.filter((s) => s.rel === ".config/jellyfin").map((s) => [s.kind, s.tag, s.sensitivity])).toEqual([["service", "jellyfin", "plain"]]);
     expect(r.signals.find((s) => s.rel === ".config/toolx")?.sensitivity).toBe("sensitive");
+  });
+
+  test("c132: names with an exact entry need no `except` on .config/*: the output is the same with and without", () => {
+    const names = ["VirtualBox", "immich", "jellyfin"];
+    const wild = catalog.entries.find((e) => e.paths.includes(".config/*"))!;
+    const rest = wild.except!.filter((n) => !names.includes(n));
+    const found = (except: string[], platform: Platform) =>
+      analyze(sb, [], { platform, more: { catalog: { ...catalog, entries: catalog.entries.map((e) => (e === wild ? { ...e, except } : e)) } } }).r;
+    const sb = sandbox();
+    for (const n of names) dir(sb, `.config/${n}`);
+    put(sb, ".config/immich/auth.yml");
+    for (const platform of ["linux", "windows"] as const) {
+      const without = found(rest, platform);
+      expect(without.signals.map((s) => s.rel).sort()).toEqual([".config/VirtualBox", ".config/immich", ".config/immich/auth.yml", ".config/jellyfin"]);
+      expect(without.signals).toEqual(found([...rest, ...names], platform).signals);
+      expect(without.profiles).toEqual(found([...rest, ...names], platform).profiles);
+    }
+    expect(wild.except).toEqual(rest);
   });
 
   test("c99: a plain entry under .config keeps its own sensitivity beside the .config/* wildcard", () => {

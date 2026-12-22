@@ -212,6 +212,13 @@ describe("runBounded", () => {
     expect((await runBounded(1, "sh", ["-c", "trap '' TERM; sleep 30"])).code).toBe(124);
     expect(Date.now() - t).toBeLessThan(15000);
   });
+  test("c132: a spawn that throws leaves no signal handler behind", async () => {
+    const count = () => (["SIGINT", "SIGTERM", "SIGHUP"] as const).map((s) => process.listenerCount(s));
+    const before = count();
+    // node refuses a NUL byte in an argument with a throw, not with an error event
+    await expect(runBounded(5, "sh", ["-c", "a\0b"])).rejects.toThrow();
+    expect(count()).toEqual(before);
+  });
   const gone = async (pid: number, secs = 5) => {
     for (let i = 0; i < secs * 10; i++) {
       try {

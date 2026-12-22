@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { absDir, ackPaths, clearEnv, findClaude, findProxy, gitRefused, onPath, physDir, proxyName, sameDir, shown } from "./index.ts";
+import { absDir, ackPaths, clearEnv, driveForm, findClaude, findProxy, gitRefused, onPath, physDir, proxyName, sameDir, shown } from "./index.ts";
 import { Sandbox } from "./testlib.ts";
 
 const posix = process.platform !== "win32";
@@ -45,6 +45,13 @@ describe("folders", () => {
     }
     expect(sameDir("", real)).toBe(false);
     expect(sameDir(real, join(sb.root, "nope"))).toBe(false);
+  });
+  test("c132: driveForm gives the Git Bash form /c/x its drive on Windows only", () => {
+    expect(driveForm("/c/work/x", "win32")).toBe("C:/work/x");
+    expect(driveForm("/C/work", "win32")).toBe("C:/work");
+    for (const p of ["C:/work", "/srv/x", "/c", "c/x", "//c/x"]) expect(driveForm(p, "win32")).toBe(p);
+    expect(driveForm("/c/work/x", "linux")).toBe("/c/work/x");
+    expect(driveForm("/c/work/x", "darwin")).toBe("/c/work/x");
   });
   test("shown names a folder one way", () => {
     expect(shown("/a/b")).toBe("/a/b");

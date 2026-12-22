@@ -8,8 +8,8 @@
 // dist/upgrade.js), never the plugin cache, which the run itself updates, nor a versioned Bun.
 // The core's own lines pass through unchanged; the lines added here are tab separated. The
 // header of bin/ack-machine describes them and the exit codes.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { isTime, parsePluginList, schedulePlan, scheduledCommand, type Platform, type Runner } from "@getty/agent-bun-runtime/upgrade";
 import { bunRunner, cli, type CliOptions } from "@getty/agent-bun-runtime/upgrade-cli";
 import { homeOf, type Env } from "../lib/env.ts";
@@ -313,6 +313,21 @@ function copyFilesOf(root: string): { files: [string, Buffer][] } | { missing: s
   return { files };
 }
 
+/** A file of the schedule before the core writes it; was null: it was not there. */
+interface FileBefore {
+  path: string;
+  was: { bytes: Buffer; mtime: Date } | null;
+}
+
+/** The absolute path a symlink names, null when PATH is none. */
+function linkTarget(path: string): string | null {
+  try {
+    return resolve(dirname(path), readlinkSync(path));
+  } catch {
+    return null;
+  }
+}
+
 interface Opts {
   noPlugins: boolean;
   schedule: string | null;
@@ -411,6 +426,68 @@ class Upgrade {
     return noPlugins ? [...c.command, "--no-plugins"] : c.command;
   }
 
+  /** The core's schedule files (systemd, launchd; none on Windows) with what they hold now, null where there is none. */
+  private scheduleFiles(): FileBefore[] {
+    const plan = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home });
+    return plan.files.map((f) => {
+      const path = join(this.home, f.path);
+      if (!existsSync(path)) return { path, was: null };
+      try {
+        return { path, was: { bytes: readFileSync(path), mtime: statSync(path).mtime } };
+      } catch (e) {
+        return this.fail(1, `cannot read the schedule file ${path} (${(e as Error).message}).`, "check its permissions, then run this again.");
+      }
+    });
+  }
+
+  /**
+   * Undoes a failed install (c132). The core writes its files, then on macOS unloads the old agent,
+   * then enables: systemctl reloads, links the timer into timers.target.wants and starts it. So the
+   * files get back what they held (with their date, which is the set-up time) or go, a link to a
+   * file that went goes too, and the scheduler reads them again. One file that fails stops no
+   * other. Returns how the message goes on: what is there now.
+   */
+  private async putBack(before: FileBefore[]): Promise<string> {
+    const back: string[] = [];
+    const lost: string[] = [];
+    const left: string[] = [];
+    for (const { path, was } of before) {
+      if (was !== null) {
+        try {
+          // a file the core could not write still holds it, and cannot be written here either
+          if (!existsSync(path) || !readFileSync(path).equals(was.bytes)) writeFileSync(path, was.bytes);
+          utimesSync(path, was.mtime, was.mtime);
+          back.push(path);
+        } catch {
+          lost.push(path);
+        }
+        continue;
+      }
+      const link = join(dirname(path), "timers.target.wants", basename(path));
+      for (const p of linkTarget(link) === path ? [path, link] : [path]) {
+        try {
+          if (existsSync(p) || linkTarget(p) !== null) rmSync(p, { force: true });
+        } catch {
+          left.push(p);
+        }
+      }
+    }
+    const method = methodOf(this.platform);
+    let read = true;
+    if (method === "systemd") read = (await this.run("systemctl", ["--user", "daemon-reload"])).code === 0;
+    if (method === "launchd") {
+      for (const path of back) {
+        // still loaded when the core failed before its own unload
+        await this.run("launchctl", ["unload", path]);
+        read = (await this.run("launchctl", ["load", path])).code === 0 && read;
+      }
+    }
+    const behind = left.length > 0 ? `; files of it are left behind (${left.join(", ")})` : "";
+    if (lost.length > 0) return `, and the one from before could not be put back (${lost.join(", ")})${behind}`;
+    if (back.length === 0) return behind;
+    return (read ? "; the one from before is back" : `; the files of the one from before are back, but ${method} did not load them again`) + behind;
+  }
+
   private async schedule(time: string, noPlugins: boolean): Promise<number> {
     const dest = this.copyDir;
     // a run of the copy itself (its own --schedule) has nothing to write
@@ -434,18 +511,20 @@ class Upgrade {
       return 3;
     }
     const argv = [`--schedule=${time}`, ...(noPlugins ? ["--no-plugins"] : [])];
-    // the core writes its schedule files (systemd, launchd) before it enables them
-    const files = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home }).files.map((f) => join(this.home, f.path));
-    const fresh = !files.some((f) => existsSync(f));
-    const code = await through(this.ctx.io, () =>
-      cli(argv, this.run, { ...this.cliOpts(), script: join(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }),
-    );
+    const before = this.scheduleFiles();
+    let code = 1;
+    let cause = "";
+    try {
+      code = await through(this.ctx.io, () =>
+        cli(argv, this.run, { ...this.cliOpts(), script: join(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }),
+      );
+    } catch (e) {
+      // the core does not catch a schedule file it cannot write
+      cause = ` (${oneLine((e as Error).message)})`;
+    }
     if (code !== 0) {
-      // a new schedule that was never enabled goes again, so --status does not say yes. A limit
-      // (c106): one that was there before keeps its files, now with the new time, while the
-      // scheduler may still run the old one.
-      if (fresh) for (const f of files) rmSync(f, { force: true });
-      this.ctx.io.err("ack-machine: the schedule could not be installed.\nack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.\n");
+      const now = await this.putBack(before);
+      this.ctx.io.err(`ack-machine: the schedule could not be installed${cause}${now}.\nack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.\n`);
       return code;
     }
     this.out(`schedule\tinstalled\t${methodOf(this.platform)}\t${time}`);

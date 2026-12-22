@@ -471,10 +471,10 @@ describe("pinned answers", () => {
   describe("c51: AREAS folder fields", () => {
     const DUP = "Line 2 of AREAS names a folder that an earlier row names already. Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.";
     /** The `areas` lines of `check` for TABLE, in an admin of its own. */
-    const areas = (table: string): string[] => {
+    const areas = (table: string, extra: Record<string, string> = {}): string[] => {
       const d = team();
       put(d, "AREAS", table);
-      return port(["check"], d, env())
+      return port(["check"], d, env(extra))
         .out.split("\n")
         .filter((l) => l.startsWith("areas\t"));
     };
@@ -512,6 +512,8 @@ describe("pinned answers", () => {
       // the control: the ~/ spelling alone names the folder
       expect(areas(`${tilde}\tops\tfile\n`)).toEqual([`areas\tok\t${tilde}\t`]);
       expect(areas(`${tilde}\tops\tfile\n${area}\tops\tfile\n`)).toEqual([`areas\tmissing\tAREAS\t${DUP}`]);
+      // a HOME with a trailing slash: the two spellings differ as text, only the physical path is one
+      expect(areas(`${tilde}\tops\tfile\n${area}\tops\tfile\n`, { HOME: `${sb.home}/` })).toEqual([`areas\tmissing\tAREAS\t${DUP}`]);
     });
 
     test.skipIf(!posix)("c51: one folder written directly and through a symlink counts once", () => {
@@ -519,6 +521,28 @@ describe("pinned answers", () => {
       const link = `${area}-link`;
       symlinkSync(area, link);
       expect(areas(`${area}\tops\tfile\n${link}\tops\tfile\n`)).toEqual([`areas\tmissing\tAREAS\t${DUP}`]);
+    });
+
+    test.skipIf(posix)("c132: C:/x and /c/x are one folder on Windows", () => {
+      const area = shown(team());
+      const bashForm = `/${area[0]!.toLowerCase()}${area.slice(2)}`;
+      expect(areas(`${bashForm}\tops\tfile\n`)).toEqual([`areas\tok\t${bashForm}\t`]);
+      expect(areas(`${area}\tops\tfile\n${bashForm}\tops\tfile\n`)).toEqual([`areas\tmissing\tAREAS\t${DUP}`]);
+    });
+
+    test("c132: a bare drive is no folder on Windows, as C:/ or as /c/", () => {
+      const real = Object.getOwnPropertyDescriptor(process, "platform")!;
+      Object.defineProperty(process, "platform", { ...real, value: "win32" });
+      try {
+        for (const drive of ["C:/", "/c/"]) {
+          expect([drive, areas(`${drive}\tops\tfile\n`)]).toEqual([
+            drive,
+            ["areas\tmissing\tAREAS\tLine 1 of AREAS names a folder that is neither absolute nor below ~/. Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again."],
+          ]);
+        }
+      } finally {
+        Object.defineProperty(process, "platform", real);
+      }
     });
 
     test.skipIf(!posix)("c51: a drive form is no absolute folder on Linux and macOS", () => {
@@ -757,6 +781,48 @@ describe("pinned answers", () => {
       const d = sharedTeam();
       put(d, ".claude/rules/x.md", "Open http://192.168.1.20/admin there.\n");
       expect(shared(d)).toEqual([["shared", "warn", ".claude/rules/x.md", `line 1 names the address 192.168.1.20${TAIL}`]]);
+    });
+
+    test("c132: an address right after an escaped line break or tab is found, one in a word is not", () => {
+      for (const esc of ["\\n", "\\r", "\\t"]) {
+        const d = sharedTeam();
+        put(d, ".claude/settings.json", `{"x": "hosts:${esc}10.0.0.5"}\n`);
+        expect(shared(d)).toEqual([["shared", "warn", ".claude/settings.json", `line 1 names the address 10.0.0.5${TAIL}`]]);
+      }
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "ip10.0.0.5, n10.0.0.5 and \\v10.0.0.5\n");
+      expect(shared(d)).toEqual([OK]);
+    });
+
+    test("c132: a home path right after an escaped line break or tab is found, one in a longer path is not", () => {
+      const extra = { USERPROFILE: "C:\\Users\\Jane Doe" };
+      for (const esc of ["\\n", "\\r", "\\t"]) {
+        for (const path of [sb.home.replaceAll("\\", "/"), "C:/Users/Jane Doe", "/c/Users/Jane Doe"]) {
+          const d = sharedTeam();
+          put(d, ".claude/settings.json", `{"x": "run:${esc}${path}/bin/tool"}\n`);
+          expect([esc, path, shared(d, { extra })]).toEqual([esc, path, [["shared", "warn", ".claude/settings.json", `line 1 names a home path${TAIL}`]]]);
+        }
+      }
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "Run n/c/Users/Jane Doe/x and \\v/c/Users/Jane Doe/x first.\n");
+      expect(shared(d, { extra })).toEqual([OK]);
+    });
+
+    test("c132: the drive of the home in either case, and as WSL and Cygwin name it", () => {
+      for (const profile of ["C:\\Users\\Jane Doe", "c:\\Users\\Jane Doe"]) {
+        const extra = { USERPROFILE: profile };
+        for (const drive of ["C:", "c:", "/c", "/C", "/mnt/c", "/cygdrive/c", "file:///c:", "file:///mnt/c"]) {
+          const d = sharedTeam();
+          put(d, ".claude/rules/x.md", `Run ${drive}/Users/Jane Doe/bin/tool first.\n`);
+          expect([drive, shared(d, { extra })]).toEqual([drive, [["shared", "warn", ".claude/rules/x.md", `line 1 names a home path${TAIL}`]]]);
+        }
+        // another drive, or the same words inside another path
+        for (const text of ["d:/Users/Jane Doe/x", "/mnt/d/Users/Jane Doe/x", "/srv/mnt/c/Users/Jane Doe/x", "/mnt/x/c/Users/Jane Doe/x"]) {
+          const d = sharedTeam();
+          put(d, ".claude/rules/x.md", `Run ${text} first.\n`);
+          expect([text, shared(d, { extra })]).toEqual([text, [OK]]);
+        }
+      }
     });
 
     test("c108: the Git Bash form of the home path (/c/Users/<name>) is found", () => {

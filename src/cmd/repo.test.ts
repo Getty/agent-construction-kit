@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shown, type Env } from "../lib/index.ts";
 import { Sandbox } from "../lib/testlib.ts";
@@ -112,6 +112,33 @@ describe("inspect", () => {
     git(d, "commit", "-q", "-m", "m");
     git(d, "checkout", "-q", "--detach");
     expect(fact(ar(["inspect", d]), "branch")).toEqual([["branch", "detached"]]);
+  });
+
+  test("c126: a caller's own GIT_CONFIG_COUNT pairs stay, and the filters are off after them", () => {
+    const d = repo();
+    const marker = join(work, "filter-ran");
+    put(d, ".gitattributes", "README filter=a=b\n");
+    git(d, "add", ".gitattributes");
+    git(d, "commit", "-q", "-m", "attributes");
+    put(d, "ignored-by-the-caller.txt");
+    put(work, "excludes", "ignored-by-the-caller.txt\n");
+    // stat-dirty, the same content: git status would run the filter to compare it
+    utimesSync(join(d, "README"), new Date("2020-01-01T00:00:00Z"), new Date("2020-01-01T00:00:00Z"));
+    const env: Env = {
+      GIT_CONFIG_COUNT: "2",
+      GIT_CONFIG_KEY_0: "core.excludesFile",
+      GIT_CONFIG_VALUE_0: shown(join(work, "excludes")),
+      GIT_CONFIG_KEY_1: "filter.a=b.clean",
+      GIT_CONFIG_VALUE_1: `echo ran > '${shown(marker)}'; cat`,
+    };
+    // the control: plain git with these pairs runs the filter
+    Bun.spawnSync(["git", "--no-optional-locks", "status", "--porcelain"], { cwd: d, env: { ...baseEnv(), ...env } as Record<string, string> });
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+    const r = ar(["inspect", d], env);
+    expect(r.code).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    expect(fact(r, "dirty")).toEqual([["dirty", "0"]]);
   });
 
   test("below the top folder: inside, and the rest is read from DIR itself", () => {

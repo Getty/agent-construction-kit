@@ -1,6 +1,6 @@
 // @bun
 // src/upgrade.ts
-import { basename, dirname as dirname3 } from "path";
+import { basename as basename2, dirname as dirname3 } from "path";
 
 // src/cmd/console-io.ts
 import { existsSync, writeSync } from "fs";
@@ -91,8 +91,8 @@ async function guarded(io, body) {
 }
 
 // src/cmd/upgrade.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync, rmSync as rmSync2, statSync as statSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname2, join as join3, resolve } from "path";
+import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, readlinkSync, renameSync, rmSync as rmSync2, statSync as statSync2, utimesSync, writeFileSync as writeFileSync2 } from "fs";
+import { basename, dirname as dirname2, join as join3, resolve } from "path";
 
 // node_modules/@getty/agent-bun-runtime/dist/upgrade.js
 import { homedir as homedir2 } from "os";
@@ -685,6 +685,13 @@ function copyFilesOf(root) {
   }
   return { files };
 }
+function linkTarget(path) {
+  try {
+    return resolve(dirname2(path), readlinkSync(path));
+  } catch {
+    return null;
+  }
+}
 
 class Upgrade {
   ctx;
@@ -782,6 +789,62 @@ ack-machine: ${todo}
     }
     return noPlugins ? [...c.command, "--no-plugins"] : c.command;
   }
+  scheduleFiles() {
+    const plan = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home });
+    return plan.files.map((f) => {
+      const path = join3(this.home, f.path);
+      if (!existsSync3(path))
+        return { path, was: null };
+      try {
+        return { path, was: { bytes: readFileSync2(path), mtime: statSync2(path).mtime } };
+      } catch (e) {
+        return this.fail(1, `cannot read the schedule file ${path} (${e.message}).`, "check its permissions, then run this again.");
+      }
+    });
+  }
+  async putBack(before) {
+    const back = [];
+    const lost = [];
+    const left = [];
+    for (const { path, was } of before) {
+      if (was !== null) {
+        try {
+          if (!existsSync3(path) || !readFileSync2(path).equals(was.bytes))
+            writeFileSync2(path, was.bytes);
+          utimesSync(path, was.mtime, was.mtime);
+          back.push(path);
+        } catch {
+          lost.push(path);
+        }
+        continue;
+      }
+      const link = join3(dirname2(path), "timers.target.wants", basename(path));
+      for (const p of linkTarget(link) === path ? [path, link] : [path]) {
+        try {
+          if (existsSync3(p) || linkTarget(p) !== null)
+            rmSync2(p, { force: true });
+        } catch {
+          left.push(p);
+        }
+      }
+    }
+    const method = methodOf(this.platform);
+    let read = true;
+    if (method === "systemd")
+      read = (await this.run("systemctl", ["--user", "daemon-reload"])).code === 0;
+    if (method === "launchd") {
+      for (const path of back) {
+        await this.run("launchctl", ["unload", path]);
+        read = (await this.run("launchctl", ["load", path])).code === 0 && read;
+      }
+    }
+    const behind = left.length > 0 ? `; files of it are left behind (${left.join(", ")})` : "";
+    if (lost.length > 0)
+      return `, and the one from before could not be put back (${lost.join(", ")})${behind}`;
+    if (back.length === 0)
+      return behind;
+    return (read ? "; the one from before is back" : `; the files of the one from before are back, but ${method} did not load them again`) + behind;
+  }
   async schedule(time, noPlugins) {
     const dest = this.copyDir;
     const own = resolve(this.ctx.root) === resolve(dest);
@@ -807,14 +870,17 @@ ack-machine: run the command of the manual line by hand to update.
       return 3;
     }
     const argv = [`--schedule=${time}`, ...noPlugins ? ["--no-plugins"] : []];
-    const files = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home }).files.map((f) => join3(this.home, f.path));
-    const fresh = !files.some((f) => existsSync3(f));
-    const code = await through(this.ctx.io, () => cli(argv, this.run, { ...this.cliOpts(), script: join3(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }));
+    const before = this.scheduleFiles();
+    let code = 1;
+    let cause = "";
+    try {
+      code = await through(this.ctx.io, () => cli(argv, this.run, { ...this.cliOpts(), script: join3(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }));
+    } catch (e) {
+      cause = ` (${oneLine(e.message)})`;
+    }
     if (code !== 0) {
-      if (fresh)
-        for (const f of files)
-          rmSync2(f, { force: true });
-      this.ctx.io.err(`ack-machine: the schedule could not be installed.
+      const now = await this.putBack(before);
+      this.ctx.io.err(`ack-machine: the schedule could not be installed${cause}${now}.
 ack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.
 `);
       return code;
@@ -895,6 +961,6 @@ async function runUpgradeCommand(argv, ctx, deps = {}) {
 
 // src/upgrade.ts
 var root = dirname3(import.meta.dir);
-var env = basename(root) === "ack-upgrade" ? { ...process.env, GETTY_HOME: dirname3(root) } : process.env;
+var env = basename2(root) === "ack-upgrade" ? { ...process.env, GETTY_HOME: dirname3(root) } : process.env;
 var ctx = { env, io: consoleIo, root, share: shareOf(root) };
 process.exit(await guarded(ctx.io, () => runUpgradeCommand(process.argv.slice(2), ctx)));

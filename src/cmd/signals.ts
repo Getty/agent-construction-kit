@@ -344,8 +344,7 @@ export function scan(o: ScanOpts): SignalsResult {
     const patterns = o.platform === "windows" ? [...entry.paths, ...entry.windows] : entry.paths;
     for (const pat of patterns) {
       for (const rel of expand(pat)) {
-        // c97: a name the entry excepts is no hit of it at all, so an entry of its own for that
-        // name (.config/jellyfin beside .config/*) is the only one: its kind, tag and sensitivity
+        // c97: a name the entry excepts is no hit of it at all
         if (entry.except?.includes(rel.slice(rel.lastIndexOf("/") + 1))) continue;
         const list = hits.get(rel) ?? [];
         list.push({ entry, wild: pat.includes("*"), rel });

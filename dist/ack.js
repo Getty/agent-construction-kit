@@ -499,6 +499,10 @@ function physDir(dir, env = process.env) {
 function shown(dir) {
   return process.platform === "win32" ? dir.replaceAll("\\", "/") : dir;
 }
+function driveForm(path, platform = process.platform) {
+  const m = platform === "win32" ? /^\/([A-Za-z])\/(.*)$/s.exec(path) : null;
+  return m ? `${m[1].toUpperCase()}:/${m[2]}` : path;
+}
 function sameDir(a, b, env = process.env) {
   if (a === "" || b === "")
     return false;
@@ -699,7 +703,16 @@ async function runBounded(secs, cmd, args, env = process.env) {
   ];
   for (const [sig, h] of handlers)
     process.on(sig, h);
-  child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env });
+  const unhandle = () => {
+    for (const [sig, h] of handlers)
+      process.off(sig, h);
+  };
+  try {
+    child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env });
+  } catch (e) {
+    unhandle();
+    throw e;
+  }
   const chunks = [];
   const errChunks = [];
   child.stdout.on("data", (c) => chunks.push(c));
@@ -723,8 +736,7 @@ async function runBounded(secs, cmd, args, env = process.env) {
   const winner = await Promise.race([closed.then(() => "closed"), timer]);
   if (ending)
     await new Promise(() => {});
-  for (const [sig, h] of handlers)
-    process.off(sig, h);
+  unhandle();
   let code;
   if (winner === "timeout" && !done) {
     if (child.pid !== undefined)
@@ -894,7 +906,7 @@ import { spawnSync as spawnSync5 } from "child_process";
 import { closeSync as closeSync4, fchmodSync, existsSync as existsSync5, openSync as openSync4, readdirSync as readdirSync4, readFileSync as readFileSync8, realpathSync as realpathSync4, statSync as statSync10, writeSync as writeSync3 } from "fs";
 import { isIPv6 } from "net";
 import * as os from "os";
-import { basename, join as join7 } from "path";
+import { basename as basename2, join as join7 } from "path";
 
 // src/cmd/doctor.ts
 import { spawnSync as spawnSync4 } from "child_process";
@@ -923,8 +935,8 @@ var stdio = {
 };
 
 // src/cmd/upgrade.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync5, renameSync, rmSync as rmSync2, statSync as statSync7, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname3, join as join4, resolve as resolve2 } from "path";
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync5, readlinkSync, renameSync, rmSync as rmSync2, statSync as statSync7, utimesSync, writeFileSync as writeFileSync2 } from "fs";
+import { basename, dirname as dirname3, join as join4, resolve as resolve2 } from "path";
 
 // node_modules/@getty/agent-bun-runtime/dist/upgrade.js
 import { homedir as homedir2 } from "os";
@@ -1599,6 +1611,13 @@ function copyFilesOf(root) {
   }
   return { files };
 }
+function linkTarget(path) {
+  try {
+    return resolve2(dirname3(path), readlinkSync(path));
+  } catch {
+    return null;
+  }
+}
 
 class Upgrade {
   ctx;
@@ -1696,6 +1715,62 @@ ack-machine: ${todo}
     }
     return noPlugins ? [...c.command, "--no-plugins"] : c.command;
   }
+  scheduleFiles() {
+    const plan = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home });
+    return plan.files.map((f) => {
+      const path = join4(this.home, f.path);
+      if (!existsSync4(path))
+        return { path, was: null };
+      try {
+        return { path, was: { bytes: readFileSync5(path), mtime: statSync7(path).mtime } };
+      } catch (e) {
+        return this.fail(1, `cannot read the schedule file ${path} (${e.message}).`, "check its permissions, then run this again.");
+      }
+    });
+  }
+  async putBack(before) {
+    const back = [];
+    const lost = [];
+    const left = [];
+    for (const { path, was } of before) {
+      if (was !== null) {
+        try {
+          if (!existsSync4(path) || !readFileSync5(path).equals(was.bytes))
+            writeFileSync2(path, was.bytes);
+          utimesSync(path, was.mtime, was.mtime);
+          back.push(path);
+        } catch {
+          lost.push(path);
+        }
+        continue;
+      }
+      const link = join4(dirname3(path), "timers.target.wants", basename(path));
+      for (const p of linkTarget(link) === path ? [path, link] : [path]) {
+        try {
+          if (existsSync4(p) || linkTarget(p) !== null)
+            rmSync2(p, { force: true });
+        } catch {
+          left.push(p);
+        }
+      }
+    }
+    const method = methodOf(this.platform);
+    let read = true;
+    if (method === "systemd")
+      read = (await this.run("systemctl", ["--user", "daemon-reload"])).code === 0;
+    if (method === "launchd") {
+      for (const path of back) {
+        await this.run("launchctl", ["unload", path]);
+        read = (await this.run("launchctl", ["load", path])).code === 0 && read;
+      }
+    }
+    const behind = left.length > 0 ? `; files of it are left behind (${left.join(", ")})` : "";
+    if (lost.length > 0)
+      return `, and the one from before could not be put back (${lost.join(", ")})${behind}`;
+    if (back.length === 0)
+      return behind;
+    return (read ? "; the one from before is back" : `; the files of the one from before are back, but ${method} did not load them again`) + behind;
+  }
   async schedule(time, noPlugins) {
     const dest = this.copyDir;
     const own = resolve2(this.ctx.root) === resolve2(dest);
@@ -1721,14 +1796,17 @@ ack-machine: run the command of the manual line by hand to update.
       return 3;
     }
     const argv = [`--schedule=${time}`, ...noPlugins ? ["--no-plugins"] : []];
-    const files = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home }).files.map((f) => join4(this.home, f.path));
-    const fresh = !files.some((f) => existsSync4(f));
-    const code = await through(this.ctx.io, () => cli(argv, this.run, { ...this.cliOpts(), script: join4(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }));
+    const before = this.scheduleFiles();
+    let code = 1;
+    let cause = "";
+    try {
+      code = await through(this.ctx.io, () => cli(argv, this.run, { ...this.cliOpts(), script: join4(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }));
+    } catch (e) {
+      cause = ` (${oneLine(e.message)})`;
+    }
     if (code !== 0) {
-      if (fresh)
-        for (const f of files)
-          rmSync2(f, { force: true });
-      this.ctx.io.err(`ack-machine: the schedule could not be installed.
+      const now = await this.putBack(before);
+      this.ctx.io.err(`ack-machine: the schedule could not be installed${cause}${now}.
 ack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.
 `);
       return code;
@@ -1864,6 +1942,29 @@ function parsePlugins(text) {
   }
   flush();
   return entries;
+}
+function rowsHere(text, cwd, env) {
+  const j = jsonOf(text);
+  if (!Array.isArray(j))
+    return null;
+  const key = (p) => {
+    const d = (physDir(p, env) ?? p).replace(/\/$/, "");
+    return process.platform === "darwin" || process.platform === "win32" ? d.toLowerCase() : d;
+  };
+  const here = `${key(cwd)}/`;
+  const out = new Map;
+  for (const e of j) {
+    if (e === null || typeof e !== "object" || typeof e["id"] !== "string")
+      continue;
+    const p = e["projectPath"];
+    const scope = String(e["scope"]);
+    const row = `${e["id"]} ${scope}`;
+    if (typeof p !== "string" || e["projectEnabled"] === true || here.startsWith(`${key(p)}/`))
+      out.set(row, scope);
+    else if (e["enabled"] === true && !out.has(row))
+      out.set(row, "user");
+  }
+  return out;
 }
 function pluginState(entries, name) {
   let seen = false;
@@ -2116,9 +2217,9 @@ ack-doctor: reinstall agent-construction-kit.
   await runtimeLine("skilletor");
   if (gitbin === "") {
     emit("repo", "info", "git is not available");
-  } else if (runText(gitbin, ["rev-parse", "--is-inside-work-tree"], env).out === "true") {
+  } else if (runText(gitbin, ["rev-parse", "--is-inside-work-tree"], gitEnv(env)).out === "true") {
     let remotes = "";
-    for (let line of runText(gitbin, ["remote", "-v"], env).out.split(`
+    for (let line of runText(gitbin, ["remote", "-v"], gitEnv(env)).out.split(`
 `)) {
       line = line.replaceAll("\r", "");
       if (!line.endsWith("(fetch)"))
@@ -2178,8 +2279,21 @@ ack-doctor: reinstall agent-construction-kit.
   } else if (!askedP) {
     emit("plugin:superpowers", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
   } else {
-    const s = pluginState(entries, "superpowers");
-    const mine = entries.filter((e) => e.id.startsWith("superpowers@"));
+    const narrow = (e) => e.scope === "project" || e.scope === "local";
+    let mine = entries.filter((e) => e.id.startsWith("superpowers@"));
+    let here = null;
+    if (mine.some(narrow)) {
+      const j = await bounded(15, claude, ["plugin", "list", "--json"], env);
+      if (j.code === 0)
+        here = rowsHere(j.out, process.cwd(), env);
+      if (here !== null) {
+        mine = mine.flatMap((e) => {
+          const scope = narrow(e) ? here.get(`${e.id} ${e.scope}`) : e.scope;
+          return scope === undefined ? [] : [{ ...e, scope }];
+        });
+      }
+    }
+    const s = pluginState(mine, "superpowers");
     const on = [...new Set(mine.filter((e) => e.status === "enabled").map((e) => e.id))];
     const needs = "and /agent-setup needs it to build a team and to brainstorm.";
     const install = "claude plugin install superpowers@claude-plugins-official";
@@ -2201,7 +2315,7 @@ ack-doctor: reinstall agent-construction-kit.
       const as = `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}`;
       emit("plugin:superpowers", "warn", `superpowers is enabled from ${on.length} marketplaces at once, as ${as}. Keep one and disable the ${drop.length > 1 ? "others" : "other"}; run: ${cmds.join(", then ")}`);
     } else if (s.state === "enabled") {
-      emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
+      emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope !== "project" ? "" : here !== null ? ", but only in this project's scope" : ", but only in a project scope (this project's or another's)"}`);
     } else if (s.state === "disabled") {
       emit("plugin:superpowers", "warn", `superpowers is installed but disabled, ${needs} To enable it, run: claude plugin enable ${mine[0].id}`);
     } else if (!askedM) {
@@ -2319,7 +2433,7 @@ function runDoctor(root, args) {
 }
 
 // src/cmd/signals.ts
-import { closeSync as closeSync3, constants as constants3, fstatSync, lstatSync as lstatSync2, openSync as openSync3, readdirSync as readdirSync3, readlinkSync, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync9 } from "fs";
+import { closeSync as closeSync3, constants as constants3, fstatSync, lstatSync as lstatSync2, openSync as openSync3, readdirSync as readdirSync3, readlinkSync as readlinkSync2, readSync as readSync2, realpathSync as realpathSync3, statfsSync, statSync as statSync9 } from "fs";
 import { availableParallelism, totalmem } from "os";
 import { delimiter as delimiter2, join as join6 } from "path";
 
@@ -2937,7 +3051,7 @@ function scan(o) {
       const fs = fstatSync(fd, { bigint: true });
       if (!fs.isFile() || fs.nlink > 1n || fs.dev !== st.dev || fs.ino !== 0n && fs.ino !== st.ino)
         return null;
-      if (process.platform === "linux" && readlinkSync(`/proc/self/fd/${fd}`) !== expected)
+      if (process.platform === "linux" && readlinkSync2(`/proc/self/fd/${fd}`) !== expected)
         return refuse(rel, "moved");
       const size = Number(fs.size);
       const len = Math.min(size, max);
@@ -3941,7 +4055,7 @@ class Redactor {
   }
 }
 function programOf(cmd) {
-  return basename(cmd.trim().split(/\s+/)[0] ?? "").replace(/\.exe$/i, "");
+  return basename2(cmd.trim().split(/\s+/)[0] ?? "").replace(/\.exe$/i, "");
 }
 function readJsonl(file) {
   let text;
@@ -4142,7 +4256,7 @@ function shellHosts(cmd) {
   for (const seg of cmd.split(/[;&|\n()]+/)) {
     const tok = seg.trim().split(/\s+/);
     for (let i = 0;i < tok.length; i++) {
-      const prog = basename(tok[i]);
+      const prog = basename2(tok[i]);
       if (prog === "ssh" || prog === "mosh") {
         for (let j = i + 1;j < tok.length; j++) {
           const t = tok[j];
@@ -4340,11 +4454,11 @@ ${fenced(red.finish(json.length > INPUT_MAX ? `${json.slice(0, INPUT_MAX)}
   return out;
 }
 function kitVersion(root, env) {
-  const b = basename(root);
+  const b = basename2(root);
   if (/^\d+\.\d+/.test(b))
     return b;
   if (existsSync5(join7(root, ".git"))) {
-    const r = spawnSync5("git", ["-C", root, "describe", "--tags", "--always", "--dirty"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const r = spawnSync5("git", ["-C", root, "describe", "--tags", "--always", "--dirty"], { env: gitEnv(env), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     if (r.status === 0 && r.stdout.trim() !== "")
       return `${r.stdout.trim()} (git)`;
   }
@@ -4368,7 +4482,7 @@ async function feedback(args, env, io, opts) {
   const home = homeOf(env);
   const config = env["CLAUDE_CONFIG_DIR"] || join7(home, ".claude");
   const projects = join7(config, "projects");
-  const user = env["USER"] || env["LOGNAME"] || env["USERNAME"] || basename(home);
+  const user = env["USER"] || env["LOGNAME"] || env["USERNAME"] || basename2(home);
   const usage = () => {
     io.err(`${USAGE2}
 `);
@@ -4733,7 +4847,7 @@ function collapsePath(path) {
 var DRIVE = /^[A-Za-z]:/;
 var SHARED_LINE = /^\s*(?:[-*]\s*)?project\s*:\s*shared\s*(?:,|$)/i;
 var OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
-var PRIVATE_IP = new RegExp(`(?<![A-Za-z\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`, "g");
+var PRIVATE_IP = new RegExp(`(?:(?<![A-Za-z\\d.])|(?<=\\\\[nrt]))(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`, "g");
 function privateIp(line) {
   for (const m of line.matchAll(PRIVATE_IP)) {
     const len = /^\/(\d{1,2})(?!\w|\.\w)/.exec(line.slice(m.index + m[0].length))?.[1];
@@ -4752,8 +4866,10 @@ function homePattern(home) {
   if (h === "" || /^[A-Za-z]:$/.test(h))
     return null;
   const parts = h.split(/[/\\]+/).map(escapeRx);
-  if (DRIVE.test(h))
-    parts[0] = `(?:${parts[0]}|\\/${h[0].toLowerCase()})`;
+  if (DRIVE.test(h)) {
+    const d = `[${h[0].toLowerCase()}${h[0].toUpperCase()}]`;
+    parts[0] = `(?:${d}:|\\/(?:mnt\\/|cygdrive\\/)?${d})`;
+  }
   return parts.join("[/\\\\]+");
 }
 function machineName(h) {
@@ -5339,7 +5455,7 @@ ack-team: ${todo}
     if (text === null || !lines(text).some((l) => SHARED_LINE.test(l.replace(/\r$/, ""))))
       return;
     const homes = [this.env["HOME"], this.env["USERPROFILE"]].flatMap((h) => homePattern(h ?? "") ?? []);
-    const home = homes.length === 0 ? null : new RegExp(`(?:(?<![\\p{L}\\p{N}_.\\/\\\\-])|(?<=file:\\/+))(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
+    const home = homes.length === 0 ? null : new RegExp(`(?:(?<![\\p{L}\\p{N}_.\\/\\\\-])|(?<=file:\\/+|\\\\[nrt]))(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
     const machine = this.hostname ?? osHostname();
     const names = [...new Set([machine, machine.split(".")[0], ...sshConfigNames(this.home)].map((h) => h.toLowerCase()))].filter(machineName);
     const hosts = names.map((h) => new RegExp(`(?<![A-Za-z0-9_.-])${escapeRx(h)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`, "i"));
@@ -5575,9 +5691,9 @@ ack-team: ${todo}
     this.emit("areas", "missing", "AREAS", `${text} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.`);
   }
   areaPath(f) {
-    let path = slashes(f);
+    let path = driveForm(slashes(f));
     if (path.startsWith("~/") && path.length > 2)
-      path = `${this.home}/${path.slice(2)}`;
+      path = driveForm(`${this.home}/${path.slice(2)}`);
     else if (!(path.startsWith("/") && path.length > 1 || process.platform === "win32" && /^[A-Za-z]:\/./.test(path)))
       return null;
     return path.endsWith("/") ? path.slice(0, -1) : path;
@@ -8787,7 +8903,7 @@ import {
   readdirSync as readdirSync10,
   readFileSync as readFileSync15,
   readSync as readSync4,
-  readlinkSync as readlinkSync2,
+  readlinkSync as readlinkSync3,
   realpathSync as realpathSync5,
   renameSync as renameSync2,
   rmSync as rmSync5,
@@ -9266,7 +9382,7 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
   showForeign(p) {
     this.out(`foreign	${p}`);
     if (isLink3(p))
-      this.out(`symlink	${p}	${readlinkSync2(p)}`);
+      this.out(`symlink	${p}	${readlinkSync3(p)}`);
     this.err(`ack-wrappers: ${this.foreignNote(p)} was not created by agent-construction-kit, so it was left alone.`);
   }
   foreignMsg(what, hint) {

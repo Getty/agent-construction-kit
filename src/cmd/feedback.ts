@@ -6,7 +6,7 @@ import { closeSync, fchmodSync, existsSync, openSync, readdirSync, readFileSync,
 import { isIPv6 } from "node:net";
 import * as os from "node:os";
 import { basename, join } from "node:path";
-import { homeOf, stripUrl, type Env } from "../lib/index.ts";
+import { gitEnv, homeOf, stripUrl, type Env } from "../lib/index.ts";
 import { doctor } from "./doctor.ts";
 import { sshHosts } from "./signals.ts";
 import { stdio } from "./sysio.ts";
@@ -1053,7 +1053,7 @@ function kitVersion(root: string, env: Env): string {
   const b = basename(root);
   if (/^\d+\.\d+/.test(b)) return b;
   if (existsSync(join(root, ".git"))) {
-    const r = spawnSync("git", ["-C", root, "describe", "--tags", "--always", "--dirty"], { env: env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const r = spawnSync("git", ["-C", root, "describe", "--tags", "--always", "--dirty"], { env: gitEnv(env) as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     if (r.status === 0 && r.stdout.trim() !== "") return `${r.stdout.trim()} (git)`;
   }
   return "unknown";

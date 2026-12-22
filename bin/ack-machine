@@ -79,8 +79,9 @@
 #                                     copy, as nothing was scheduled)
 # Exit codes of upgrade: a run, the core's (0 every step passed, 1 one failed; a refresh that
 # keeps the copy never counts); --schedule 0 installed, 1 the copy or the core failed (the files
-# of a schedule that was not there before are taken away again), 2 usage error, 3 no method;
-# --remove 0, 1 the core could not remove the schedule (the copy then stays); --status 0.
+# of a schedule that was not there before are taken away again, those of an older one are put
+# back), 2 usage error, 3 no method; --remove 0, 1 the core could not remove the schedule (the
+# copy then stays); --status 0.
 
 # The command itself is src/cmd/machine.ts, bundled into dist/ack.js and run by the
 # getty-bun starter; this file stays the entry point and the header above describes it.

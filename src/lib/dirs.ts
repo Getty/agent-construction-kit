@@ -48,6 +48,12 @@ export function shown(dir: string): string {
   return process.platform === "win32" ? dir.replaceAll("\\", "/") : dir;
 }
 
+/** Git Bash's spelling of a drive path, `/c/x`, as `C:/x` on Windows, where no other program knows it; anything else unchanged. */
+export function driveForm(path: string, platform: string = process.platform): string {
+  const m = platform === "win32" ? /^\/([A-Za-z])\/(.*)$/s.exec(path) : null;
+  return m ? `${m[1]!.toUpperCase()}:/${m[2]}` : path;
+}
+
 /** ack_same_dir: both name the same directory (physical paths; case-blind on macOS and Windows, whose disks usually are). */
 export function sameDir(a: string, b: string, env: Env = process.env): boolean {
   if (a === "" || b === "") return false; // an empty HOME names no folder

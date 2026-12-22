@@ -473,14 +473,6 @@ class SurveyTest(Sandbox):
         self.assertEqual(len(row), 1, r.stdout)
         self.assertEqual((row[0][3], row[0][7], row[0][5], row[0][6]), ("secret", "immich", "-", "-"), row[0])
 
-    def test_the_except_header_of_signals_yaml_says_a_name_goes_to_its_own_entry(self):
-        # c98: `except` drops a name from a wildcard so a specific entry (.config/immich) may take it
-        text = (ROOT / "share" / "signals.yaml").read_text(encoding="utf-8")
-        m = re.search(r"(?ms)^#\s+except\b(.*?)(?=^#\s+\w+\s{2,}|^#\s*$)", text)
-        self.assertIsNotNone(m, "signals.yaml: no `except` header line")
-        flat = " ".join(m.group(1).replace("#", " ").split())
-        self.assertRegex(flat, r"(?i)own entry")
-
     @unittest.skipUnless(NT, "Windows-only paths are matched on the Windows leg")
     def test_homelab_signals_below_appdata_on_windows(self):
         d = self.fresh()

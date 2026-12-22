@@ -337,7 +337,9 @@ const MAX_SIBLINGS = 10;
  * goes too, since git fails on a required filter that has no command. They are `-c` arguments,
  * except for a name that holds `=`: git splits `-c` at the first `=`, so such a name goes into
  * GIT_CONFIG_COUNT and its KEY/VALUE pairs of the environment, after the pairs the caller's
- * environment already carries. A git before 2.31 does not read those.
+ * environment already carries. Two limits: a git before 2.31 does not read those pairs, so such a
+ * filter still runs; and a filter the user set up globally (git-lfs) is off too, so a stat-dirty
+ * file of it may count as dirty.
  */
 function filtersOff(r: Run, top: string): { args: string[]; env: Env } {
   const g = r.git(["-C", top, "config", "-z", "--name-only", "--get-regexp", "^filter\\..+\\.(clean|process)$"]);

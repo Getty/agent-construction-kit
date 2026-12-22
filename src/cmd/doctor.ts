@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ackPaths, findClaude, findProxy, onPath, runBounded, kitSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
+import { ackPaths, findClaude, findProxy, gitEnv, onPath, physDir, runBounded, kitSum, shown, stripUrl, trim, type Bounded, type Env } from "../lib/index.ts";
 import { launchable } from "../lib/winexec.ts";
 import { stdio } from "./sysio.ts";
 import { doctorLine, gettyHomeOf, logPathOf, readLastRun, scheduleState, upgradeHome } from "./upgrade.ts";
@@ -91,6 +91,35 @@ export function parsePlugins(text: string): PluginEntry[] {
   }
   flush();
   return entries;
+}
+
+/**
+ * The project and local rows of `claude plugin list --json` that count in the project of CWD, "id
+ * scope" to the scope they count in; null when TEXT is no such list. `claude plugin list` shows the
+ * rows of every project (c132), and only its JSON names the project (`projectPath`; seen in
+ * 2.1.356). A row belongs here when that is CWD or a folder above it, or when this project's
+ * settings enable the plugin (`projectEnabled`); one that names no project counts too. `enabled`
+ * and `projectEnabled` hold for CWD, not for the row's project: another project's row that is
+ * `enabled` is enabled here by the user's settings, so it counts in the user scope.
+ */
+export function rowsHere(text: string, cwd: string, env: Env): Map<string, string> | null {
+  const j = jsonOf(text);
+  if (!Array.isArray(j)) return null;
+  const key = (p: string): string => {
+    const d = (physDir(p, env) ?? p).replace(/\/$/, "");
+    return process.platform === "darwin" || process.platform === "win32" ? d.toLowerCase() : d;
+  };
+  const here = `${key(cwd)}/`;
+  const out = new Map<string, string>();
+  for (const e of j as Record<string, unknown>[]) {
+    if (e === null || typeof e !== "object" || typeof e["id"] !== "string") continue;
+    const p = e["projectPath"];
+    const scope = String(e["scope"]);
+    const row = `${e["id"]} ${scope}`;
+    if (typeof p !== "string" || e["projectEnabled"] === true || here.startsWith(`${key(p)}/`)) out.set(row, scope);
+    else if (e["enabled"] === true && !out.has(row)) out.set(row, "user");
+  }
+  return out;
 }
 
 export interface PluginState {
@@ -368,9 +397,9 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
   // ---------------------------------------------------------------- repo
   if (gitbin === "") {
     emit("repo", "info", "git is not available");
-  } else if (runText(gitbin, ["rev-parse", "--is-inside-work-tree"], env).out === "true") {
+  } else if (runText(gitbin, ["rev-parse", "--is-inside-work-tree"], gitEnv(env)).out === "true") {
     let remotes = "";
-    for (let line of runText(gitbin, ["remote", "-v"], env).out.split("\n")) {
+    for (let line of runText(gitbin, ["remote", "-v"], gitEnv(env)).out.split("\n")) {
       line = line.replaceAll("\r", "");
       if (!line.endsWith("(fetch)")) continue;
       if (line.endsWith(" (fetch)")) line = line.slice(0, -" (fetch)".length);
@@ -429,8 +458,22 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
   } else if (!askedP) {
     emit("plugin:superpowers", "warn", `${NOASK}, so this required line is not counted as missing${AGAIN}`);
   } else {
-    const s = pluginState(entries, "superpowers");
-    const mine = entries.filter((e) => e.id.startsWith("superpowers@"));
+    const narrow = (e: PluginEntry): boolean => e.scope === "project" || e.scope === "local";
+    let mine = entries.filter((e) => e.id.startsWith("superpowers@"));
+    // rows of other projects do not count; asked only when there is a row that may be one, and
+    // where claude does not say whose rows they are, all of them count
+    let here: Map<string, string> | null = null;
+    if (mine.some(narrow)) {
+      const j = await bounded(15, claude, ["plugin", "list", "--json"], env);
+      if (j.code === 0) here = rowsHere(j.out, process.cwd(), env);
+      if (here !== null) {
+        mine = mine.flatMap((e) => {
+          const scope = narrow(e) ? here!.get(`${e.id} ${e.scope}`) : e.scope;
+          return scope === undefined ? [] : [{ ...e, scope }];
+        });
+      }
+    }
+    const s = pluginState(mine, "superpowers");
     const on = [...new Set(mine.filter((e) => e.status === "enabled").map((e) => e.id))];
     const needs = "and /agent-setup needs it to build a team and to brainstorm.";
     const install = "claude plugin install superpowers@claude-plugins-official";
@@ -455,7 +498,7 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
       const as = `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}`;
       emit("plugin:superpowers", "warn", `superpowers is enabled from ${on.length} marketplaces at once, as ${as}. Keep one and disable the ${drop.length > 1 ? "others" : "other"}; run: ${cmds.join(", then ")}`);
     } else if (s.state === "enabled") {
-      emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope === "project" ? ", but only in a project scope (this project's or another's)" : ""}`);
+      emit("plugin:superpowers", "ok", `superpowers is installed and enabled${s.scope !== "project" ? "" : here !== null ? ", but only in this project's scope" : ", but only in a project scope (this project's or another's)"}`);
     } else if (s.state === "disabled") {
       emit("plugin:superpowers", "warn", `superpowers is installed but disabled, ${needs} To enable it, run: claude plugin enable ${mine[0]!.id}`);
     } else if (!askedM) {

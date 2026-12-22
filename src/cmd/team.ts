@@ -12,7 +12,7 @@
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, statSync, writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { hostname as osHostname } from "node:os";
-import { absDir, gitEnv, gitRefused, onPath, physDir, sameDir, trim, type Env } from "../lib/index.ts";
+import { absDir, driveForm, gitEnv, gitRefused, onPath, physDir, sameDir, trim, type Env } from "../lib/index.ts";
 import { Redactor } from "./feedback.ts";
 
 const TAB = "\t";
@@ -203,9 +203,13 @@ const DRIVE = /^[A-Za-z]:/;
 const SHARED_LINE = /^\s*(?:[-*]\s*)?project\s*:\s*shared\s*(?:,|$)/i;
 
 const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
-/** A whole private IPv4 address: 10.x.x.x, 172.16-31.x.x, 192.168.x.x; no part of a word (v10.1.2.3). */
+/**
+ * A whole private IPv4 address: 10.x.x.x, 172.16-31.x.x, 192.168.x.x; no part of a word, so
+ * neither v10.1.2.3 nor ip10.0.0.5 is found, on purpose (c108). The letter of an escaped line
+ * break or tab (`\n10.0.0.5` in JSON) is no word before it (c132).
+ */
 const PRIVATE_IP = new RegExp(
-  `(?<![A-Za-z\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`,
+  `(?:(?<![A-Za-z\\d.])|(?<=\\\\[nrt]))(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`,
   "g",
 );
 
@@ -232,14 +236,17 @@ function escapeRx(s: string): string {
 
 /**
  * A home folder as a regex source: its parts joined by one or more `/` or `\` (so a JSON-escaped
- * `C:\\Users\\x` counts too), a drive `C:` also in its Git Bash form `/c` (c108); null when unset,
- * empty, `/` or a bare drive.
+ * `C:\\Users\\x` counts too); a drive `C:` in either case, also as Git Bash (`/c`, c108), WSL (`/mnt/c`)
+ * and Cygwin (`/cygdrive/c`) name it; null when unset, empty, `/` or a bare drive.
  */
 function homePattern(home: string): string | null {
   const h = home.replace(/[/\\]+$/, "");
   if (h === "" || /^[A-Za-z]:$/.test(h)) return null;
   const parts = h.split(/[/\\]+/).map(escapeRx);
-  if (DRIVE.test(h)) parts[0] = `(?:${parts[0]}|\\/${h[0]!.toLowerCase()})`;
+  if (DRIVE.test(h)) {
+    const d = `[${h[0]!.toLowerCase()}${h[0]!.toUpperCase()}]`;
+    parts[0] = `(?:${d}:|\\/(?:mnt\\/|cygdrive\\/)?${d})`;
+  }
   return parts.join("[/\\\\]+");
 }
 
@@ -821,9 +828,10 @@ class Team {
     if (text === null || !lines(text).some((l) => SHARED_LINE.test(l.replace(/\r$/, "")))) return;
     const homes = [this.env["HOME"], this.env["USERPROFILE"]].flatMap((h) => homePattern(h ?? "") ?? []);
     // the whole home: no character that continues a path before it (so /srv/home/jane is
-    // another folder) unless that is the start of a file URL (file:///C:/Users/jane), none that
-    // continues the last name after it
-    const home = homes.length === 0 ? null : new RegExp(`(?:(?<![\\p{L}\\p{N}_.\\/\\\\-])|(?<=file:\\/+))(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
+    // another folder) unless that is the start of a file URL (file:///C:/Users/jane) or the
+    // letter of an escaped line break or tab (`\n/home/jane` in JSON, c132), none that continues
+    // the last name after it
+    const home = homes.length === 0 ? null : new RegExp(`(?:(?<![\\p{L}\\p{N}_.\\/\\\\-])|(?<=file:\\/+|\\\\[nrt]))(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
     const machine = this.hostname ?? osHostname();
     const names = [...new Set([machine, machine.split(".")[0]!, ...sshConfigNames(this.home)].map((h) => h.toLowerCase()))].filter(machineName);
     const hosts = names.map((h) => new RegExp(`(?<![A-Za-z0-9_.-])${escapeRx(h)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`, "i"));
@@ -1054,11 +1062,11 @@ class Team {
 
   /**
    * The folder an AREAS field names: `~/...` below HOME, or absolute (a drive form `C:/x` on
-   * Windows only), without a trailing slash; null otherwise.
+   * Windows only, where `/c/x` is read as that), without a trailing slash; null otherwise.
    */
   areaPath(f: string): string | null {
-    let path = slashes(f);
-    if (path.startsWith("~/") && path.length > 2) path = `${this.home}/${path.slice(2)}`;
+    let path = driveForm(slashes(f));
+    if (path.startsWith("~/") && path.length > 2) path = driveForm(`${this.home}/${path.slice(2)}`);
     else if (!((path.startsWith("/") && path.length > 1) || (process.platform === "win32" && /^[A-Za-z]:\/./.test(path)))) return null;
     return path.endsWith("/") ? path.slice(0, -1) : path;
   }

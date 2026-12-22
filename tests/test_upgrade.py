@@ -204,13 +204,14 @@ class ScheduleTest(UpgradeTestBase):
         self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
         self.assertEqual(self.one(status, "schedule")[1], "no", status.stdout)
 
-    def test_a_failed_enable_keeps_the_files_of_a_schedule_that_was_there_before(self):
+    def test_a_failed_enable_puts_back_the_files_of_a_schedule_that_was_there_before(self):
         self.assertEqual(self.up("--schedule").returncode, 0)
+        files = [self.units / ("getty-bun-upgrade." + ext) for ext in ("timer", "service")]
+        before = [f.read_bytes() for f in files]
         self.write("enable-fails", "")
         r = self.up("--schedule=06:00")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertTrue((self.units / "getty-bun-upgrade.timer").is_file())
-        self.assertTrue((self.units / "getty-bun-upgrade.service").is_file())
+        self.assertEqual([f.read_bytes() for f in files], before, "the old time is back")
         self.assertEqual(self.one(self.up("--status"), "schedule")[1], "yes")
 
     def test_without_linger_the_hint_names_the_command_and_never_runs_it(self):
