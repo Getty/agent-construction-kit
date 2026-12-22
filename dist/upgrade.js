@@ -24,6 +24,7 @@ function homeOf(env) {
   const h = env["HOME"] || env["USERPROFILE"] || homedir();
   return process.platform === "win32" ? h.replaceAll("\\", "/") : h;
 }
+var GIT_REPO_VARS = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"]);
 // src/lib/cksum.ts
 var TABLE = (() => {
   const t = [];
@@ -494,8 +495,7 @@ if (false)
 // src/cmd/upgrade.ts
 var SCHEDULE_NAME = "getty-bun-upgrade";
 var COPY_FILES = ["bootstrap/getty-bun.sh", "bootstrap/getty-bun.ps1", "bootstrap/getty-bun.cmd", "dist/upgrade.js"];
-var UPGRADE_FORMS = "upgrade [--no-plugins] [--schedule[=HH:MM]] | upgrade --remove | upgrade --status";
-var UPGRADE_USAGE = `ack-machine ${UPGRADE_FORMS}`;
+var UPGRADE_FORMS = "ack-machine upgrade [--no-plugins] [--schedule[=HH:MM]] | ack-machine upgrade --remove | ack-machine upgrade --status";
 var DEFAULT_TIME = "04:00";
 var DAY_MS = 24 * 60 * 60 * 1000;
 function methodOf(platform) {
@@ -714,7 +714,7 @@ ack-machine: ${todo}
     throw new Quit(code);
   }
   usage(msg) {
-    this.fail(2, msg, `usage: ${UPGRADE_USAGE} (see the header of bin/ack-machine).`);
+    this.fail(2, msg, `usage: ${UPGRADE_FORMS} (see the header of bin/ack-machine).`);
   }
   get copyDir() {
     return copyDirOf(this.getty);
@@ -784,7 +784,8 @@ ack-machine: ${todo}
   }
   async schedule(time, noPlugins) {
     const dest = this.copyDir;
-    if (resolve(this.ctx.root) !== resolve(dest)) {
+    const own = resolve(this.ctx.root) === resolve(dest);
+    if (!own) {
       const src = copyFilesOf(this.ctx.root);
       if ("missing" in src)
         this.fail(1, `the kit in ${this.ctx.root} has no ${src.missing}.`, "reinstall agent-construction-kit, then run this again.");
@@ -794,7 +795,7 @@ ack-machine: ${todo}
         this.fail(1, `cannot write the stable copy in ${dest} (${e.message}).`, "check that GETTY_HOME is writable, then run this again.");
       }
     }
-    this.out(`copy	written	${dest}`);
+    this.out(own ? `copy	kept	${dest}: this run is the copy itself` : `copy	written	${dest}`);
     const command = this.command(noPlugins);
     const why = await noMethod(this.platform, this.run);
     if (why !== null) {
@@ -806,8 +807,13 @@ ack-machine: run the command of the manual line by hand to update.
       return 3;
     }
     const argv = [`--schedule=${time}`, ...noPlugins ? ["--no-plugins"] : []];
+    const files = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home }).files.map((f) => join3(this.home, f.path));
+    const fresh = !files.some((f) => existsSync3(f));
     const code = await through(this.ctx.io, () => cli(argv, this.run, { ...this.cliOpts(), script: join3(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }));
     if (code !== 0) {
+      if (fresh)
+        for (const f of files)
+          rmSync2(f, { force: true });
       this.ctx.io.err(`ack-machine: the schedule could not be installed.
 ack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.
 `);

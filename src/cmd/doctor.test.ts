@@ -252,6 +252,17 @@ describe("doctor: superpowers is required for a team", () => {
     const r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "local", "✔ enabled"], ["superpowers@anthropic-plugin-directory", "project", "✔ enabled"]));
     expect(r.lines.get("plugin:superpowers")?.[1]).toEndWith("run: claude plugin disable superpowers@claude-plugins-official --scope local");
   });
+  test.skipIf(!posix)("c72: equally wide, the dropped one enabled in two scopes: one disable per enabled scope", async () => {
+    const r = await claudeOnly(
+      blocks(SK, ["superpowers@anthropic-plugin-directory", "user", "✔ enabled"], ["superpowers@anthropic-plugin-directory", "project", "✔ enabled"], ["superpowers@claude-plugins-official", "user", "✔ enabled"]),
+    );
+    const text = r.lines.get("plugin:superpowers")?.[1] ?? "";
+    const cmds = (text.split("run: ")[1] ?? "").split(", then ").sort();
+    expect(cmds).toEqual([
+      "claude plugin disable superpowers@anthropic-plugin-directory --scope project",
+      "claude plugin disable superpowers@anthropic-plugin-directory --scope user",
+    ]);
+  });
   test.skipIf(!posix)("the same id enabled in two scopes is one, not two", async () => {
     const r = await claudeOnly(blocks(SK, ["superpowers@claude-plugins-official", "user", "✔ enabled"], ["superpowers@claude-plugins-official", "project", "✔ enabled"]));
     expect(r.code).toBe(0);

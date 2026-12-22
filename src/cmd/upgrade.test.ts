@@ -2,12 +2,12 @@
 // runMachine with a platform and a fake runner, so no launchd agent or scheduled task is ever
 // made for real. Linux end to end is tests/test_upgrade.py.
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Runner } from "@getty/agent-bun-runtime/upgrade";
 import { Sandbox } from "../lib/testlib.ts";
 import { doctor } from "./doctor.ts";
-import { doctorLine } from "./upgrade.ts";
+import { doctorLine, scheduleState } from "./upgrade.ts";
 import { runMachine } from "./machine.ts";
 import { runIn } from "./testcmd.ts";
 
@@ -199,6 +199,69 @@ describe("ack-machine upgrade on Windows (schtasks)", () => {
     const r = await upgrade("win32", ["--remove"], f);
     expect(r.code).toBe(1);
     expect(existsSync(join(getty, "ack-upgrade", "dist", "upgrade.js"))).toBe(true);
+  });
+});
+
+describe("ack-machine upgrade: robustness (c106)", () => {
+  test("the core throwing while its output is routed leaves process.stdout and .stderr as they were", async () => {
+    const out = process.stdout.write;
+    const err = process.stderr.write;
+    const run: Runner = async (_cmd, args) => {
+      if (args[0] === "/Create") throw new Error("runner broke");
+      return { code: 0, out: "" };
+    };
+    try {
+      await expect(upgrade("win32", ["--schedule"], { calls: [], run })).rejects.toThrow("runner broke");
+      expect(process.stdout.write).toBe(out);
+      expect(process.stderr.write).toBe(err);
+    } finally {
+      process.stdout.write = out;
+      process.stderr.write = err;
+    }
+  });
+
+  test("the stable copy is replaced by rename, never written in place", async () => {
+    const rels = ["bootstrap/getty-bun.sh", "bootstrap/getty-bun.ps1", "bootstrap/getty-bun.cmd", "dist/upgrade.js"];
+    const copy = join(getty, "ack-upgrade");
+    const witness = (rel: string) => join(sb.root, `witness-${rel.replaceAll("/", "-")}`);
+    for (const rel of rels) {
+      mkdirSync(join(copy, rel, ".."), { recursive: true });
+      writeFileSync(join(copy, rel), "old");
+      // a second name of the old file: it changes too when the bytes are written into that file
+      linkSync(join(copy, rel), witness(rel));
+    }
+    expect((await upgrade("win32", ["--schedule"], fake())).code).toBe(0);
+    for (const rel of rels) {
+      expect(readFileSync(join(copy, rel), "utf8")).not.toBe("old");
+      expect(readFileSync(witness(rel), "utf8")).toBe("old");
+    }
+  });
+
+  test("a blank in GETTY_HOME: /TR quotes the starter's path as one argument", async () => {
+    const f = fake();
+    const r = await upgrade("win32", ["--schedule"], f, { GETTY_HOME: join(sb.root, "getty home") });
+    expect(r.code).toBe(0);
+    const create = f.calls.find((c) => c[1] === "/Create")!;
+    const command = create[create.indexOf("/TR") + 1]!;
+    expect(command).toMatch(/-File "[^"]*getty home[^"]*getty-bun\.ps1" run dist\/upgrade\.js$/);
+    expect(lines(r.out, "runs")).toEqual([["runs", command]]);
+  });
+
+  test.skipIf(!posix)("the set-up time is the newest mtime of the schedule files, whichever file that is", async () => {
+    const units = join(home, ".config", "systemd", "user");
+    const service = join(units, "getty-bun-upgrade.service");
+    const timer = join(units, "getty-bun-upgrade.timer");
+    mkdirSync(units, { recursive: true });
+    writeFileSync(service, "[Service]\n");
+    writeFileSync(timer, "[Timer]\nOnCalendar=*-*-* 04:00:00\n");
+    const older = new Date("2026-12-01T00:00:00Z");
+    const newer = new Date("2026-12-05T00:00:00Z");
+    for (const [a, b] of [[service, timer], [timer, service]] as const) {
+      utimesSync(a, older, older);
+      utimesSync(b, newer, newer);
+      const s = await scheduleState({ platform: "linux", home, run: fake().run, probe: false });
+      expect(s.since).toBe(newer.getTime());
+    }
   });
 });
 

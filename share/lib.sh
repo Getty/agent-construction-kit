@@ -531,7 +531,10 @@ ack_run_bounded() {
   case "$OSTYPE" in msys*|cygwin*) ;; *) grp=1 ;; esac
   case "$-" in *m*) m=1 ;; esac
   if [ "$grp" = 1 ]; then set -m; fi
-  "$@" >"$d/out" 2>"$d/err" </dev/null &
+  # The braces send the starting shell's stderr away for the start alone: bash 3.2 on
+  # macOS can print "child setpgid (N to N): Operation not permitted" from the new
+  # child before CMD's own redirections apply. CMD's stderr still lands in $d/err.
+  { "$@" >"$d/out" 2>"$d/err" </dev/null & } 2>/dev/null
   pid=$!
   if [ "$m" = 0 ]; then set +m; fi
   # a signal stops the child and drops its output, then ends the caller like the

@@ -1,5 +1,6 @@
 // ack_run_bounded: run a command for at most SECS seconds, with no timeout binary needed.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessByStdio } from "node:child_process";
+import type { Readable } from "node:stream";
 import type { Env } from "./env.ts";
 import { launchable } from "./winexec.ts";
 
@@ -48,12 +49,28 @@ export async function boundedStop(pid: number, exited: () => boolean, group: boo
 export async function runBounded(secs: number, cmd: string, args: string[], env: Env = process.env): Promise<Bounded> {
   const group = process.platform !== "win32";
   const l = launchable(cmd, args, env);
-  const child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env: env as NodeJS.ProcessEnv });
+  let child: ChildProcessByStdio<null, Readable, Readable> | undefined;
+  let done = false;
+  // a signal stops the child and what it started, then ends the caller like the signal
+  // would (the handlers are removed when the call is over). They are set before the child
+  // starts (c66): a signal in between would end the caller at once and leave the child running.
+  let ending = false;
+  const onSignal = (status: number) => async () => {
+    ending = true;
+    if (child?.pid !== undefined) await boundedStop(child.pid, () => done, group);
+    process.exit(status);
+  };
+  const handlers: [NodeJS.Signals, () => void][] = [
+    ["SIGINT", onSignal(130)],
+    ["SIGTERM", onSignal(143)],
+    ["SIGHUP", onSignal(129)],
+  ];
+  for (const [sig, h] of handlers) process.on(sig, h);
+  child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env: env as NodeJS.ProcessEnv });
   const chunks: Buffer[] = [];
   const errChunks: Buffer[] = [];
   child.stdout.on("data", (c: Buffer) => chunks.push(c));
   child.stderr.on("data", (c: Buffer) => errChunks.push(c));
-  let done = false;
   let status: number | null = null;
   let signal: string | null = null;
   const closed = new Promise<void>((resolve) => {
@@ -69,20 +86,6 @@ export async function runBounded(secs: number, cmd: string, args: string[], env:
       resolve();
     });
   });
-  // a signal stops the child and what it started, then ends the caller like the signal
-  // would (the handlers are removed when the call is over)
-  let ending = false;
-  const onSignal = (status: number) => async () => {
-    ending = true;
-    if (child.pid !== undefined) await boundedStop(child.pid, () => done, group);
-    process.exit(status);
-  };
-  const handlers: [NodeJS.Signals, () => void][] = [
-    ["SIGINT", onSignal(130)],
-    ["SIGTERM", onSignal(143)],
-    ["SIGHUP", onSignal(129)],
-  ];
-  for (const [sig, h] of handlers) process.on(sig, h);
   const timer = sleep(secs * 1000).then(() => "timeout" as const);
   const winner = await Promise.race([closed.then(() => "closed" as const), timer]);
   // the child went with the signal: the caller must not go on, the handler ends the process

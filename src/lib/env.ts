@@ -28,3 +28,16 @@ export function ackPaths(env: Env = process.env): AckPaths {
     stateDir: pick("ACK_STATE_DIR", "XDG_STATE_HOME", ".local/state"),
   };
 }
+
+// The variables that point git at one repository whatever folder it is asked about.
+const GIT_REPO_VARS = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"]);
+
+/** ENV for a git call without the caller's exported repository, so the folder asked about decides. */
+export function gitEnv(env: Env = process.env): Env {
+  const out: Env = {};
+  for (const [k, v] of Object.entries(env)) {
+    // Windows reads a variable's name in any case
+    if (!GIT_REPO_VARS.has(process.platform === "win32" ? k.toUpperCase() : k)) out[k] = v;
+  }
+  return out;
+}

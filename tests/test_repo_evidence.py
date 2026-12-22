@@ -710,6 +710,18 @@ class LinkTest(EvidenceBase):
         self.assertNotIn(["contributing", "observed", ".github/CONTRIBUTING.md", "yes"], self.rows(r))
 
 
+    def test_a_license_or_contributing_link_counts_by_name_and_is_not_followed(self):
+        d = self.proj()
+        out = self.outside("outside.txt", "leaked-license-text\n")
+        self.symlink_or_skip(d / "LICENSE", out)
+        self.symlink_or_skip(d / "CONTRIBUTING.md", d / "does-not-exist")
+        r = self.ev(d)
+        self.assertEqual(self.of(r, "license"), [["license", "observed", "LICENSE", "yes"]])
+        self.assertEqual(self.of(r, "contributing"),
+                         [["contributing", "observed", "CONTRIBUTING.md", "yes"]])
+        self.absent(r, "leaked")
+
+
 # ---------------------------------------------------------------------------
 # boundary: --skip
 # ---------------------------------------------------------------------------
@@ -969,6 +981,127 @@ class ConfigCommandTest(EvidenceBase):
         self.put(d, "two.txt")
         self.ev(d)
         self.assertFalse(self.marker.exists(), "evidence ran core.fsmonitor from the repository's config")
+
+
+class EarlyGitTest(EvidenceBase):
+    """c126: the git questions before the read consent run nothing the repository's config
+    names and write nothing into it. Each trap has a guard that a plain git springs it."""
+
+    def stale(self, p):
+        """Same content, another mtime: git has to read the file again."""
+        t = os.stat(str(p)).st_mtime - 3600
+        os.utime(str(p), (t, t))
+
+    def filtered(self, key, required=False, name="proj", driver="trap"):
+        d = self.proj(name, commit=False)
+        self.commit(d, "one", files={".gitattributes": "*.dat filter=%s\n" % driver, "a.dat": "data\n"})
+        self.marker = self.root / ("marker-" + name)
+        hook = self.root / (name + ".sh")
+        body = "cat" if key == "clean" else "exit 1"
+        with open(str(hook), "w", newline="") as f:
+            f.write('echo ran >> "%s"\n%s\n' % (self.shown(self.marker), body))
+        self.git(d, "config", "filter.%s.%s" % (driver, key), 'sh "%s"' % self.shown(hook))
+        if required:
+            self.git(d, "config", "filter.%s.required" % driver, "true")
+        self.stale(d / "a.dat")
+        return d
+
+    def inspect_without_the_filter(self, d):
+        self.put(d, "new.txt")
+        r = self.ar("inspect", str(d))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.marker.exists(), "inspect ran a filter from the repository's config")
+        # the unchanged a.dat is not dirty, the new file is
+        self.assertIn(["dirty", "1"], self.rows(r))
+
+    def test_the_filter_traps_work_for_a_plain_git_status(self):
+        for key in ("clean", "process"):
+            with self.subTest(key=key):
+                d = self.filtered(key, name=key)
+                # not self.git: a process filter that only exits makes git status fail
+                subprocess.run(["git", "status", "--porcelain"], cwd=str(d), env=dict(os.environ, **self.env),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertTrue(self.marker.exists(), "the fixture runs no filter: the tests prove nothing")
+
+    def test_inspect_does_not_run_a_clean_filter(self):
+        self.inspect_without_the_filter(self.filtered("clean"))
+
+    def test_inspect_does_not_run_a_process_filter(self):
+        self.inspect_without_the_filter(self.filtered("process"))
+
+    def test_inspect_does_not_run_a_required_clean_filter_and_still_counts(self):
+        # as git-lfs sets it: with `required`, a filter that is merely emptied makes git fail
+        self.inspect_without_the_filter(self.filtered("clean", required=True))
+
+    def test_the_trap_of_a_filter_name_with_an_equals_sign_works_for_a_plain_git_status(self):
+        d = self.filtered("clean", driver="a=b")
+        self.git(d, "status", "--porcelain")
+        self.assertTrue(self.marker.exists(), "the fixture runs no filter: the test proves nothing")
+
+    def test_inspect_does_not_run_a_clean_filter_whose_name_holds_an_equals_sign(self):
+        # `-c filter.a=b.clean=` is split at the first `=`, so it overrides nothing
+        self.inspect_without_the_filter(self.filtered("clean", driver="a=b"))
+
+    def filtered_submodule(self):
+        """A repository with a submodule whose own config names a clean filter, and a
+        stat-dirty tracked file inside it."""
+        src = self.proj("modsrc", commit=False)
+        self.commit(src, "one", files={".gitattributes": "*.dat filter=trap\n", "a.dat": "data\n"})
+        d = self.proj("top")
+        added = subprocess.run(["git", "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+                                self.shown(src), "mod"], cwd=str(d), env=dict(os.environ, **self.env),
+                               text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if added.returncode != 0:
+            self.skipTest("git cannot add a local submodule here: " + added.stderr.strip())
+        self.git(d, "-c", "user.name=Init Author", "-c", "user.email=init@example.invalid",
+                 "commit", "-q", "-m", "add mod")
+        self.marker = self.root / "marker-submodule"
+        hook = self.root / "submodule.sh"
+        with open(str(hook), "w", newline="") as f:
+            f.write('echo ran >> "%s"\ncat\n' % self.shown(self.marker))
+        self.git(d / "mod", "config", "filter.trap.clean", 'sh "%s"' % self.shown(hook))
+        self.stale(d / "mod" / "a.dat")
+        return d
+
+    def test_the_submodule_trap_works_for_a_plain_git_status(self):
+        d = self.filtered_submodule()
+        self.git(d, "status", "--porcelain")
+        self.assertTrue(self.marker.exists(), "the fixture runs no filter: the test proves nothing")
+
+    def test_inspect_does_not_run_a_clean_filter_from_a_submodules_config(self):
+        # the top repository's status starts a status inside the submodule, with its config
+        self.inspect_without_the_filter(self.filtered_submodule())
+
+    def test_init_own_does_not_run_fsmonitor_when_it_lists_tracked_files(self):
+        d = self.proj("parent")
+        self.marker = self.root / "marker-fsmonitor"
+        hook = self.root / "mon.sh"
+        with open(str(hook), "w", newline="") as f:
+            f.write('#!/bin/sh\necho ran > "%s"\nexit 1\n' % self.shown(self.marker))
+        hook.chmod(0o755)
+        self.git(d, "config", "core.fsmonitor", '"%s"' % self.shown(hook))
+        sub = d / "sub"
+        self.put(sub, "notes.txt")
+        self.git(sub, "ls-files")
+        self.assertTrue(self.marker.exists(), "the fixture does not run the command: this proves nothing")
+        self.marker.unlink()
+        r = self.ar("init", "--own", str(sub))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([x[1] for x in self.of(r, "git")], ["created"])
+        self.assertFalse(self.marker.exists(), "init --own ran core.fsmonitor from the parent's config")
+
+    def test_inspect_does_not_write_the_index(self):
+        d = self.proj("plain")
+        index = d / ".git" / "index"
+        self.stale(d / "README")
+        before = index.read_bytes()
+        r = self.ar("inspect", str(d))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(["dirty", "0"], self.rows(r))
+        self.assertEqual(index.read_bytes(), before, "inspect refreshed the index")
+        # the guard: a plain status does write it here
+        self.git(d, "status", "--porcelain")
+        self.assertNotEqual(index.read_bytes(), before, "the fixture does not make git write")
 
 
 class AuthorsTest(EvidenceBase):

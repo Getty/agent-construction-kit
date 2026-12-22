@@ -21,6 +21,9 @@ if [ "$*" = "--user show-environment" ]; then
   [ -f "$HOME/no-systemd" ] && { echo "Failed to connect to bus: No medium found" >&2; exit 1; }
   echo "HOME=$HOME"
 fi
+case "$*" in
+  "--user enable "*) [ -f "$HOME/enable-fails" ] && { echo "Failed to enable unit" >&2; exit 1; } ;;
+esac
 exit 0
 """
 
@@ -189,6 +192,27 @@ class ScheduleTest(UpgradeTestBase):
         self.assertLess(calls.index("--user daemon-reload"),
                         calls.index("--user enable --now getty-bun-upgrade.timer"))
 
+    def test_a_failed_enable_leaves_no_schedule_files_and_status_says_no(self):
+        self.write("enable-fails", "")
+        r = self.up("--schedule")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("--user enable --now getty-bun-upgrade.timer", self.calls("systemctl"))
+        self.assertEqual(self.tsv(r, "schedule"), [], r.stdout)
+        self.assertFalse((self.units / "getty-bun-upgrade.timer").exists())
+        self.assertFalse((self.units / "getty-bun-upgrade.service").exists())
+        status = self.up("--status")
+        self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+        self.assertEqual(self.one(status, "schedule")[1], "no", status.stdout)
+
+    def test_a_failed_enable_keeps_the_files_of_a_schedule_that_was_there_before(self):
+        self.assertEqual(self.up("--schedule").returncode, 0)
+        self.write("enable-fails", "")
+        r = self.up("--schedule=06:00")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue((self.units / "getty-bun-upgrade.timer").is_file())
+        self.assertTrue((self.units / "getty-bun-upgrade.service").is_file())
+        self.assertEqual(self.one(self.up("--status"), "schedule")[1], "yes")
+
     def test_without_linger_the_hint_names_the_command_and_never_runs_it(self):
         self.write("linger", "no")
         r = self.up("--schedule")
@@ -236,6 +260,41 @@ class ScheduleTest(UpgradeTestBase):
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                 self.assertNotIn("unknown subcommand", r.stderr)
                 self.assertIn(argv[0], r.stderr, "the usage error names the option")
+
+
+class FromTheCopyTest(UpgradeTestBase):
+    def test_schedule_run_from_the_stable_copy_does_not_say_the_copy_was_written(self):
+        self.assertEqual(self.up("--schedule").returncode, 0)
+        before = {rel: os.stat(str(self.stable / rel)).st_ino for rel in COPY_FILES}
+        r = self.run_cmd("sh", str(self.starter), "run", "dist/upgrade.js", "--schedule=06:00")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.one(r, "schedule"), ["schedule", "installed", "systemd", "06:00"])
+        # nothing was written: the files are the same ones
+        self.assertEqual({rel: os.stat(str(self.stable / rel)).st_ino for rel in COPY_FILES}, before)
+        self.assertNotIn(["copy", "written", str(self.stable)], self.tsv(r, "copy"), r.stdout)
+        kept = self.one(r, "copy")
+        self.assertEqual(kept[:2], ["copy", "kept"], r.stdout)
+        self.assertTrue(kept[2].startswith(str(self.stable)), r.stdout)
+
+
+class BlankGettyHomeTest(UpgradeTestBase):
+    def test_a_blank_in_getty_home_keeps_the_starter_one_argument(self):
+        getty = self.root / "getty home"
+        getty.mkdir()
+        os.symlink(str(self.getty / "runtimes"), str(getty / "runtimes"))
+        env = {"GETTY_HOME": str(getty)}
+        starter = str(getty / "ack-upgrade" / "bootstrap" / "getty-bun.sh")
+        want = ["/bin/sh", starter, "run", "dist/upgrade.js"]
+        r = self.up("--schedule", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(shlex.split(self.one(r, "runs")[1]), want)
+        service = (self.units / "getty-bun-upgrade.service").read_text()
+        execs = [l[len("ExecStart="):] for l in service.splitlines() if l.startswith("ExecStart=")]
+        self.assertEqual([shlex.split(e) for e in execs], [want], service)
+        # and the command runs as written
+        run = self.run_cmd(*shlex.split(execs[0]), env=env)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("upgrade: ok", (getty / "logs" / "upgrade.log").read_text())
 
 
 class RemoveTest(UpgradeTestBase):

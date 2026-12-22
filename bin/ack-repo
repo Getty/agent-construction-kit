@@ -12,7 +12,7 @@
 #   git<TAB>inside|home<TAB>TOPLEVEL             DIR lies below the top folder of a repository,
 #                                                or that top folder is the home folder; then
 #                                                no commits/branch/dirty/remote lines, and
-#                                                the rest is read from DIR itself
+#                                                the rest is read from DIR itself (but see home)
 #   git<TAB>refused<TAB>FOLDER<TAB>REASON        FOLDER holds a .git git refuses to read;
 #                                                REASON is git's (dubious ownership, ...)
 #   home<TAB>DIR                                 DIR is the home folder itself (kept in git

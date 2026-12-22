@@ -357,10 +357,12 @@ export function scan(o: ScanOpts): SignalsResult {
   const rank: Record<Sensitivity, number> = { plain: 0, sensitive: 1, secret: 2 };
   const signals: Found[] = [];
   for (const [rel, list] of hits) {
-    // the most specific entry names the signal, the strictest sensitivity rules
+    // the most specific entry names the signal, the strictest sensitivity rules; c99: a name
+    // with an exact entry of its own is ruled by its exact entries alone, so a wildcard
+    // (.config/* beside .config/fish) does not raise it
     const best = list.reduce((a, b) => (b.wild < a.wild ? b : a));
     let sensitivity = best.entry.sensitivity;
-    for (const h of list) if (rank[h.entry.sensitivity] > rank[sensitivity]) sensitivity = h.entry.sensitivity;
+    for (const h of list) if (h.wild === best.wild && rank[h.entry.sensitivity] > rank[sensitivity]) sensitivity = h.entry.sensitivity;
     const st = lstatOrNull(abs(rel));
     if (!st) continue;
     if (list.every((h) => h.entry.only === "dir") && !st.isDirectory()) continue;

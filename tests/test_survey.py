@@ -212,6 +212,20 @@ class SurveyTest(Sandbox):
         self.assertEqual(self.kind(r, "partial"), [])
         self.assertTrue(a.is_dir())
 
+    def test_c47_an_exported_git_dir_does_not_change_what_a_project_says(self):
+        d = self.fresh()
+        self.repo(d, "harbor-shop", "2024-03-05")
+        self.repo(d, "harbor-api", "2023-01-02")
+        other = self.repo(self.root / "elsewhere", "stranger", "2019-09-09")
+        git_dir = str(other / ".git")
+        for env in ({"GIT_DIR": git_dir},
+                    {"GIT_DIR": git_dir, "GIT_WORK_TREE": str(other),
+                     "GIT_INDEX_FILE": str(other / ".git" / "index")}):
+            with self.subTest(sorted(env)):
+                r = self.ok(d, env=env)
+                got = {p[0]: p[1] for p in self.projects(r, d)}
+                self.assertEqual(got, {"harbor-shop": "2024-03-05", "harbor-api": "2023-01-02"})
+
     def test_projects_come_newest_first(self):
         d = self.fresh()
         self.repo(d, "zulu", "2024-01-10")

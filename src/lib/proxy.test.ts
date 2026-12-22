@@ -35,12 +35,24 @@ async function serve(handler: (url: string) => [number, string]): Promise<string
   return String((server.address() as { port: number }).port);
 }
 
+/**
+ * A port for a server that is started later. listen(0) picks from the range the system also
+ * gives to everyone else who asks for "any port" (the Python suite running beside this one), so
+ * the port could be gone before the fake proxy binds it (c109). This picks below that range
+ * (Linux from 32768, macOS and Windows from 49152).
+ */
 async function freePort(): Promise<string> {
-  const s = createServer();
-  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
-  const port = String((s.address() as { port: number }).port);
-  await new Promise<void>((r) => s.close(() => r()));
-  return port;
+  for (;;) {
+    const port = 20000 + Math.floor(Math.random() * 10000);
+    const s = createServer();
+    const free = await new Promise<boolean>((r) => {
+      s.once("error", () => r(false));
+      s.listen(port, "127.0.0.1", () => r(true));
+    });
+    if (!free) continue;
+    await new Promise<void>((r) => s.close(() => r()));
+    return String(port);
+  }
 }
 
 describe("proxyReachable", () => {
@@ -143,9 +155,9 @@ if (a[0] === "serve") {
     const state = join(sb.root, "state");
     const c = collect();
     const e = env({ ACK_STATE_DIR: state, ANTHROPIC_API_KEY: "dummy-key", ANTHROPIC_AUTH_TOKEN: "dummy-token", PATH: sb.bin });
-    expect(await proxyEnsure(port, c.io, e)).toBe(0);
+    // with the messages: a failure says which way it failed
+    expect({ code: await proxyEnsure(port, c.io, e), lines: c.lines }).toEqual({ code: 0, lines: [] });
     pids.push(Number(readFileSync(join(sb.home, "proxy.pid"), "utf8")));
-    expect(c.lines).toEqual([]);
     const call = JSON.parse(readFileSync(join(sb.home, "proxy.calls"), "utf8").trim().split("\n")[0]!);
     expect(call).toEqual({ a: ["serve", "--no-monitor", "--port", port], key: null, tok: null });
     expect(statSync(join(state, "proxy.log")).mode & 0o777).toBe(0o600);
@@ -230,6 +242,29 @@ await runBounded(30, "sh", ["-c", "sleep 30 & echo $! > '${pidfile}'; wait"]);`)
     pids.push(pid);
     caller.kill("SIGTERM");
     expect(await caller.exited).toBe(143);
+    expect(await gone(pid)).toBe(true);
+  });
+  // c66: the signal can arrive while the caller is still on its way from spawn to its
+  // handlers (a loaded machine). The caller is held inside spawn and the child sends the TERM
+  // as its first act, so that moment is hit every time.
+  test.skipIf(!posix)("a TERM that arrives as soon as the child runs still stops it and ends the caller with 143", async () => {
+    const pidfile = join(sb.root, "gc3.pid");
+    const script = sb.write("early-caller.ts", `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const spawn = cp.spawn;
+cp.spawn = ((...a: Parameters<typeof spawn>) => {
+  const child = spawn(...a);
+  Bun.sleepSync(1000);
+  return child;
+}) as typeof spawn;
+syncBuiltinESMExports();
+const { runBounded } = await import("${join(import.meta.dir, "bounded.ts")}");
+await runBounded(30, "sh", ["-c", "echo $$ > '${pidfile}'; kill -TERM $PPID; exec sleep 30"]);`);
+    const caller = Bun.spawn([process.execPath, script], { stdout: "ignore", stderr: "ignore" });
+    await caller.exited;
+    const pid = Number(readFileSync(pidfile, "utf8").trim());
+    pids.push(pid);
+    expect({ code: caller.exitCode, signal: caller.signalCode }).toEqual({ code: 143, signal: null });
     expect(await gone(pid)).toBe(true);
   });
 });

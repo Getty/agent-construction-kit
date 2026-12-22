@@ -5,7 +5,7 @@
 // errors ("ack-repo: <what>", "ack-repo: <what to do>") are those of the bash script.
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
-import { absDir, gitRefused, kebab, onPath, physDir, sameDir, shown, stripUrl, type Env } from "../lib/index.ts";
+import { absDir, gitEnv, gitRefused, kebab, onPath, physDir, sameDir, shown, stripUrl, type Env } from "../lib/index.ts";
 import { regOneDrive, syncService } from "../lib/sync.ts";
 import { clean, normSkip, safeName, scanDir } from "./evidence.ts";
 import { REPO_HELP } from "./repo-help.ts";
@@ -111,7 +111,7 @@ class Run {
 
   /** `git ARGS`, the stdout without trailing newlines; `cd` is a working directory with its logical PWD. */
   git(args: string[], cd?: string): GitResult {
-    const env: Env = cd === undefined ? this.env : { ...this.env, PWD: cd };
+    const env: Env = gitEnv(cd === undefined ? this.env : { ...this.env, PWD: cd });
     const r = spawnSync("git", args, { env: env as NodeJS.ProcessEnv, ...(cd === undefined ? {} : { cwd: cd }), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: r.status === 0, code: r.status, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
@@ -242,8 +242,13 @@ function cmdInspect(r: Run, args: string[]): void {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    // core.fsmonitor names a command the repository's own config may set: never run it here
-    const st = spawnSync("git", ["-C", top, "-c", "core.fsmonitor=false", "status", "--porcelain", "-uall"], { env: r.env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    // before the read consent: core.fsmonitor and a filter name commands the repository's own
+    // config may set, so both are switched off, and status stays out of a submodule, which it
+    // would read with that submodule's config; nothing is written (c126: without
+    // --no-optional-locks status refreshes the index). The limit: a git before 2.31 still runs
+    // a filter whose name holds `=` (filtersOff)
+    const off = filtersOff(r, top);
+    const st = spawnSync("git", ["--no-optional-locks", "-C", top, "-c", "core.fsmonitor=false", ...off.args, "status", "--porcelain", "-uall", "--ignore-submodules=dirty"], { env: off.env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split("\n").length - 1));
     for (const [name, raw] of localRemotes(r, top)) {
       const url = stripUrl(raw);
@@ -325,6 +330,40 @@ function cmdInspect(r: Run, args: string[]): void {
 
 /** At most this many `sibling` lines; the rest is counted in `sibling-more`. */
 const MAX_SIBLINGS = 10;
+
+/**
+ * The settings that switch off every content filter the config names (c126): on a tracked file
+ * whose stat data changed, git status runs the filter's clean or process command. `required`
+ * goes too, since git fails on a required filter that has no command. They are `-c` arguments,
+ * except for a name that holds `=`: git splits `-c` at the first `=`, so such a name goes into
+ * GIT_CONFIG_COUNT and its KEY/VALUE pairs of the environment, after the pairs the caller's
+ * environment already carries. A git before 2.31 does not read those.
+ */
+function filtersOff(r: Run, top: string): { args: string[]; env: Env } {
+  const g = r.git(["-C", top, "config", "-z", "--name-only", "--get-regexp", "^filter\\..+\\.(clean|process)$"]);
+  const names = new Set<string>();
+  for (const key of g.ok ? g.out.split("\0") : []) {
+    const name = key.slice("filter.".length, key.lastIndexOf("."));
+    if (key.startsWith("filter.") && name !== "") names.add(name);
+  }
+  const args: string[] = [];
+  const env = gitEnv(r.env);
+  const had = /^\d+$/.test(env.GIT_CONFIG_COUNT ?? "") ? Number(env.GIT_CONFIG_COUNT) : 0;
+  let count = had;
+  for (const n of names) {
+    for (const [key, value] of [["clean", ""], ["process", ""], ["required", "false"]] as const) {
+      if (n.includes("=")) {
+        env[`GIT_CONFIG_KEY_${count}`] = `filter.${n}.${key}`;
+        env[`GIT_CONFIG_VALUE_${count}`] = value;
+        count++;
+      } else {
+        args.push("-c", `filter.${n}.${key}=${value}`);
+      }
+    }
+  }
+  if (count > had) env.GIT_CONFIG_COUNT = String(count);
+  return { args, env };
+}
 
 /**
  * The remotes of the repository's own config file, in its order, each with its first URL as
@@ -577,7 +616,8 @@ function cmdInit(r: Run, args: string[]): void {
       return;
     }
     // --own: a repository of its own inside the other one, unless that one tracks files here
-    if (r.git(["ls-files"], dir).out.split("\n")[0] !== "") {
+    // core.fsmonitor of the other repository's config is a command: not run for this question
+    if (r.git(["-c", "core.fsmonitor=false", "ls-files"], dir).out.split("\n")[0] !== "") {
       r.fail(3, `the repository at '${top}' already tracks files in '${sh}'.`, "a repository of its own would split them off: ask the user where they belong; nothing was changed.");
     }
   } else if (r.git(["-C", dir, "rev-parse", "--git-dir"]).ok) {
@@ -667,7 +707,7 @@ function cmdDiskRemote(r: Run, args: string[]): void {
       if (r.remoteIs(top, "origin", bare)) name = "origin";
     }
   }
-  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env as NodeJS.ProcessEnv, stdio: "ignore" }).status === 0;
+  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: gitEnv(r.env) as NodeJS.ProcessEnv, stdio: "ignore" }).status === 0;
   if (!nameOk) r.fail(2, `'${name}' cannot be the name of a remote.`, "pass a name of letters, digits and dashes with --name, such as --name usb.");
   let state: string;
   if (remotes().includes(name)) {

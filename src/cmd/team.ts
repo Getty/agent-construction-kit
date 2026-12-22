@@ -12,7 +12,7 @@
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, statSync, writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { hostname as osHostname } from "node:os";
-import { absDir, gitRefused, onPath, sameDir, trim, type Env } from "../lib/index.ts";
+import { absDir, gitEnv, gitRefused, onPath, physDir, sameDir, trim, type Env } from "../lib/index.ts";
 import { Redactor } from "./feedback.ts";
 
 const TAB = "\t";
@@ -203,10 +203,25 @@ const DRIVE = /^[A-Za-z]:/;
 const SHARED_LINE = /^\s*(?:[-*]\s*)?project\s*:\s*shared\s*(?:,|$)/i;
 
 const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
-/** A whole private IPv4 address: 10.x.x.x, 172.16-31.x.x, 192.168.x.x. */
+/** A whole private IPv4 address: 10.x.x.x, 172.16-31.x.x, 192.168.x.x; no part of a word (v10.1.2.3). */
 const PRIVATE_IP = new RegExp(
-  `(?<![\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`,
+  `(?<![A-Za-z\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`,
+  "g",
 );
+
+/**
+ * The first private address on a line. A network range is none (c108): `/<length>` follows it and
+ * no bit of the host part is set, as in 192.168.0.0/16; 192.168.1.20/24 and the address before a
+ * URL's path stay an address.
+ */
+function privateIp(line: string): string | null {
+  for (const m of line.matchAll(PRIVATE_IP)) {
+    const len = /^\/(\d{1,2})(?!\w|\.\w)/.exec(line.slice(m.index + m[0].length))?.[1];
+    const addr = m[0].split(".").reduce((a, o) => a * 256 + Number(o), 0);
+    if (len === undefined || Number(len) > 31 || addr % 2 ** (32 - Number(len)) !== 0) return m[0];
+  }
+  return null;
+}
 
 /** Public forge hosts: naming one names no machine of the user. */
 const FORGES = new Set(["github.com", "gitlab.com", "codeberg.org", "bitbucket.org", "ssh.github.com", "altssh.gitlab.com"]);
@@ -217,12 +232,15 @@ function escapeRx(s: string): string {
 
 /**
  * A home folder as a regex source: its parts joined by one or more `/` or `\` (so a JSON-escaped
- * `C:\\Users\\x` counts too); null when unset, empty, `/` or a bare drive.
+ * `C:\\Users\\x` counts too), a drive `C:` also in its Git Bash form `/c` (c108); null when unset,
+ * empty, `/` or a bare drive.
  */
 function homePattern(home: string): string | null {
   const h = home.replace(/[/\\]+$/, "");
   if (h === "" || /^[A-Za-z]:$/.test(h)) return null;
-  return h.split(/[/\\]+/).map(escapeRx).join("[/\\\\]+");
+  const parts = h.split(/[/\\]+/).map(escapeRx);
+  if (DRIVE.test(h)) parts[0] = `(?:${parts[0]}|\\/${h[0]!.toLowerCase()})`;
+  return parts.join("[/\\\\]+");
 }
 
 /**
@@ -464,7 +482,7 @@ class Team {
   // ---- git
 
   git(cwd: string, ...args: string[]): { ok: boolean; out: string } {
-    const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: this.env as NodeJS.ProcessEnv });
+    const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: gitEnv(this.env) as NodeJS.ProcessEnv });
     if (r.error || r.status !== 0) return { ok: false, out: "" };
     return { ok: true, out: (r.stdout ?? "").replace(/\n+$/, "") };
   }
@@ -803,8 +821,9 @@ class Team {
     if (text === null || !lines(text).some((l) => SHARED_LINE.test(l.replace(/\r$/, "")))) return;
     const homes = [this.env["HOME"], this.env["USERPROFILE"]].flatMap((h) => homePattern(h ?? "") ?? []);
     // the whole home: no character that continues a path before it (so /srv/home/jane is
-    // another folder), none that continues the last name after it
-    const home = homes.length === 0 ? null : new RegExp(`(?<![\\p{L}\\p{N}_.\\/\\\\-])(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
+    // another folder) unless that is the start of a file URL (file:///C:/Users/jane), none that
+    // continues the last name after it
+    const home = homes.length === 0 ? null : new RegExp(`(?:(?<![\\p{L}\\p{N}_.\\/\\\\-])|(?<=file:\\/+))(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
     const machine = this.hostname ?? osHostname();
     const names = [...new Set([machine, machine.split(".")[0]!, ...sshConfigNames(this.home)].map((h) => h.toLowerCase()))].filter(machineName);
     const hosts = names.map((h) => new RegExp(`(?<![A-Za-z0-9_.-])${escapeRx(h)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`, "i"));
@@ -820,9 +839,10 @@ class Team {
         const line = all[i]!.replace(/\r$/, "");
         let what = "";
         let m: RegExpExecArray | null;
+        let ip: string | null;
         if (home?.test(line)) what = "a home path";
         else if ((m = hosts.map((rx) => rx.exec(line)).find((x) => x !== null) ?? null)) what = `the host ${m[0]}`;
-        else if ((m = PRIVATE_IP.exec(line))) what = `the address ${m[0]}`;
+        else if ((ip = privateIp(line)) !== null) what = `the address ${ip}`;
         if (what === "") continue;
         this.emit("shared", "warn", rel, `line ${i + 1} names ${what}, and a shared project's fixed files name no machine of yours. Move it to .claude/rules/.local.<name>.md, which git does not keep.`);
         hit = true;
@@ -1032,12 +1052,25 @@ class Team {
     this.emit("areas", "missing", "AREAS", `${text} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.`);
   }
 
-  /** The folder an AREAS field names: `~/...` below HOME, or absolute, without a trailing slash; null otherwise. */
+  /**
+   * The folder an AREAS field names: `~/...` below HOME, or absolute (a drive form `C:/x` on
+   * Windows only), without a trailing slash; null otherwise.
+   */
   areaPath(f: string): string | null {
     let path = slashes(f);
     if (path.startsWith("~/") && path.length > 2) path = `${this.home}/${path.slice(2)}`;
-    else if (!((path.startsWith("/") && path.length > 1) || /^[A-Za-z]:\/./.test(path))) return null;
+    else if (!((path.startsWith("/") && path.length > 1) || (process.platform === "win32" && /^[A-Za-z]:\/./.test(path)))) return null;
     return path.endsWith("/") ? path.slice(0, -1) : path;
+  }
+
+  /**
+   * The name two rows of one folder share, however they write it (`..`, a link, the case on
+   * macOS and Windows): its physical path; a folder that is not there keeps the path as written.
+   */
+  areaKey(path: string): string {
+    const phys = physDir(path, this.env);
+    if (phys === null) return path;
+    return process.platform === "darwin" || process.platform === "win32" ? phys.toLowerCase() : phys;
   }
 
   /**
@@ -1046,6 +1079,7 @@ class Team {
    */
   areasRead(table: string, bad = (text: string) => this.areasBad(text)): { shown: string; path: string; board: string }[] | null {
     const rows: { shown: string; path: string; board: string }[] = [];
+    const keys: string[] = [];
     let n = 0;
     for (const raw of lines(readText(table) ?? "")) {
       n++;
@@ -1053,6 +1087,8 @@ class Team {
       const t = trim(line);
       if (t === "" || t.startsWith("#")) continue;
       const fields = line.split(TAB);
+      // a tab at the end of a three-field row starts no fourth field
+      if (fields.length === 4 && trim(fields[3]!) === "") fields.pop();
       // a fourth field marks an area with customer data: `private`, the only word allowed there
       if (fields.length > 4) {
         bad(`Line ${n} of AREAS has more than four fields (the fourth is private or absent).`);
@@ -1066,7 +1102,7 @@ class Team {
         bad(`Line ${n} of AREAS has fewer than three fields.`);
         return null;
       }
-      const f = fields[0]!;
+      const f = trim(fields[0]!);
       const kind = trim(fields[1]!);
       const board = trim(fields[2]!);
       const path = this.areaPath(f);
@@ -1082,10 +1118,12 @@ class Team {
         bad(`Line ${n} of AREAS names the board '${board}', which is neither file nor karr.`);
         return null;
       }
-      if (rows.some((r) => r.path === path)) {
+      const key = this.areaKey(path);
+      if (keys.includes(key)) {
         bad(`Line ${n} of AREAS names a folder that an earlier row names already.`);
         return null;
       }
+      keys.push(key);
       rows.push({ shown: f, path, board });
     }
     return rows;

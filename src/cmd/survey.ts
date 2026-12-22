@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { absDir, ackPaths, kebab, onPath, sameDir, shown, type Env } from "../lib/index.ts";
+import { absDir, ackPaths, gitEnv, kebab, onPath, sameDir, shown, type Env } from "../lib/index.ts";
 import { stdio } from "./sysio.ts";
 import { CatalogError, loadCatalog, SOURCES, type Source } from "./signals-catalog.ts";
 import { probeOllama, OLLAMA_PORT } from "./signals-ollama.ts";
@@ -95,7 +95,7 @@ function help(file: string): string {
 /** The first line of git's answer when it is a date, else "none". */
 function lastCommit(project: string, ceiling: string, env: Env): string {
   const r = spawnSync("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
-    env: { ...env, GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" } as NodeJS.ProcessEnv,
+    env: { ...gitEnv(env), GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" } as NodeJS.ProcessEnv,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });

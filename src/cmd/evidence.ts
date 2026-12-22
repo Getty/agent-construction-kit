@@ -424,14 +424,17 @@ class Reader {
     }
   }
 
-  /** The names in REL that pass TEST, never one that is excluded; a link is named as skipped. */
+  /**
+   * The names in REL that pass TEST, never one that is excluded. A link is named as skipped and
+   * still counts by its name (c126): a name is all this gives, and text() follows no link.
+   */
   found(rel: string, test: (name: string) => boolean): string[] {
     const out: string[] = [];
     for (const n of this.names(rel)) {
       const r = rel === "" ? n : `${rel}/${n}`;
       if (!test(n) || this.excluded(r)) continue;
       if (this.probe(r).kind === "link") this.skip(r, "link");
-      else out.push(r);
+      out.push(r);
     }
     return out;
   }

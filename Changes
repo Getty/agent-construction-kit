@@ -6,6 +6,27 @@ Revision history for agent-construction-kit
     on the wsl list of commands that ask first.
   - The skill index names every Claude Code `/plugin marketplace add` by
     its https URL, so adding one does not try SSH first.
+  - `ack-team check`'s `shared` line no longer takes a version number such as
+    `v10.1.2.3` or a network range such as `192.168.0.0/16` for an address,
+    and finds the home folder in its Git Bash form and in a
+    `file:///C:/Users/<name>` URL.
+  - `ack-team check` reads `AREAS` rows more exactly: the folder field is
+    trimmed, a trailing tab is no fourth field, one folder written two ways
+    counts once, and a drive form is an absolute path only on Windows.
+  - `ack-machine upgrade`: the usage line names every form with
+    `ack-machine`, `--schedule` from the stable copy says `copy kept`, and a
+    first `--schedule` that fails leaves no schedule files.
+  - `ack-repo inspect` runs no filter and no `core.fsmonitor` command of the
+    repository's config and does not write the index; `ack-repo evidence`
+    counts a linked `LICENSE` or `CONTRIBUTING*` by its name.
+  - `ack-repo`, `ack-survey` and `ack-team` work on the folder asked about
+    even with `GIT_DIR`, `GIT_WORK_TREE` or `GIT_INDEX_FILE` exported.
+  - `ack-doctor` with two active superpowers prints a scoped disable command
+    for every scope the dropped one is enabled in.
+  - `ack-survey`: a `.config` entry with a row of its own keeps that row's
+    sensitivity.
+  - A TERM that arrives right after a time-bounded call starts now exits 143
+    and stops the started command.
 
 0.14.0    2026-12-21 05:35:10Z
   - `ack-doctor --setup` leaves out the Codex and Hermes superpowers lines

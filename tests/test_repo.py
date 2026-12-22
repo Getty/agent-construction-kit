@@ -448,6 +448,21 @@ class RepoTest(Sandbox):
         self.assertEqual(self.git(d, "config", "--get-all", "remote.usb.push").splitlines(),
                          self.PUSH_SPECS)
 
+    def test_c47_an_exported_git_dir_does_not_change_what_inspect_reads(self):
+        d = self.repo("mine")
+        other = self.repo("stranger")
+        self.git(other, "commit", "-q", "--allow-empty", "-m", "second")
+        self.git(other, "remote", "add", "origin", "https://github.com/x/stranger.git")
+        git_dir = str(other / ".git")
+        plain = self.ar("inspect", str(d))
+        for env in ({"GIT_DIR": git_dir},
+                    {"GIT_DIR": git_dir, "GIT_WORK_TREE": str(other),
+                     "GIT_INDEX_FILE": str(other / ".git" / "index")}):
+            with self.subTest(sorted(env)):
+                r = self.ar("inspect", str(d), env=env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout, plain.stdout)
+
     def gitrc(self, d, *args):
         r = subprocess.run(["git"] + list(args), cwd=str(d), env=dict(os.environ, **self.env),
                            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

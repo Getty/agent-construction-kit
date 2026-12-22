@@ -19,9 +19,8 @@ import { Quit, type Ctx, type Io } from "./console-io.ts";
 export const SCHEDULE_NAME = "getty-bun-upgrade";
 /** The files of the stable copy, relative to its folder and to the plugin root. */
 export const COPY_FILES = ["bootstrap/getty-bun.sh", "bootstrap/getty-bun.ps1", "bootstrap/getty-bun.cmd", "dist/upgrade.js"] as const;
-/** The forms of upgrade, as a part of ack-machine's usage line (a part names its subcommand first). */
-export const UPGRADE_FORMS = "upgrade [--no-plugins] [--schedule[=HH:MM]] | upgrade --remove | upgrade --status";
-export const UPGRADE_USAGE = `ack-machine ${UPGRADE_FORMS}`;
+/** The forms of upgrade, each a whole command: upgrade's own usage line and the tail of ack-machine's. */
+export const UPGRADE_FORMS = "ack-machine upgrade [--no-plugins] [--schedule[=HH:MM]] | ack-machine upgrade --remove | ack-machine upgrade --status";
 const DEFAULT_TIME = "04:00";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -279,7 +278,11 @@ async function through<T>(io: Io, body: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Writes FILES (relative path, bytes) into DEST: each to a temp name in its folder, then renamed over. */
+/**
+ * Writes FILES (relative path, bytes) into DEST: each to a temp name in its folder, then renamed
+ * over. A limit (c106): the renames are one per file, so one that fails partway leaves files of
+ * two versions; the next run or --schedule writes all of them again.
+ */
 function writeCopy(dest: string, files: [string, Buffer][]): void {
   const done: [string, string][] = [];
   try {
@@ -344,7 +347,7 @@ class Upgrade {
     throw new Quit(code);
   }
   private usage(msg: string): never {
-    this.fail(2, msg, `usage: ${UPGRADE_USAGE} (see the header of bin/ack-machine).`);
+    this.fail(2, msg, `usage: ${UPGRADE_FORMS} (see the header of bin/ack-machine).`);
   }
 
   private get copyDir(): string {
@@ -410,7 +413,9 @@ class Upgrade {
 
   private async schedule(time: string, noPlugins: boolean): Promise<number> {
     const dest = this.copyDir;
-    if (resolve(this.ctx.root) !== resolve(dest)) {
+    // a run of the copy itself (its own --schedule) has nothing to write
+    const own = resolve(this.ctx.root) === resolve(dest);
+    if (!own) {
       const src = copyFilesOf(this.ctx.root);
       if ("missing" in src) this.fail(1, `the kit in ${this.ctx.root} has no ${src.missing}.`, "reinstall agent-construction-kit, then run this again.");
       try {
@@ -419,7 +424,7 @@ class Upgrade {
         this.fail(1, `cannot write the stable copy in ${dest} (${(e as Error).message}).`, "check that GETTY_HOME is writable, then run this again.");
       }
     }
-    this.out(`copy\twritten\t${dest}`);
+    this.out(own ? `copy\tkept\t${dest}: this run is the copy itself` : `copy\twritten\t${dest}`);
     const command = this.command(noPlugins);
     const why = await noMethod(this.platform, this.run);
     if (why !== null) {
@@ -429,10 +434,17 @@ class Upgrade {
       return 3;
     }
     const argv = [`--schedule=${time}`, ...(noPlugins ? ["--no-plugins"] : [])];
+    // the core writes its schedule files (systemd, launchd) before it enables them
+    const files = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home }).files.map((f) => join(this.home, f.path));
+    const fresh = !files.some((f) => existsSync(f));
     const code = await through(this.ctx.io, () =>
       cli(argv, this.run, { ...this.cliOpts(), script: join(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }),
     );
     if (code !== 0) {
+      // a new schedule that was never enabled goes again, so --status does not say yes. A limit
+      // (c106): one that was there before keeps its files, now with the new time, while the
+      // scheduler may still run the old one.
+      if (fresh) for (const f of files) rmSync(f, { force: true });
       this.ctx.io.err("ack-machine: the schedule could not be installed.\nack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.\n");
       return code;
     }

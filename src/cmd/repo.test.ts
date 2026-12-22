@@ -133,6 +133,26 @@ describe("inspect", () => {
     expect(o.rows[1]).toEqual(["home", shown(sb.home)]);
   });
 
+  // c50 guards: a plain string compare of the two folders would miss these spellings
+  test.skipIf(!posix)("c50: the home folder reached through a symlink, as DIR or as HOME, is named", () => {
+    git(sb.home, "init", "-q");
+    const link = join(work, "home link");
+    symlinkSync(sb.home, link);
+    for (const o of [ar(["inspect", link]), ar(["inspect", sb.home], { HOME: link })]) {
+      expect(o.code).toBe(0);
+      expect(o.rows.map((r) => r[0])).toEqual(["git", "home"]);
+      expect(o.rows[0]![1]).toBe("home");
+    }
+  });
+
+  test("c50: a HOME with a trailing slash still names the home folder", () => {
+    git(sb.home, "init", "-q");
+    const o = ar(["inspect", sb.home], { HOME: `${sb.home}/` });
+    expect(o.code).toBe(0);
+    expect(o.rows.map((r) => r[0])).toEqual(["git", "home"]);
+    expect(o.rows[0]![1]).toBe("home");
+  });
+
   test("sync: one line for a folder in a sync folder (OneDrive by its variable, Dropbox by info.json), right after git; none elsewhere", () => {
     const box = join(work, "Dropbox");
     const d = join(box, "Haushalt");
@@ -200,7 +220,7 @@ describe("inspect", () => {
   });
 
   test("accounts: gh by file (a token is never shown), ssh by known_hosts, gitconfig by url/credential", () => {
-    sb.write("bin/gh", "#!/bin/sh\nexit 99\n", 0o755);
+    sb.write("fakebin/gh", "#!/bin/sh\nexit 99\n", 0o755);
     put(sb.home, ".config/gh/hosts.yml", "github.com:\n    oauth_token: ghp_SECRET123\n    user: octo # c\n    git_protocol: https\n");
     put(sb.home, ".ssh/known_hosts", "|1|x|y ssh-rsa A\n[gitlab.com]:22,1.2.3.4 ssh-rsa A\n");
     writeFileSync(gitconfig, '[credential "https://codeberg.org"]\n\thelper = store\n');

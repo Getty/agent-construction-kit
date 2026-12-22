@@ -438,7 +438,8 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
     if (on.length > 1) {
       // Keep the widest one (user, then project, then local), so no other folder loses it; among
       // equally wide ones the one from claude-plugins-official, else the first. In different
-      // scopes, each one dropped is disabled in the scope it is enabled in.
+      // scopes, each one dropped is disabled in the scope it is enabled in; one enabled in
+      // several scopes gets a command per scope, since the plain form turns off only one.
       const rank = (sc: string): number => (sc === "local" ? 0 : sc === "project" ? 1 : 2);
       const widest = (id: string): number => Math.max(...mine.filter((e) => e.id === id && e.status === "enabled").map((e) => rank(e.scope)));
       const top = Math.max(...on.map(widest));
@@ -447,8 +448,8 @@ export async function doctor(env: Env, io: DoctorIo, opts: DoctorOpts): Promise<
       const drop = on.filter((id) => id !== keep);
       const scoped = on.some((id) => widest(id) !== top);
       const cmds = drop.flatMap((id) => {
-        if (!scoped) return [`claude plugin disable ${id}`];
         const scopes = [...new Set(mine.filter((e) => e.id === id && e.status === "enabled").map((e) => e.scope))];
+        if (!scoped && scopes.length === 1) return [`claude plugin disable ${id}`];
         return scopes.map((sc) => `claude plugin disable ${id}${["user", "project", "local"].includes(sc) ? ` --scope ${sc}` : ""}`);
       });
       const as = `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}`;

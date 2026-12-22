@@ -18,7 +18,10 @@
 #                one exception: the source registry-keys (after a yes) opens .npmrc,
 #                .docker/config.json and .config/gh/hosts.yml for their key names (the
 #                registry hosts) alone, drops every value at the read and prints none
-#   registry   the registry or forge the file is the login of (pypi, crates.io, rubygems, cpan,
+#     several entries matching one path: the strictest of them rules; a path with an exact
+#     entry of its own takes the strictest of its exact entries, and a wildcard
+#     (.config/*) rules only the names that have none
+#   registry  the registry or forge the file is the login of (pypi, crates.io, rubygems, cpan,
 #              maven, github, gitlab): that it exists says this user publishes there
 #   cli        the forge whose command line this folder belongs to (github, gitlab): it says the
 #              tool is set up, not that anyone is logged in (that needs registry-keys to name a host)

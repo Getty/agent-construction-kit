@@ -2,9 +2,9 @@
 // it was before the port): the same folders go through both, stdout, stderr and the exit code
 // must be the same, byte for byte. Plus a few pinned answers, so a bug both share shows.
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { copyFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { copyFileSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { runTeam } from "./team.ts";
 import { shown } from "../lib/index.ts";
 import { Sandbox } from "../lib/testlib.ts";
@@ -460,7 +460,6 @@ describe("pinned answers", () => {
     }
     const bad: [string, string][] = [
       [`${area}\tops\tfile\textra\n`, "Line 1 of AREAS has a fourth field other than private, the only word allowed there."],
-      [`${area}\tops\tfile\t\n`, "Line 1 of AREAS has a fourth field other than private, the only word allowed there."],
       [`${area}\tops\tfile\tprivate\tx\n`, "Line 1 of AREAS has more than four fields (the fourth is private or absent)."],
     ];
     for (const [t, why] of bad) {
@@ -469,6 +468,66 @@ describe("pinned answers", () => {
       expect(a.out).toContain(`areas\tmissing\tAREAS\t${why} Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.\n`);
     }
   });
+  describe("c51: AREAS folder fields", () => {
+    const DUP = "Line 2 of AREAS names a folder that an earlier row names already. Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.";
+    /** The `areas` lines of `check` for TABLE, in an admin of its own. */
+    const areas = (table: string): string[] => {
+      const d = team();
+      put(d, "AREAS", table);
+      return port(["check"], d, env())
+        .out.split("\n")
+        .filter((l) => l.startsWith("areas\t"));
+    };
+    /** An area below the sandbox HOME, so it has a `~/` spelling too. */
+    const homeArea = (): { area: string; tilde: string } => {
+      const made = team();
+      const name = `c51-${n}`;
+      const area = join(sb.home, name);
+      renameSync(made, area);
+      return { area, tilde: `~/${name}` };
+    };
+
+    test("c51: a leading space and trailing blanks around the folder are trimmed", () => {
+      const area = team();
+      for (const field of [` ${area}`, `${area}  `, `  ${area} `]) {
+        expect(areas(`${field}\tops\tfile\n`)).toEqual([`areas\tok\t${area}\t`]);
+      }
+    });
+
+    test("c51: a trailing tab after the third field is no fourth field", () => {
+      const area = team();
+      for (const end of ["\t\n", "\t\r\n"]) {
+        expect(areas(`${area}\tops\tfile${end}`)).toEqual([`areas\tok\t${area}\t`]);
+      }
+    });
+
+    test("c51: one folder written with .. counts once", () => {
+      const area = team();
+      const twice = `${area}/../${basename(area)}`;
+      expect(areas(`${area}\tops\tfile\n${twice}\tops\tfile\n`)).toEqual([`areas\tmissing\tAREAS\t${DUP}`]);
+    });
+
+    test("c51: one folder written as ~/ and as an absolute path counts once", () => {
+      const { area, tilde } = homeArea();
+      // the control: the ~/ spelling alone names the folder
+      expect(areas(`${tilde}\tops\tfile\n`)).toEqual([`areas\tok\t${tilde}\t`]);
+      expect(areas(`${tilde}\tops\tfile\n${area}\tops\tfile\n`)).toEqual([`areas\tmissing\tAREAS\t${DUP}`]);
+    });
+
+    test.skipIf(!posix)("c51: one folder written directly and through a symlink counts once", () => {
+      const area = team();
+      const link = `${area}-link`;
+      symlinkSync(area, link);
+      expect(areas(`${area}\tops\tfile\n${link}\tops\tfile\n`)).toEqual([`areas\tmissing\tAREAS\t${DUP}`]);
+    });
+
+    test.skipIf(!posix)("c51: a drive form is no absolute folder on Linux and macOS", () => {
+      expect(areas("C:/x\tops\tfile\n")).toEqual([
+        "areas\tmissing\tAREAS\tLine 1 of AREAS names a folder that is neither absolute nor below ~/. Rows are folder<TAB>kind<TAB>board; correct the table and run ack-team check again.",
+      ]);
+    });
+  });
+
   // An area has one home admin (c63): another admin, named in the area's .local.admin.md, that
   // lists it in its AREAS too turns this admin's row into a warn. The bash original had no such check.
   test("an area that another admin, named in its .local.admin.md, lists too is a warn", () => {
@@ -628,7 +687,7 @@ describe("pinned answers", () => {
     });
 
     test("clean files: ok, in any spelling of the line, with and without \\r; right after the ack line", () => {
-      for (const line of ["- Project: shared, public.\n", "- Project: shared, public.\r\n", "* project: SHARED, public.\n", "  Project:shared\n"]) {
+      for (const line of ["- Project: shared, public.\n", "- Project: shared, public.\r\n", "* project: SHARED, public.\n", "  Project:shared\n", "- Project: shared\r\n"]) {
         expect(shared(sharedTeam(line))).toEqual([OK]);
       }
       const d = sharedTeam();
@@ -680,6 +739,44 @@ describe("pinned answers", () => {
       const rows = shared(d, { extra: { USERPROFILE: "C:\\Users\\Jane Doe" } });
       if (posix) expect(rows).toEqual([OK]);
       else expect(rows).toEqual([["shared", "warn", ".claude/rules/x.md", `line 1 names a home path${TAIL}`]]);
+    });
+
+    test("c108: a version number v10.1.2.3 is no address", () => {
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "Pinned at v10.1.2.3 since spring.\n");
+      expect(shared(d)).toEqual([OK]);
+    });
+
+    test("c108: a documented network range is no address; a host's address before a / still is", () => {
+      for (const range of ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"]) {
+        const d = sharedTeam();
+        put(d, ".claude/rules/x.md", `Private ranges such as ${range} stay local.\n`);
+        expect(shared(d)).toEqual([OK]);
+      }
+      // a URL path is no prefix length
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "Open http://192.168.1.20/admin there.\n");
+      expect(shared(d)).toEqual([["shared", "warn", ".claude/rules/x.md", `line 1 names the address 192.168.1.20${TAIL}`]]);
+    });
+
+    test("c108: the Git Bash form of the home path (/c/Users/<name>) is found", () => {
+      const extra = { USERPROFILE: "C:\\Users\\Jane Doe" };
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "Run /c/Users/Jane Doe/bin/tool first.\n");
+      expect(shared(d, { extra })).toEqual([["shared", "warn", ".claude/rules/x.md", `line 1 names a home path${TAIL}`]]);
+      // inside another path, or only the start of another name: no home
+      for (const text of ["/srv/c/Users/Jane Doe/bin", "/c/Users/Jane Doe2/bin"]) {
+        const other = sharedTeam();
+        put(other, ".claude/rules/x.md", `Run ${text} first.\n`);
+        expect(shared(other, { extra })).toEqual([OK]);
+      }
+    });
+
+    test("c108: a file URL of the home (file:///C:/Users/<name>/...) is found", () => {
+      const extra = { USERPROFILE: "C:\\Users\\Jane Doe" };
+      const d = sharedTeam();
+      put(d, ".claude/rules/x.md", "See file:///C:/Users/Jane Doe/notes.md there.\n");
+      expect(shared(d, { extra })).toEqual([["shared", "warn", ".claude/rules/x.md", `line 1 names a home path${TAIL}`]]);
     });
 
     test("this machine's name, full and before the first dot, as a whole word", () => {

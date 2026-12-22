@@ -36,6 +36,15 @@ function ackPaths(env = process.env) {
     stateDir: pick("ACK_STATE_DIR", "XDG_STATE_HOME", ".local/state")
   };
 }
+var GIT_REPO_VARS = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"]);
+function gitEnv(env = process.env) {
+  const out = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (!GIT_REPO_VARS.has(process.platform === "win32" ? k.toUpperCase() : k))
+      out[k] = v;
+  }
+  return out;
+}
 // src/lib/text.ts
 var SPACE = ` 	
 \v\f\r`;
@@ -554,7 +563,7 @@ function exists(p) {
 function gitRefused(dir, env) {
   let err = "";
   if (isDir(dir)) {
-    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8", ...env === undefined ? {} : { env } });
+    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8", env: gitEnv(env) });
     if (r.status === 0)
       return null;
     err = r.stderr ?? "";
@@ -674,12 +683,27 @@ async function boundedStop(pid, exited, group) {
 async function runBounded(secs, cmd, args, env = process.env) {
   const group = process.platform !== "win32";
   const l = launchable(cmd, args, env);
-  const child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env });
+  let child;
+  let done = false;
+  let ending = false;
+  const onSignal = (status) => async () => {
+    ending = true;
+    if (child?.pid !== undefined)
+      await boundedStop(child.pid, () => done, group);
+    process.exit(status);
+  };
+  const handlers = [
+    ["SIGINT", onSignal(130)],
+    ["SIGTERM", onSignal(143)],
+    ["SIGHUP", onSignal(129)]
+  ];
+  for (const [sig, h] of handlers)
+    process.on(sig, h);
+  child = spawn(l.cmd, l.args, { detached: group, stdio: ["ignore", "pipe", "pipe"], env });
   const chunks = [];
   const errChunks = [];
   child.stdout.on("data", (c) => chunks.push(c));
   child.stderr.on("data", (c) => errChunks.push(c));
-  let done = false;
   let status = null;
   let signal = null;
   const closed = new Promise((resolve) => {
@@ -695,20 +719,6 @@ async function runBounded(secs, cmd, args, env = process.env) {
       resolve();
     });
   });
-  let ending = false;
-  const onSignal = (status) => async () => {
-    ending = true;
-    if (child.pid !== undefined)
-      await boundedStop(child.pid, () => done, group);
-    process.exit(status);
-  };
-  const handlers = [
-    ["SIGINT", onSignal(130)],
-    ["SIGTERM", onSignal(143)],
-    ["SIGHUP", onSignal(129)]
-  ];
-  for (const [sig, h] of handlers)
-    process.on(sig, h);
   const timer = sleep(secs * 1000).then(() => "timeout");
   const winner = await Promise.race([closed.then(() => "closed"), timer]);
   if (ending)
@@ -1370,8 +1380,7 @@ async function guarded(io, body) {
 // src/cmd/upgrade.ts
 var SCHEDULE_NAME = "getty-bun-upgrade";
 var COPY_FILES = ["bootstrap/getty-bun.sh", "bootstrap/getty-bun.ps1", "bootstrap/getty-bun.cmd", "dist/upgrade.js"];
-var UPGRADE_FORMS = "upgrade [--no-plugins] [--schedule[=HH:MM]] | upgrade --remove | upgrade --status";
-var UPGRADE_USAGE = `ack-machine ${UPGRADE_FORMS}`;
+var UPGRADE_FORMS = "ack-machine upgrade [--no-plugins] [--schedule[=HH:MM]] | ack-machine upgrade --remove | ack-machine upgrade --status";
 var DEFAULT_TIME = "04:00";
 var DAY_MS = 24 * 60 * 60 * 1000;
 function methodOf(platform) {
@@ -1619,7 +1628,7 @@ ack-machine: ${todo}
     throw new Quit(code);
   }
   usage(msg) {
-    this.fail(2, msg, `usage: ${UPGRADE_USAGE} (see the header of bin/ack-machine).`);
+    this.fail(2, msg, `usage: ${UPGRADE_FORMS} (see the header of bin/ack-machine).`);
   }
   get copyDir() {
     return copyDirOf(this.getty);
@@ -1689,7 +1698,8 @@ ack-machine: ${todo}
   }
   async schedule(time, noPlugins) {
     const dest = this.copyDir;
-    if (resolve2(this.ctx.root) !== resolve2(dest)) {
+    const own = resolve2(this.ctx.root) === resolve2(dest);
+    if (!own) {
       const src = copyFilesOf(this.ctx.root);
       if ("missing" in src)
         this.fail(1, `the kit in ${this.ctx.root} has no ${src.missing}.`, "reinstall agent-construction-kit, then run this again.");
@@ -1699,7 +1709,7 @@ ack-machine: ${todo}
         this.fail(1, `cannot write the stable copy in ${dest} (${e.message}).`, "check that GETTY_HOME is writable, then run this again.");
       }
     }
-    this.out(`copy	written	${dest}`);
+    this.out(own ? `copy	kept	${dest}: this run is the copy itself` : `copy	written	${dest}`);
     const command = this.command(noPlugins);
     const why = await noMethod(this.platform, this.run);
     if (why !== null) {
@@ -1711,8 +1721,13 @@ ack-machine: run the command of the manual line by hand to update.
       return 3;
     }
     const argv = [`--schedule=${time}`, ...noPlugins ? ["--no-plugins"] : []];
+    const files = schedulePlan({ platform: corePlatform(this.platform), command: [], home: this.home }).files.map((f) => join4(this.home, f.path));
+    const fresh = !files.some((f) => existsSync4(f));
     const code = await through(this.ctx.io, () => cli(argv, this.run, { ...this.cliOpts(), script: join4(dest, "dist", "upgrade.js"), exists: (p) => this.exists(p) }));
     if (code !== 0) {
+      if (fresh)
+        for (const f of files)
+          rmSync2(f, { force: true });
       this.ctx.io.err(`ack-machine: the schedule could not be installed.
 ack-machine: fix what the line above names, then run ack-machine upgrade --schedule again.
 `);
@@ -2178,9 +2193,9 @@ ack-doctor: reinstall agent-construction-kit.
       const drop = on.filter((id) => id !== keep);
       const scoped = on.some((id) => widest(id) !== top);
       const cmds = drop.flatMap((id) => {
-        if (!scoped)
-          return [`claude plugin disable ${id}`];
         const scopes = [...new Set(mine.filter((e) => e.id === id && e.status === "enabled").map((e) => e.scope))];
+        if (!scoped && scopes.length === 1)
+          return [`claude plugin disable ${id}`];
         return scopes.map((sc) => `claude plugin disable ${id}${["user", "project", "local"].includes(sc) ? ` --scope ${sc}` : ""}`);
       });
       const as = `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}`;
@@ -2683,7 +2698,7 @@ function scan(o) {
     const best = list.reduce((a, b) => b.wild < a.wild ? b : a);
     let sensitivity = best.entry.sensitivity;
     for (const h of list)
-      if (rank[h.entry.sensitivity] > rank[sensitivity])
+      if (h.wild === best.wild && rank[h.entry.sensitivity] > rank[sensitivity])
         sensitivity = h.entry.sensitivity;
     const st = lstatOrNull(abs(rel));
     if (!st)
@@ -4718,7 +4733,16 @@ function collapsePath(path) {
 var DRIVE = /^[A-Za-z]:/;
 var SHARED_LINE = /^\s*(?:[-*]\s*)?project\s*:\s*shared\s*(?:,|$)/i;
 var OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
-var PRIVATE_IP = new RegExp(`(?<![\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`);
+var PRIVATE_IP = new RegExp(`(?<![A-Za-z\\d.])(?:10(?:\\.${OCTET}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.${OCTET}){2}|192\\.168(?:\\.${OCTET}){2})(?!\\.?\\d)`, "g");
+function privateIp(line) {
+  for (const m of line.matchAll(PRIVATE_IP)) {
+    const len = /^\/(\d{1,2})(?!\w|\.\w)/.exec(line.slice(m.index + m[0].length))?.[1];
+    const addr = m[0].split(".").reduce((a, o) => a * 256 + Number(o), 0);
+    if (len === undefined || Number(len) > 31 || addr % 2 ** (32 - Number(len)) !== 0)
+      return m[0];
+  }
+  return null;
+}
 var FORGES = new Set(["github.com", "gitlab.com", "codeberg.org", "bitbucket.org", "ssh.github.com", "altssh.gitlab.com"]);
 function escapeRx(s) {
   return s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -4727,7 +4751,10 @@ function homePattern(home) {
   const h = home.replace(/[/\\]+$/, "");
   if (h === "" || /^[A-Za-z]:$/.test(h))
     return null;
-  return h.split(/[/\\]+/).map(escapeRx).join("[/\\\\]+");
+  const parts = h.split(/[/\\]+/).map(escapeRx);
+  if (DRIVE.test(h))
+    parts[0] = `(?:${parts[0]}|\\/${h[0].toLowerCase()})`;
+  return parts.join("[/\\\\]+");
 }
 function machineName(h) {
   return /^[a-z0-9._-]+$/.test(h) && /[.\-0-9]/.test(h) && !/^localhost6?(?:\.|$)/.test(h) && !FORGES.has(h);
@@ -4950,7 +4977,7 @@ ack-team: ${todo}
 `).join(""));
   }
   git(cwd, ...args) {
-    const r = spawnSync6("git", ["-C", cwd, ...args], { encoding: "utf8", env: this.env });
+    const r = spawnSync6("git", ["-C", cwd, ...args], { encoding: "utf8", env: gitEnv(this.env) });
     if (r.error || r.status !== 0)
       return { ok: false, out: "" };
     return { ok: true, out: (r.stdout ?? "").replace(/\n+$/, "") };
@@ -5312,7 +5339,7 @@ ack-team: ${todo}
     if (text === null || !lines(text).some((l) => SHARED_LINE.test(l.replace(/\r$/, ""))))
       return;
     const homes = [this.env["HOME"], this.env["USERPROFILE"]].flatMap((h) => homePattern(h ?? "") ?? []);
-    const home = homes.length === 0 ? null : new RegExp(`(?<![\\p{L}\\p{N}_.\\/\\\\-])(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
+    const home = homes.length === 0 ? null : new RegExp(`(?:(?<![\\p{L}\\p{N}_.\\/\\\\-])|(?<=file:\\/+))(?:${homes.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])`, process.platform === "win32" ? "iu" : "u");
     const machine = this.hostname ?? osHostname();
     const names = [...new Set([machine, machine.split(".")[0], ...sshConfigNames(this.home)].map((h) => h.toLowerCase()))].filter(machineName);
     const hosts = names.map((h) => new RegExp(`(?<![A-Za-z0-9_.-])${escapeRx(h)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`, "i"));
@@ -5329,12 +5356,13 @@ ack-team: ${todo}
         const line = all[i].replace(/\r$/, "");
         let what = "";
         let m;
+        let ip;
         if (home?.test(line))
           what = "a home path";
         else if (m = hosts.map((rx) => rx.exec(line)).find((x) => x !== null) ?? null)
           what = `the host ${m[0]}`;
-        else if (m = PRIVATE_IP.exec(line))
-          what = `the address ${m[0]}`;
+        else if ((ip = privateIp(line)) !== null)
+          what = `the address ${ip}`;
         if (what === "")
           continue;
         this.emit("shared", "warn", rel, `line ${i + 1} names ${what}, and a shared project's fixed files name no machine of yours. Move it to .claude/rules/.local.<name>.md, which git does not keep.`);
@@ -5550,12 +5578,19 @@ ack-team: ${todo}
     let path = slashes(f);
     if (path.startsWith("~/") && path.length > 2)
       path = `${this.home}/${path.slice(2)}`;
-    else if (!(path.startsWith("/") && path.length > 1 || /^[A-Za-z]:\/./.test(path)))
+    else if (!(path.startsWith("/") && path.length > 1 || process.platform === "win32" && /^[A-Za-z]:\/./.test(path)))
       return null;
     return path.endsWith("/") ? path.slice(0, -1) : path;
   }
+  areaKey(path) {
+    const phys = physDir(path, this.env);
+    if (phys === null)
+      return path;
+    return process.platform === "darwin" || process.platform === "win32" ? phys.toLowerCase() : phys;
+  }
   areasRead(table, bad = (text) => this.areasBad(text)) {
     const rows = [];
+    const keys = [];
     let n = 0;
     for (const raw of lines(readText(table) ?? "")) {
       n++;
@@ -5564,6 +5599,8 @@ ack-team: ${todo}
       if (t === "" || t.startsWith("#"))
         continue;
       const fields = line.split(TAB2);
+      if (fields.length === 4 && trim(fields[3]) === "")
+        fields.pop();
       if (fields.length > 4) {
         bad(`Line ${n} of AREAS has more than four fields (the fourth is private or absent).`);
         return null;
@@ -5576,7 +5613,7 @@ ack-team: ${todo}
         bad(`Line ${n} of AREAS has fewer than three fields.`);
         return null;
       }
-      const f = fields[0];
+      const f = trim(fields[0]);
       const kind = trim(fields[1]);
       const board = trim(fields[2]);
       const path = this.areaPath(f);
@@ -5592,10 +5629,12 @@ ack-team: ${todo}
         bad(`Line ${n} of AREAS names the board '${board}', which is neither file nor karr.`);
         return null;
       }
-      if (rows.some((r) => r.path === path)) {
+      const key = this.areaKey(path);
+      if (keys.includes(key)) {
         bad(`Line ${n} of AREAS names a folder that an earlier row names already.`);
         return null;
       }
+      keys.push(key);
       rows.push({ shown: f, path, board });
     }
     return rows;
@@ -6264,7 +6303,7 @@ function help(file) {
 }
 function lastCommit(project, ceiling, env) {
   const r = spawnSync9("git", ["-c", "log.mailmap=false", "-c", "log.showSignature=false", "-C", project, "log", "-1", "--format=%cd", "--date=short"], {
-    env: { ...env, GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" },
+    env: { ...gitEnv(env), GIT_CEILING_DIRECTORIES: ceiling, LC_ALL: "C" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"]
   });
@@ -7021,8 +7060,7 @@ class Reader {
         continue;
       if (this.probe(r).kind === "link")
         this.skip(r, "link");
-      else
-        out.push(r);
+      out.push(r);
     }
     return out;
   }
@@ -7116,7 +7154,7 @@ var REPO_HELP = [
   "  git<TAB>inside|home<TAB>TOPLEVEL             DIR lies below the top folder of a repository,",
   "                                               or that top folder is the home folder; then",
   "                                               no commits/branch/dirty/remote lines, and",
-  "                                               the rest is read from DIR itself",
+  "                                               the rest is read from DIR itself (but see home)",
   "  git<TAB>refused<TAB>FOLDER<TAB>REASON        FOLDER holds a .git git refuses to read;",
   "                                               REASON is git's (dubious ownership, ...)",
   "  home<TAB>DIR                                 DIR is the home folder itself (kept in git",
@@ -7304,7 +7342,7 @@ class Run {
     return this.fail(2, what, `usage: ack-repo inspect|accounts|evidence|init|disk-remote (see the header of ${this.self}).`);
   }
   git(args, cd) {
-    const env = cd === undefined ? this.env : { ...this.env, PWD: cd };
+    const env = gitEnv(cd === undefined ? this.env : { ...this.env, PWD: cd });
     const r = spawnSync11("git", args, { env, ...cd === undefined ? {} : { cwd: cd }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: r.status === 0, code: r.status, out: chomp(r.stdout ?? ""), stderr: r.stderr ?? "" };
   }
@@ -7439,7 +7477,8 @@ function cmdInspect(r, args) {
     r.line("commits", commits);
     const br = r.git(["-C", top, "symbolic-ref", "--short", "-q", "HEAD"]);
     r.line("branch", (br.ok ? br.out : "") || "detached");
-    const st = spawnSync11("git", ["-C", top, "-c", "core.fsmonitor=false", "status", "--porcelain", "-uall"], { env: r.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const off = filtersOff(r, top);
+    const st = spawnSync11("git", ["--no-optional-locks", "-C", top, "-c", "core.fsmonitor=false", ...off.args, "status", "--porcelain", "-uall", "--ignore-submodules=dirty"], { env: off.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     r.line("dirty", String((st.stdout ?? "").split(`
 `).length - 1));
     for (const [name, raw] of localRemotes(r, top)) {
@@ -7533,6 +7572,33 @@ function cmdInspect(r, args) {
   r.line("prefix", n);
 }
 var MAX_SIBLINGS = 10;
+function filtersOff(r, top) {
+  const g = r.git(["-C", top, "config", "-z", "--name-only", "--get-regexp", "^filter\\..+\\.(clean|process)$"]);
+  const names = new Set;
+  for (const key of g.ok ? g.out.split("\x00") : []) {
+    const name = key.slice("filter.".length, key.lastIndexOf("."));
+    if (key.startsWith("filter.") && name !== "")
+      names.add(name);
+  }
+  const args = [];
+  const env = gitEnv(r.env);
+  const had = /^\d+$/.test(env.GIT_CONFIG_COUNT ?? "") ? Number(env.GIT_CONFIG_COUNT) : 0;
+  let count = had;
+  for (const n of names) {
+    for (const [key, value] of [["clean", ""], ["process", ""], ["required", "false"]]) {
+      if (n.includes("=")) {
+        env[`GIT_CONFIG_KEY_${count}`] = `filter.${n}.${key}`;
+        env[`GIT_CONFIG_VALUE_${count}`] = value;
+        count++;
+      } else {
+        args.push("-c", `filter.${n}.${key}=${value}`);
+      }
+    }
+  }
+  if (count > had)
+    env.GIT_CONFIG_COUNT = String(count);
+  return { args, env };
+}
 function localRemotes(r, top) {
   const g = r.git(["-C", top, "config", "--local", "-z", "--get-regexp", "^remote\\..+\\.url$"]);
   const seen = new Map;
@@ -7810,7 +7876,7 @@ function cmdInit(r, args) {
       r.line("git", r.where, top);
       return;
     }
-    if (r.git(["ls-files"], dir).out.split(`
+    if (r.git(["-c", "core.fsmonitor=false", "ls-files"], dir).out.split(`
 `)[0] !== "") {
       r.fail(3, `the repository at '${top}' already tracks files in '${sh}'.`, "a repository of its own would split them off: ask the user where they belong; nothing was changed.");
     }
@@ -7910,7 +7976,7 @@ function cmdDiskRemote(r, args) {
         name = "origin";
     }
   }
-  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync11("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: r.env, stdio: "ignore" }).status === 0;
+  const nameOk = name === "" || name.startsWith("-") ? false : spawnSync11("git", ["check-ref-format", `refs/remotes/${name}/x`], { env: gitEnv(r.env), stdio: "ignore" }).status === 0;
   if (!nameOk)
     r.fail(2, `'${name}' cannot be the name of a remote.`, "pass a name of letters, digits and dashes with --name, such as --name usb.");
   let state;

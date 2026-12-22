@@ -4,7 +4,7 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "no
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cksum } from "./cksum.ts";
-import type { Env } from "./env.ts";
+import { gitEnv, type Env } from "./env.ts";
 
 function isDir(p: string): boolean {
   try {
@@ -137,7 +137,7 @@ function exists(p: string): boolean {
 export function gitRefused(dir: string, env?: Env): GitRefused | null {
   let err = "";
   if (isDir(dir)) {
-    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8", ...(env === undefined ? {} : { env: env as NodeJS.ProcessEnv }) });
+    const r = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, encoding: "utf8", env: gitEnv(env) as NodeJS.ProcessEnv });
     if (r.status === 0) return null;
     err = r.stderr ?? "";
   }

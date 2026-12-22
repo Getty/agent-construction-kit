@@ -275,7 +275,10 @@ class TeamTest(TeamBase):
         for i, (line, nl) in enumerate((("- Project: shared, public.\n", None),
                                         ("- Project: shared, public.\n", "\r\n"),
                                         ("* project: Shared, public.\n", None),
-                                        ("Project: shared, public.\n", None))):
+                                        ("Project: shared, public.\n", None),
+                                        # no comma: the \r follows "shared" itself, so the
+                                        # pattern or the strip before it has to take it
+                                        ("- Project: shared\n", "\r\n"))):
             d = self.shared_team(line, nl=nl, name="spell%d" % i)
             r = self.at("check", cwd=d)
             self.assertEqual(self.of(r, "shared"), [["shared", "ok", ".ack.md", ""]], repr(line))
@@ -364,7 +367,9 @@ class TeamTest(TeamBase):
         self.put(d, ".claude/worktrees/x/node_modules/a/package.json", '{"host": "192.168.1.20"}\n')
 
     def test_a_shared_check_skips_what_git_ignores(self):
-        # mutation: walk the folder instead of asking git (`git ls-files -co --exclude-standard`)
+        # guard: nothing below an ignored .claude/worktrees/ is reported. It does not tell git
+        # from a folder walk, since the walk skips .claude/worktrees/ too (the Bun test "in a
+        # repository the files are git's" in src/cmd/team.test.ts does).
         d = self.shared_team()
         self.put(d, ".gitignore", ".claude/worktrees/\n")
         self.hits(d)
@@ -372,7 +377,8 @@ class TeamTest(TeamBase):
         self.assertEqual(self.of(r, "shared"), [["shared", "ok", ".ack.md", ""]], r.stdout)
 
     def test_a_shared_check_without_git_skips_the_worktrees_folder(self):
-        # mutation: drop the fixed skip of .claude/worktrees and node_modules outside git
+        # mutation: drop the fixed skip of .claude/worktrees outside git (node_modules has no
+        # skip of its own: the one here lies below the worktrees folder)
         d = self.shared_team()
         rmtree_force(d / ".git")
         self.hits(d)

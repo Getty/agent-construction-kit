@@ -284,6 +284,29 @@ describe("what it finds", () => {
     expect(r.signals.find((s) => s.rel === ".config/toolx")?.sensitivity).toBe("sensitive");
   });
 
+  test("c99: a plain entry under .config keeps its own sensitivity beside the .config/* wildcard", () => {
+    // every `.config/<name>` with exact entries that are all plain: the wildcard must not raise it
+    const own = new Map<string, string[]>();
+    for (const e of catalog.entries) {
+      for (const p of e.paths) {
+        if (/^\.config\/[^/*]+$/.test(p)) own.set(p, [...(own.get(p) ?? []), e.sensitivity]);
+      }
+    }
+    const plain = [...own].filter(([, s]) => s.every((x) => x === "plain")).map(([p]) => p);
+    expect(plain).toContain(".config/fish");
+    const sb = sandbox();
+    for (const p of plain) {
+      if (p.endsWith(".toml")) put(sb, p);
+      else dir(sb, p);
+    }
+    dir(sb, ".config/toolx");
+    const { r } = analyze(sb);
+    const got = Object.fromEntries(plain.map((p) => [p, r.signals.filter((s) => s.rel === p).map((s) => s.sensitivity).join(",")]));
+    expect(got).toEqual(Object.fromEntries(plain.map((p) => [p, "plain"])));
+    // an unknown name has the wildcard only
+    expect(r.signals.find((s) => s.rel === ".config/toolx")?.sensitivity).toBe("sensitive");
+  });
+
   test("an empty home gives nothing and no error", () => {
     const sb = sandbox();
     const { r } = analyze(sb);
