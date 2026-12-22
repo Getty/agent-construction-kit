@@ -445,7 +445,7 @@ class Team {
     private readonly env: Env,
     private readonly io: TeamIo,
     private readonly self: string,
-    /** The kit's share/ folder (share/homelab/index.yaml); none: the leaf line knows only its fixed list. */
+    /** The kit's share/ folder (share/homelab/index.yaml, for the leaf line of a lab); none: the leaf line knows only its fixed list. */
     private readonly shareDir?: string,
     /** This machine's name for the shared line; none: os.hostname(). Tests set it. */
     private readonly hostname?: string,
@@ -650,13 +650,18 @@ class Team {
     return out;
   }
 
-  /** c77: a role that starts no agents has Agent in its disallowedTools; c88: so do the homelab system agents; c97: and those of the homelab catalog. */
+  /**
+   * c77: a role that starts no agents has Agent in its disallowedTools; c88: so do the homelab
+   * system agents; c97: and those of the homelab catalog, c99: these in a lab only, since the
+   * catalog has generic words (ci, registry, docker) a software team uses too. A lab has an
+   * INDEX.md at its top or an agent of the fixed system list.
+   */
   checkLeaf(): void {
-    const leaf = [
-      "scout", "researcher", "reviewer", "test-writer", "doc-writer", "adr-auditor", "release-manager",
-      "proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home",
-      ...this.homelabSuffixes(),
-    ];
+    const systems = ["proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home"];
+    const leaf = ["scout", "researcher", "reviewer", "test-writer", "doc-writer", "adr-auditor", "release-manager", ...systems];
+    // the listing, not existsSync: that finds index.md too where the file system ignores case
+    const lab = globDirs(this.dir).includes("INDEX.md") || this.agNames.some((n) => systems.some((s) => n.endsWith(`-${s}`)));
+    if (lab) leaf.push(...this.homelabSuffixes());
     for (let i = 0; i < this.agNames.length; i++) {
       if (!leaf.some((r) => this.agNames[i]!.endsWith(`-${r}`))) continue;
       if (hasWord(this.agDis[i]!, "Agent")) this.emit("leaf", "ok", this.agFiles[i]!, "");

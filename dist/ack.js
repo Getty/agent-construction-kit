@@ -5258,24 +5258,11 @@ ack-team: ${todo}
     return out;
   }
   checkLeaf() {
-    const leaf = [
-      "scout",
-      "researcher",
-      "reviewer",
-      "test-writer",
-      "doc-writer",
-      "adr-auditor",
-      "release-manager",
-      "proxmox",
-      "nas",
-      "network",
-      "backup",
-      "containers",
-      "dns",
-      "monitoring",
-      "home",
-      ...this.homelabSuffixes()
-    ];
+    const systems = ["proxmox", "nas", "network", "backup", "containers", "dns", "monitoring", "home"];
+    const leaf = ["scout", "researcher", "reviewer", "test-writer", "doc-writer", "adr-auditor", "release-manager", ...systems];
+    const lab = globDirs(this.dir).includes("INDEX.md") || this.agNames.some((n) => systems.some((s) => n.endsWith(`-${s}`)));
+    if (lab)
+      leaf.push(...this.homelabSuffixes());
     for (let i = 0;i < this.agNames.length; i++) {
       if (!leaf.some((r) => this.agNames[i].endsWith(`-${r}`)))
         continue;

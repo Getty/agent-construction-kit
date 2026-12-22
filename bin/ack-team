@@ -25,7 +25,9 @@
 #              -doc-writer, -adr-auditor or -release-manager, or in a homelab system
 #              (-proxmox, -nas, -network, -backup, -containers, -dns, -monitoring, -home)
 #              (roles that start no agents): ok when its disallowedTools name Agent (as a
-#              word), else warn.
+#              word), else warn. In a lab (an INDEX.md at the top of DIR, spelled so, or an
+#              agent of one of these systems) every id and agent name of
+#              share/homelab/index.yaml counts too.
 #   guard      one warn-only line from the first-line <!-- ack: ... --> header of a current,
 #              non-local regular .claude/rules/*.md file. In a repository, tracked and
 #              unignored untracked rules count; outside one, the current folder is read.

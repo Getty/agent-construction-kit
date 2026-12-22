@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `ack-team check`'s `leaf` line counts the homelab catalog's names only in a
+    lab, so a software team's `app-ci` gets no warning.
   - `/agent-setup` offers a Codex second opinion only after the home survey,
     says a closed folder has no undo, and gives the admin's `.ack.md` an
     `OWNERS` row; `ack-repo --help` says `dirty` skips submodule-local edits.

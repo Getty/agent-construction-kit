@@ -995,6 +995,46 @@ describe("pinned answers", () => {
       expect(leafOf(undefined)).toEqual(["lab-proxmox.md"]);
     });
 
+    describe("c99: the catalog suffixes count in a lab only", () => {
+      const catalogLeaf = (d: string): string[] => {
+        put(d, ".claude/agents/app-ci.md", agentText("app-ci"));
+        const share = join(d, "kit-share");
+        put(d, "kit-share/homelab/index.yaml", "entries:\n  - {id: woodpecker, group: forge-ci, agent: ci}\n");
+        let out = "";
+        const was = process.cwd();
+        process.chdir(d);
+        try {
+          runTeam(["check"], { ...env(), PWD: d }, { out: (t) => (out += t), err: () => {} }, share);
+        } finally {
+          process.chdir(was);
+        }
+        return out.split("\n").filter((l) => l.startsWith("leaf\twarn\t")).map((l) => l.split("\t")[2]!);
+      };
+
+      test("a software team's app-ci gets no leaf line", () => {
+        expect(catalogLeaf(team())).toEqual([]);
+      });
+
+      test("an INDEX.md at the top makes a lab", () => {
+        const d = team();
+        put(d, "INDEX.md", "# Lab\n");
+        expect(catalogLeaf(d)).toEqual(["app-ci.md"]);
+      });
+
+      test("index.md in another spelling, or an INDEX.md further down, makes none", () => {
+        const d = team();
+        put(d, "index.md", "# Pages\n");
+        put(d, "docs/INDEX.md", "# Docs\n");
+        expect(catalogLeaf(d)).toEqual([]);
+      });
+
+      test("an agent of the fixed system list makes a lab", () => {
+        const d = team();
+        put(d, ".claude/agents/lab-nas.md", agentText("lab-nas", { tools: "Agent" }));
+        expect(catalogLeaf(d)).toEqual(["app-ci.md"]);
+      });
+    });
+
     test("leaf: the homelab system agents are leaf roles, a lab worker is not (c88)", () => {
       const d = team();
       for (const s of HOMELAB_SYSTEMS) put(d, `.claude/agents/lab-${s}.md`, agentText(`lab-${s}`));
