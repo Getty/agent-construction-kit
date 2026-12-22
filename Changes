@@ -1,6 +1,11 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `/agent-setup` names a fourth house rule, `git-shared-tree` (agents in one
+    tree never stash, reset, restore, clean, switch the branch or move HEAD;
+    only the committer lands work), and an existing team that lacks a house
+    rule gets them at its next run. An agent's `disallowedTools` takes whole
+    tools only: a command pattern there takes the whole Bash tool.
   - In the home lab catalog, the syncthing probe and jellyfin's Windows
     probe ask `host-a`, not this machine, and `wsl --shutdown` is no longer
     on the wsl list of commands that ask first.

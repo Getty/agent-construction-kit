@@ -249,5 +249,73 @@ class GuardTest(unittest.TestCase):
 
 
 
+class SharedTreeTest(unittest.TestCase):
+    """c116: the shared-tree rule is the house rule `git-shared-tree`, an instruction; a command pattern in
+    `disallowedTools` takes the whole Bash tool, so no template and no settings file has one."""
+
+    def test_the_shared_tree_rule_is_a_house_rule_and_not_in_the_template(self):
+        # mutation: restore the template section, say "three rules", drop the bullet or one clause of it
+        text = read(REFS / "team-rules.md")
+        block = re.search(r"(?ms)^```markdown\n(<!-- ack:.*?)^```", text).group(1)
+        heads = re.findall(r"(?m)^## (.*)$", block)
+        self.assertNotIn("Shared working tree", heads)
+        self.assertEqual(heads[heads.index("Check and commits") + 1], "Board", heads)
+        house = section(text, "\n## House rules\n", "\n## ", squashed=False)
+        self.assertIn("installs four rules", squash(house))
+        bullets = [squash(b) for b in re.findall(r"(?ms)^- `git-shared-tree`:.*?(?=^- |^$)", house)]
+        self.assertEqual(len(bullets), 1, house)
+        for words in ("nobody stashes, resets, restores, cleans, switches the branch or moves HEAD",
+                      "only the committer lands work (rebase, merge, cherry-pick, `pull --ff-only`)",
+                      "after the main agent stopped every other writer", "stage by name"):
+            self.assertIn(words, bullets[0])
+
+    def test_no_agent_template_has_a_command_pattern_in_disallowed_tools(self):
+        # mutation: add `Bash(git stash:*)` to a template's line, or write the value as a YAML list
+        for name in ("team-agents.md", "team-patterns.md", "kind-admin.md"):
+            values = [v for b in FENCE.findall(read(REFS / name))
+                      for v in re.findall(r"(?m)^disallowedTools:(.*)$", b)]
+            self.assertTrue(values, name)
+            for value in values:
+                self.assertTrue(value.strip(), "%s: the value is not on its line" % name)
+                self.assertNotIn("(", value, name)
+
+    def test_the_references_say_disallowed_tools_takes_no_command_pattern(self):
+        # mutation: restore "takes only editing tools and `Agent`", or drop the sentence or link
+        rules = squash(read(REFS / "team-rules.md"))
+        self.assertIn("`disallowedTools` in an agent takes whole tools, never a command pattern", rules)
+        self.assertNotIn("takes only editing tools", rules)
+        self.assertIn("It takes no command pattern: [more/team-guard.md](more/team-guard.md)",
+                      squash(read(REFS / "team-agents.md")))
+
+    def test_team_guard_records_why_there_is_no_lock(self):
+        # mutation: drop the section, the house rule's name, the version, the lost Bash tool or the permissions.deny reason
+        part = section(read(GUARD), "## Git commands in a shared working tree", "\n## ")
+        self.assertIn("The house rule `git-shared-tree` keeps", part)
+        self.assertIn("an instruction, not a lock", part)
+        self.assertIn("2.1.354", part)
+        self.assertIn("reported that it had no Bash tool", part)
+        self.assertRegex(part, r"Not in `permissions\.deny` of `\.claude/settings\.json`: "
+                               r"it would bind the committer too")
+
+    def test_an_existing_team_without_a_house_rule_gets_them(self):
+        # mutation: drop the house-rules clause from "An existing team", or say "three"
+        part = section(read(REFS / "team-analysis.md"), "## An existing team", "\n## ")
+        self.assertIn('a `.claude/rules/` without one of the four house rules gets them by the install line of '
+                      '"House rules" there', part)
+
+    def test_the_fill_rule_writes_no_shared_tree_section(self):
+        # mutation: restore the fill bullet, with the template left without the section
+        fill = section(read(REFS / "team-rules.md"), "Fill it like this:", "\n## ", squashed=False)
+        bullets = re.findall(r"(?ms)^- .*?(?=^- |\Z)", fill)
+        self.assertTrue(bullets)
+        self.assertEqual([squash(b) for b in bullets if "Shared working tree" in squash(b)], [])
+
+    def test_the_hand_over_counts_the_shared_tree_rule_as_an_instruction(self):
+        # mutation: drop the git commands from the "Say once which limits are instructions" list
+        text = squash(read(REFS / "using-the-team.md"))
+        self.assertRegex(text, r"are instructions \([^)]*the git commands of the house rule `git-shared-tree`\) "
+                               r"and which are enforced")
+
+
 if __name__ == "__main__":
     unittest.main()

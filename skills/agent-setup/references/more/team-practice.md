@@ -63,6 +63,8 @@ Report each finding with its file first; edit only after the user's yes, file by
 - With karr, the old `kanban-issues-karr-cli`: a working role gets `kanban-issues-karr-ticket`, a
   coordinator `kanban-issues-karr-coordination` alone: it is read-only, and work on a card goes to a
   working role ("Its skills and its rule" in [team-board.md](../team-board.md)).
+- A command pattern in an agent's `disallowedTools` (`Bash(git stash:*)`): that agent has no Bash
+  at all. Remove it; the house rule `git-shared-tree` carries the rule ([team-guard.md](team-guard.md)).
 - A project rules file that repeats a skill or a house rule: cut it to what differs in this
   project; a point that holds only here goes to its Hazards.
 - A read-only release checker: the pattern is the release-manager ([team-agents.md](../team-agents.md));

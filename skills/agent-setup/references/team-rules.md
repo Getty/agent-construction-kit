@@ -13,7 +13,7 @@ short project rules file; then the settings, the `CLAUDE.md` section and the che
 
 ## House rules
 
-`skilletor install bundle:house@getty --project` installs three rules, the same in every
+`skilletor install bundle:house@getty --project` installs four rules, the same in every
 project, as `.claude/rules/.local.<name>.md` and keeps them current; never edit or repeat them:
 
 - `engineering-discipline`: think before coding, small changes, tests prove intent,
@@ -23,6 +23,9 @@ project, as `.claude/rules/.local.<name>.md` and keeps them current; never edit 
   commits; the reviewer (none selected: the main agent) runs the checks before a commit.
 - `publish-gate`: pushes, releases, deployments and writes on public trackers wait for
   the user's word; local work and commits do not.
+- `git-shared-tree`: agents share one working tree; nobody stashes, resets, restores, cleans,
+  switches the branch or moves HEAD; only the committer lands work (rebase, merge, cherry-pick,
+  `pull --ff-only`), after the main agent stopped every other writer; stage by name.
 
 With karr also `skilletor install board-karr@getty --project` ([team-board.md](team-board.md)).
 On the file board that rule would make karr the board: a preset bundle with `rule:board-karr`
@@ -158,7 +161,7 @@ other settings key. The kit never adds system or SSH permission patterns; alread
 user-authored permission rules stay: [more/team-guard.md](more/team-guard.md).
 `publish-gate` remains a behavioral rule, not a technical prompt for a private project. No hook by default: a PreToolUse
 hook that reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a
-team that needs one decides it with the user. `disallowedTools` in an agent takes only editing tools and `Agent`.
+team that needs one decides it with the user. `disallowedTools` in an agent takes whole tools, never a command pattern.
 
 ## The section in `CLAUDE.md`
 

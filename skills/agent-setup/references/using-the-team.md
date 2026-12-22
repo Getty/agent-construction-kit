@@ -32,9 +32,10 @@ Example for `harbor`, started with `claude_with_minimax`, with a copy on the dri
 >   costs", which needs your answer: which countries you ship to.
 > - Nothing is uploaded, released or posted without your word. The one exception you
 >   allowed: the copy on 'BACKUP' is updated after every saved change.
-> - "Only reads" or "only this server" in an agent's text are instructions it follows;
->   enforced are the tools it does not get, the rights of the access it uses, and the
->   commands `.claude/settings.json` blocks or asks about, in the forms it names.
+> - "Only reads" or "only this server" in an agent's text, and the git commands the house
+>   rules keep from the agents, are instructions they follow; enforced are the tools an agent
+>   does not get, the rights of the access it uses, and the commands `.claude/settings.json`
+>   blocks or asks about, in the forms it names.
 > - Everything I set up is saved as one commit, here and on 'BACKUP'.
 > - Following the team from your phone (Remote Control) needs Claude itself with a
 >   subscription; through MiniMax it does not work.
@@ -46,8 +47,9 @@ the work to the right agent." Say it in the user's language, translated faithful
 `CLAUDE.md` it stays English, like the rest of that file. Every `/exit` line names the start
 command ("Talking with the user" in SKILL.md), filled in; when it is not `claude`, the line
 "Always start with ..., never with `claude`" says it once, plainly, with the service it reaches.
-Say once which limits are instructions (read only, only this system) and which are enforced
-(`disallowedTools` in an agent file, the rights of the access an agent uses, and the two
+Say once which limits are instructions (read only, only this system, the git commands of
+the house rule `git-shared-tree`) and which are enforced (whole tools named in
+`disallowedTools` of an agent file, the rights of the access an agent uses, and the two
 `public-push` forms in `.claude/settings.json` when the header selects them); for another system,
 recommend an access with read rights only where it has one. `publish-gate` remains a behavioral
 rule: A private project has no enforced settings prompt. Name each first card

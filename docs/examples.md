@@ -31,7 +31,8 @@ question about your goal:
 >   writer or a committer is added only when the work shows a reason, never by default.
 > - Their know-how: `harbor-core`, a skill written from your code and your `CONTRIBUTING.md`.
 > - `OWNERS` says which helper changes which files.
-> - The house rules: careful work, the helpers do the work, nothing leaves without your word.
+> - The house rules: careful work, the helpers do the work, none undoes another's unsaved
+>   changes, nothing leaves without your word.
 > - The board: the file `BOARD.md`, which needs nothing installed; karr, a board program
 >   that also passes cards between projects, can come later.
 > - At the end I save all of this as one commit.

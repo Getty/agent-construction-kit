@@ -53,6 +53,26 @@ the empty array so `none` has no permission list. Keep foreign `permissions.allo
 `permissions.ask` and `permissions.deny` entries. Keep every other settings key. Never change
 `.claude/settings.local.json`, user settings or managed settings.
 
+## Git commands in a shared working tree
+
+The house rule `git-shared-tree` keeps `git stash`, `git reset` and the other commands it names
+from the agents; only the committer lands work ("House rules" in
+[../team-rules.md](../team-rules.md)). That is an instruction, not a lock, and the kit writes no
+lock for it:
+
+- Not as a command pattern in an agent's `disallowedTools`. A probe with Claude Code 2.1.354
+  (`claude -p`, a scratch repository, ground truth on disk): the agent of a file with
+  `disallowedTools: Bash(git stash:*), Bash(git reset:*)` ran none of its three commands
+  (`touch marker.txt`, `git stash`, `git status --short`) and reported that it had no Bash tool,
+  in the default mode with Bash allowed and under `bypassPermissions`; `Bash(git stash *)` and
+  `Bash(git reset *)` gave the same under `bypassPermissions`. The control without that line
+  stashed the uncommitted edit in both modes (under `bypassPermissions` it was given `git stash`
+  and `git status --short` only). A pattern there costs the agent its whole shell, so
+  `disallowedTools` names whole tools only.
+- Not in `permissions.deny` of `.claude/settings.json`: it would bind the committer too, who
+  lands work with some of those commands, and the kit adds no permission list but the
+  `public-push` one.
+
 ## Systems the agents reach
 
 Where agents reach other systems (a homelab, a server's admin), the plan records, per system,
