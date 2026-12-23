@@ -84,7 +84,7 @@ tools/data, knowledge and authority; choose agents only for a useful boundary.
 
 First load the presets this session lists ("Presets" in [team-answer-sheet.md](team-answer-sheet.md)). Questions 1 and 2
 are offers in plain words, made after the understanding; a no ends nothing. In a repository with code none is a message
-of its own: 6 is a plan line; 2 to 5 and who commits join the plan's dialog ([repository-talk.md](repository-talk.md)).
+of its own: 6 is a plan line; 2 to 5 and who commits join the plan's dialog, what does not fit goes before it ([repository-talk.md](repository-talk.md)).
 
 1. **Repository**, only with `git<TAB>missing`, `home`, or `inside` for this folder alone. A `sync` line: no history
    (the service would copy each saved version); the light form in place, never moving the user's files. `missing`: "Shall

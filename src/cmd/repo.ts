@@ -342,11 +342,11 @@ const MAX_SIBLINGS = 10;
  * file of it may count as dirty.
  */
 function filtersOff(r: Run, top: string): { args: string[]; env: Env } {
-  const g = r.git(["-C", top, "config", "-z", "--name-only", "--get-regexp", "^filter\\..+\\.(clean|process)$"]);
+  const g = r.git(["-C", top, "config", "-z", "--name-only", "--get-regexp", "^filter\\..*\\.(clean|process)$"]);
   const names = new Set<string>();
   for (const key of g.ok ? g.out.split("\0") : []) {
-    const name = key.slice("filter.".length, key.lastIndexOf("."));
-    if (key.startsWith("filter.") && name !== "") names.add(name);
+    // the name may be empty: `[filter ""]` gives the key filter..clean, and git runs it (c137)
+    if (key.startsWith("filter.")) names.add(key.slice("filter.".length, key.lastIndexOf(".")));
   }
   const args: string[] = [];
   const env = gitEnv(r.env);

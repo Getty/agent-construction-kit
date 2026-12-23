@@ -7677,12 +7677,11 @@ function cmdInspect(r, args) {
 }
 var MAX_SIBLINGS = 10;
 function filtersOff(r, top) {
-  const g = r.git(["-C", top, "config", "-z", "--name-only", "--get-regexp", "^filter\\..+\\.(clean|process)$"]);
+  const g = r.git(["-C", top, "config", "-z", "--name-only", "--get-regexp", "^filter\\..*\\.(clean|process)$"]);
   const names = new Set;
   for (const key of g.ok ? g.out.split("\x00") : []) {
-    const name = key.slice("filter.".length, key.lastIndexOf("."));
-    if (key.startsWith("filter.") && name !== "")
-      names.add(name);
+    if (key.startsWith("filter."))
+      names.add(key.slice("filter.".length, key.lastIndexOf(".")));
   }
   const args = [];
   const env = gitEnv(r.env);

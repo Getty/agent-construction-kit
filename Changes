@@ -4,16 +4,18 @@ Revision history for agent-construction-kit
   - `ack-team check`'s `leaf` line counts the homelab catalog's names only in a
     lab, so a software team's `app-ci` gets no warning.
   - `/agent-setup` offers a Codex second opinion only after the home survey,
-    says a closed folder has no undo, and gives the admin's `.ack.md` an
-    `OWNERS` row; `ack-repo --help` says `dirty` skips submodule-local edits.
+    says that a closed folder left out of the first commit has no undo and is
+    not in the second copy, and gives the admin's `.ack.md` an `OWNERS` row;
+    `ack-repo --help` says `dirty` skips submodule-local edits.
   - `/agent-setup` names a fourth house rule, `git-shared-tree` (agents in one
     tree never stash, reset, restore, clean, switch the branch or move HEAD;
     only the committer lands work), and an existing team that lacks a house
     rule gets them at its next run. An agent's `disallowedTools` takes whole
-    tools only: a command pattern there takes the whole Bash tool.
+    tools only: a command pattern there removes the whole Bash tool from the
+    agent.
   - In the home lab catalog, the syncthing probe and jellyfin's Windows
-    probe ask `host-a`, not this machine, and `wsl --shutdown` is no longer
-    on the wsl list of commands that ask first.
+    probe ask the host the system runs on, not this machine, and
+    `wsl --shutdown` is no longer on the wsl list of commands that ask first.
   - The skill index names every Claude Code `/plugin marketplace add` by
     its https URL, so adding one does not try SSH first.
   - `ack-team check`'s `shared` line no longer takes a version number such as
@@ -31,7 +33,8 @@ Revision history for agent-construction-kit
     failed `--schedule` leaves no new schedule files, puts a previous systemd
     or launchd schedule back, and says what is there now.
   - `ack-repo inspect` runs no filter and no `core.fsmonitor` command of the
-    repository's config and does not write the index; `ack-repo evidence`
+    repository's config and does not write the index; `ack-repo init --own`
+    runs no `core.fsmonitor` command either; `ack-repo evidence`
     counts a linked `LICENSE` or `CONTRIBUTING*` by its name.
   - `ack-repo`, `ack-survey`, `ack-team`, the `repo` line of `ack-doctor` and
     the kit version in `ack-feedback` work on the folder asked about even
@@ -40,7 +43,8 @@ Revision history for agent-construction-kit
   - `ack-doctor` with two active superpowers prints a scoped disable command
     for every scope the dropped one is enabled in; its superpowers check no
     longer counts a plugin row of another project, unless your settings
-    enable it here too.
+    enable it here too: with superpowers in another project only it now says
+    `missing` and exits 1.
   - `ack-survey`: a `.config` entry with a row of its own keeps that row's
     sensitivity.
   - A TERM that arrives right after a time-bounded call starts now exits 143

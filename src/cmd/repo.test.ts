@@ -141,6 +141,25 @@ describe("inspect", () => {
     expect(fact(r, "dirty")).toEqual([["dirty", "0"]]);
   });
 
+  test("c137: a filter with an empty name in the repository's own config does not run", () => {
+    const d = repo();
+    const marker = join(work, "filter-ran");
+    put(d, ".gitattributes", "README filter=\n");
+    git(d, "add", ".gitattributes");
+    git(d, "commit", "-q", "-m", "attributes");
+    git(d, "config", "filter..clean", `echo ran > '${shown(marker)}'; cat`);
+    // stat-dirty, the same content: git status would run the filter to compare it
+    utimesSync(join(d, "README"), new Date("2020-01-01T00:00:00Z"), new Date("2020-01-01T00:00:00Z"));
+    // the control: plain git runs the filter
+    git(d, "--no-optional-locks", "status", "--porcelain");
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+    const r = ar(["inspect", d]);
+    expect(r.code).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    expect(fact(r, "dirty")).toEqual([["dirty", "0"]]);
+  });
+
   test("below the top folder: inside, and the rest is read from DIR itself", () => {
     const top = repo("parent");
     const d = join(top, "sub");
