@@ -7179,11 +7179,14 @@ var REPO_HELP = [
   '                                               "detached" on a detached HEAD; dirty counts',
   "                                               changed and untracked files, each one, but",
   "                                               not local edits in a submodule)",
-  "  remote<TAB>NAME<TAB>KIND<TAB>URL             one per remote of the repository's own config,",
+  "  remote<TAB>NAME<TAB>KIND<TAB>URL<TAB>OWNER   one per remote of the repository's own config,",
   "                                               in its order, with its first URL as written",
   "                                               there (no global remote, no insteadOf), URL",
   "                                               without credentials (user, ?query, #fragment);",
   "                                               KIND = github|codeberg|gitlab|forge|disk|other",
+  "                                               OWNER = the URL's owner segment, as written",
+  "                                               (of nested GitLab groups the first), - when",
+  "                                               it names none (a disk copy, no such segment)",
   "  sync<TAB>onedrive|icloud|dropbox             DIR lies in a folder that OneDrive, iCloud",
   "                                               Drive or Dropbox keeps in sync with a cloud",
   "                                               copy, or is one: OneDrive by %OneDrive%,",
@@ -7422,6 +7425,10 @@ function kindOf(url) {
     return "forge";
   return "other";
 }
+function ownerOf(url) {
+  const o = kindOf(url) === "disk" ? null : remoteOwner(url);
+  return o === null ? "-" : o.slice(o.indexOf("/") + 1);
+}
 var HELPER_DIRS = new Set(["fake", "fakes", "fixture", "fixtures", "testdata", "data", "__snapshots__", "__mocks__"]);
 var PRUNED = new Set(["__pycache__", "node_modules", ".git"]);
 function countTests(dir) {
@@ -7498,7 +7505,7 @@ function cmdInspect(r, args) {
 `).length - 1));
     for (const [name, raw] of localRemotes(r, top)) {
       const url = stripUrl(raw);
-      r.line("remote", name, kindOf(url), url);
+      r.line("remote", name, kindOf(url), url, ownerOf(url));
     }
   } else {
     const refused = gitRefused(base, r.env);

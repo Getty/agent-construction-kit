@@ -9,6 +9,7 @@ import { absDir, gitEnv, gitRefused, kebab, onPath, physDir, sameDir, shown, str
 import { regOneDrive, syncService } from "../lib/sync.ts";
 import { clean, normSkip, safeName, scanDir } from "./evidence.ts";
 import { REPO_HELP } from "./repo-help.ts";
+import { remoteOwner } from "./signals.ts";
 
 export interface Io {
   out(text: string): void;
@@ -175,6 +176,12 @@ function kindOf(url: string): string {
   return "other";
 }
 
+/** The owner segment of a remote URL already without credentials; "-" for a disk copy or a URL that names none. */
+function ownerOf(url: string): string {
+  const o = kindOf(url) === "disk" ? null : remoteOwner(url); // file://server/share has no owner
+  return o === null ? "-" : o.slice(o.indexOf("/") + 1);
+}
+
 // ---------------------------------------------------------------- inspect
 
 /** The folders `find` would not count as tests, or descend into. */
@@ -252,7 +259,7 @@ function cmdInspect(r: Run, args: string[]): void {
     r.line("dirty", String((st.stdout ?? "").split("\n").length - 1));
     for (const [name, raw] of localRemotes(r, top)) {
       const url = stripUrl(raw);
-      r.line("remote", name, kindOf(url), url);
+      r.line("remote", name, kindOf(url), url, ownerOf(url));
     }
   } else {
     const refused = gitRefused(base, r.env);

@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - `ack-repo inspect` prints the owner a remote's URL names as fifth field of
+    its `remote` line, `-` for none.
   - The subcommand `ack-team owner` is gone; `ack-team check` still checks
     `OWNERS`.
   - `/agent-setup` in a repository that already has a team now also proposes

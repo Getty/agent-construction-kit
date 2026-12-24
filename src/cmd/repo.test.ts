@@ -95,13 +95,50 @@ describe("inspect", () => {
     expect(fact(o, "dirty")).toEqual([["dirty", "2"]]);
     const order = ["origin", "lab", "forge", "disk", "oth"];
     expect(fact(o, "remote").sort((x, y) => order.indexOf(x[1]!) - order.indexOf(y[1]!))).toEqual([
-      ["remote", "origin", "github", "https://github.com/x/y.git"],
-      ["remote", "lab", "gitlab", "git@gitlab.example.org:a/b.git"],
-      ["remote", "forge", "forge", "https://gitea.example.org:3000/a/b"],
-      ["remote", "disk", "disk", "/srv/x.git"],
-      ["remote", "oth", "other", "ssh://example.com/x"],
+      ["remote", "origin", "github", "https://github.com/x/y.git", "x"],
+      ["remote", "lab", "gitlab", "git@gitlab.example.org:a/b.git", "a"],
+      ["remote", "forge", "forge", "https://gitea.example.org:3000/a/b", "a"],
+      ["remote", "disk", "disk", "/srv/x.git", "-"],
+      ["remote", "oth", "other", "ssh://example.com/x", "-"],
     ]);
     expect(fact(o, "prefix")).toEqual([["prefix", "my-repo"]]);
+  });
+
+  test("c52: the owner of each remote, the owner segment alone, - when the URL names none", () => {
+    const d = repo();
+    const cases: [url: string, owner: string][] = [
+      ["https://github.com/Getty/x.git", "Getty"],
+      ["git@github.com:Getty/x.git", "Getty"],
+      ["ssh://git@git.example.org:2222/Team/x.git", "Team"],
+      ["work-alias:Getty/x.git", "Getty"],
+      ["https://gitlab.com/group/sub/deep/x.git", "group"],
+      ["git@gitlab.com:group/sub/x.git", "group"],
+      ["https://github.com/x.git", "-"],
+      ["git@example.org:x.git", "-"],
+      ["https://example.org/~getty/x.git", "-"],
+      ["/srv/git/o/x.git", "-"],
+      ["../o/x.git", "-"],
+      ["C:/git/o/x.git", "-"],
+      ["file:///srv/git/o/x.git", "-"],
+      ["file://server/share/o/x.git", "-"],
+    ];
+    cases.forEach(([url], i) => git(d, "config", `remote.r${i}.url`, url));
+    expect(fact(ar(["inspect", d]), "remote").map((r, i) => [cases[i]![0], r[4]])).toEqual(cases);
+  });
+
+  test("c52: credentials in a remote URL never reach the owner", () => {
+    const d = repo();
+    const urls = [
+      "https://user:s3cret@github.com/Getty/x.git",
+      "https://s3cret@github.com/Getty/x.git",
+      "https://user:s3cret/s3cret/y@github.com/Getty/x.git", // a raw slash in the password
+      "https://user:a@s3cret/b@github.com/Getty/x.git",
+      "https://github.com/Getty/x.git?private_token=s3cret/s3cret/",
+    ];
+    urls.forEach((url, i) => git(d, "config", `remote.r${i}.url`, url));
+    const o = ar(["inspect", d]);
+    expect(fact(o, "remote").map((r) => r.slice(3))).toEqual(urls.map(() => ["https://github.com/Getty/x.git", "Getty"]));
+    expect(JSON.stringify(o)).not.toContain("s3cret");
   });
 
   test("a repository without a commit, and a detached HEAD", () => {
@@ -295,8 +332,8 @@ describe("inspect", () => {
     const o = ar(["inspect", d]);
     writeFileSync(gitconfig, "");
     expect(fact(o, "remote")).toEqual([
-      ["remote", "zeta", "other", "gh:o/r.git"],
-      ["remote", "a.b", "other", "https://example.org/x.git"],
+      ["remote", "zeta", "other", "gh:o/r.git", "o"],
+      ["remote", "a.b", "other", "https://example.org/x.git", "-"],
     ]);
   });
 

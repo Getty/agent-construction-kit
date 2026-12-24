@@ -105,21 +105,57 @@ class RepoTest(Sandbox):
     def test_inspect_remote_kinds_and_no_credentials(self):
         d = self.repo()
         urls = [
-            ("gh", "https://user:tok3n@github.com/o/r.git", "github", "https://github.com/o/r.git"),
-            ("cb", "https://codeberg.org/o/r.git", "codeberg", "https://codeberg.org/o/r.git"),
-            ("gl", "git@gitlab.example.org:o/r.git", "gitlab", "git@gitlab.example.org:o/r.git"),
-            ("fg", "https://git.example.org/o/r.git", "forge", "https://git.example.org/o/r.git"),
-            ("dk", "/mnt/backup/r.git", "disk", "/mnt/backup/r.git"),
-            ("fl", "file:///mnt/backup/r.git", "disk", "file:///mnt/backup/r.git"),
-            ("ot", "https://example.net/o/r.git", "other", "https://example.net/o/r.git"),
+            ("gh", "https://user:tok3n@github.com/o/r.git", "github", "https://github.com/o/r.git", "o"),
+            ("cb", "https://codeberg.org/o/r.git", "codeberg", "https://codeberg.org/o/r.git", "o"),
+            ("gl", "git@gitlab.example.org:o/r.git", "gitlab", "git@gitlab.example.org:o/r.git", "o"),
+            ("fg", "https://git.example.org/o/r.git", "forge", "https://git.example.org/o/r.git", "o"),
+            ("dk", "/mnt/backup/r.git", "disk", "/mnt/backup/r.git", "-"),
+            ("fl", "file:///mnt/backup/r.git", "disk", "file:///mnt/backup/r.git", "-"),
+            ("ot", "https://example.net/o/r.git", "other", "https://example.net/o/r.git", "o"),
         ]
-        for name, url, _, _ in urls:
+        for name, url, _, _, _ in urls:
             self.git(d, "remote", "add", name, url)
         r = self.ar("inspect", str(d))
         got = {l[1]: l[2:] for l in self.fact(r, "remote")}
-        for name, _, kind, shown in urls:
-            self.assertEqual(got[name], [kind, shown])
+        for name, _, kind, shown, owner in urls:
+            self.assertEqual(got[name], [kind, shown, owner])
         self.assertNotIn("tok3n", r.stdout)
+
+    def test_inspect_remote_owner_is_the_owner_segment_without_the_host(self):
+        # c52: the skill compares OWNER with the account name, so an organization shows as itself
+        cases = [
+            ("https://github.com/Acme-Corp/shop.git", "Acme-Corp"),
+            ("git@github.com:Acme-Corp/shop.git", "Acme-Corp"),
+            ("ssh://git@git.example.org:2222/Team/x.git", "Team"),
+            ("work-alias:Acme-Corp/shop.git", "Acme-Corp"),
+            ("https://gitlab.com/group/sub/x.git", "group"),
+            ("https://github.com/x.git", "-"),
+            ("git@example.org:x.git", "-"),
+            ("/srv/git/o/x.git", "-"),
+            ("../o/x.git", "-"),
+            ("file:///srv/git/o/x.git", "-"),
+        ]
+        d = self.repo()
+        for i, (url, _) in enumerate(cases):
+            self.git(d, "config", "remote.r%d.url" % i, url)
+        r = self.ar("inspect", str(d))
+        got = [(url, l[4]) for (url, _), l in zip(cases, self.fact(r, "remote"))]
+        self.assertEqual(got, cases, r.stdout)
+
+    def test_inspect_remote_owner_never_holds_credentials(self):
+        d = self.repo()
+        urls = [
+            "https://user:tok3n@github.com/Acme-Corp/shop.git",
+            "https://tok3n@github.com/Acme-Corp/shop.git",
+            "https://user:tok3n/tok3n/y@github.com/Acme-Corp/shop.git",  # a raw slash in the password
+            "https://user:a@tok3n/b@github.com/Acme-Corp/shop.git",
+            "https://github.com/Acme-Corp/shop.git?private_token=tok3n/tok3n/",
+        ]
+        for i, url in enumerate(urls):
+            self.git(d, "config", "remote.r%d.url" % i, url)
+        r = self.ar("inspect", str(d))
+        self.assertEqual([l[4] for l in self.fact(r, "remote")], ["Acme-Corp"] * len(urls), r.stdout)
+        self.assertNotIn("tok3n", r.stdout + r.stderr)
 
     def test_inspect_signals(self):
         d = self.repo()
@@ -1420,8 +1456,8 @@ class RepoTest(Sandbox):
         self.git(d, "remote", "add", "up.stream.x", "https://example.net/us.git")
         r = self.ar("inspect", str(d))
         self.assertEqual(self.fact(r, "remote"), [
-            ["remote", "a.b", "other", "https://example.org/ab.git"],
-            ["remote", "up.stream.x", "other", "https://example.net/us.git"]])
+            ["remote", "a.b", "other", "https://example.org/ab.git", "-"],
+            ["remote", "up.stream.x", "other", "https://example.net/us.git", "-"]])
 
     def test_a_private_remote_prints_neither_userinfo_nor_query_nor_fragment(self):
         d = self.repo()
