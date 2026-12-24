@@ -28,6 +28,8 @@ the user may change it, and an update keeps their changes. Each entry with its r
 - the folders the user closed, and the `private` areas;
 - what the user declined (a history, a second copy, karr, a topic), so that no update offers
   it again as new;
+- where the team's files go, when "Whose repository" in [team-analysis.md](team-analysis.md) asked: into the
+  repository's history, or only on this computer; a copy the user created in the second-copy question: their own;
 - preferences for the setup: the light form, the language, few questions;
 - whether the project is shared or own ("Reading the repository" in [team-analysis.md](team-analysis.md)): one line
   `Project: shared` or `Project: own`, a comma, then the evidence; those two words stay English in any language,
@@ -60,7 +62,7 @@ The model services, the starters, the system and the yes to the scan stay in tho
 - Only the kit's commands read it: `/agent-setup` at its start (new, existing, update),
   before its first question, and `/agent-tune`. `CLAUDE.md` neither imports nor names it:
   the team works without it.
-- The plan names it as a line; build item 6 writes it, item 9 commits it with the team
+- The plan names it as a line; build item 6 writes it, item 9 commits it with the team, if at all
   ([team-analysis.md](team-analysis.md)). The light form writes it too, without a commit.
 - `ack-team check` names the one that counts, or each when there are several; with `Project: shared` it checks the
   fixed files (`shared` in [team-rules.md](team-rules.md)).

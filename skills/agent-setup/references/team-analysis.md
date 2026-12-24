@@ -29,8 +29,8 @@ Run `ack-repo inspect` in the project folder; it only reads, offline. One fact p
   files changed or untracked now (not local edits in a submodule); keep the list `git status --short -uall` prints (each
   time with `-- . ':!<folder>'` per closed folder, so no name below one is listed): they stay the user's (build item 9),
   named in the plan. `commits<TAB>0` (normal when new): every file is the user's, for a first commit.
-- `remote<TAB><name><TAB><kind><TAB><url>`: where copies of the history go; `<kind>` is `github`, `codeberg`, `gitlab`,
-  `forge` (a self-hosted server), `disk` or `other`.
+- `remote<TAB><name><TAB><kind><TAB><url><TAB><owner>`: where copies of the history go; `<kind>` is `github`, `codeberg`, `gitlab`,
+  `forge` (a self-hosted server), `disk` or `other`; `<owner>` is whom the URL names, `-` for nobody ("Whose repository" below).
 - `signal<TAB><kind><TAB><file>`: how it is built; that file has the build, test and release commands. None: question 5.
 - `tests<TAB><dir><TAB><n><TAB>nested`: tests in subfolders (not helpers like `fixtures/`), which many runners skip:
   check that the test command reaches them. `flat`: one folder.
@@ -50,9 +50,12 @@ Its status `declared`: written in a file, not run or checked; `observed`: seen; 
 `ack-doctor` `tool:karr` decides the board; superpowers is the base (Step 1), `plugin:mattpocock-skills` only an extra.
 
 **Shared or own.** `Project: shared` is independent of `settings_guard` and remote visibility; it has outside contributors; `Project: own` has only the user or their team.
-Evidence includes `LICENSE`, `CONTRIBUTING*`, a release to a registry or marketplace, and remote visibility from `gh` or `glab` when `ack-repo accounts` names an account of that source; it runs after the yes of "What you read", and only where its answer is needed: here and for the second copy.
+Evidence includes `LICENSE`, `CONTRIBUTING*`, a release to a registry or marketplace, and remote visibility from `gh` or `glab` when `ack-repo accounts` names an account of that source; it runs after the yes of "What you read", and only where its answer is needed: here, for "Whose repository" and for the second copy.
 From confirmed remote visibility, `public` sets `settings_guard=public-push`; private, internal or local sets `settings_guard=none`; unknown or unclear visibility: ask one question before setting `settings_guard`.
 The ACK file keeps `Project: shared` or `Project: own`. Shared: never ask about the test environment; own: you may (Hazards in [team-rules.md](team-rules.md)).
+
+**Whose repository.** Before any team file is committed, in every path and whatever "Shared or own" says, compare the `<owner>` of each `remote` line with the names `ack-repo accounts` prints for the same service, offline, ignoring case. The same: the user's own, no question. `-` on a local path or a `disk` copy: nobody else's service holds it, no question. A copy the user just created in the second-copy question ([team-second-copy.md](team-second-copy.md)): their own, no question; the ACK file notes it.
+Anything else is asked: another owner (an organization, a customer, someone else), or no name to compare (an empty one, no `account` line, `accounts` not run, a self-hosted server, a GitLab outside gitlab.com included), which is no proof of "own". One such remote is enough: "This repository's copy at `<url>` belongs to <`<owner>`, or: an account I cannot match to you>. Shall the team's files stay out of its history, only on this computer? I recommend yes. Or shall they go into its history, or the team into a folder of your own (a hub)?" The answer decides, since an organization may be the user's own; the ACK file keeps it, and an update does not ask again. Out of its history (the default): before the build writes them, every team path goes into the file `git rev-parse --git-path info/exclude` names, build item 9 commits nothing, and a new board is the file board (karr sends its cards to `origin`). That file does not hide a file git already tracks (a `CLAUDE.md`, an existing team's files): its change stays uncommitted, and the plan says so. The project rules and a release-manager's body say all this for later sessions ("Team files kept local" in [team-rules.md](team-rules.md)). Or the team lives in the user's own hub ([team-home.md](team-home.md)).
 
 ## An existing team
 
@@ -63,7 +66,7 @@ a second team; without a repository of its own, question 1 comes first. Reading 
 setup-conversation.md; only after the scan's question `ack-team check`, then say what the team has and what is missing
 ("The team has <its agents, the board>. N things are missing: <each in a few words>."). Only what it lacks is built,
 the check's findings and what the user asks for, as for a new team: questions, a plan naming the fixes and their one
-commit (made only after this yes), build order, Verification, the commit, the full hand-over. An existing agent file changes only with its own yes. Recover earlier answers, including `settings_guard`, from a rules header starting `<!-- ack: ... -->`; ask only what the user wants changed.
+commit (made only after this yes), only where "Whose repository" allows it, build order, Verification, the commit, the full hand-over. An existing agent file changes only with its own yes. Recover earlier answers, including `settings_guard`, from a rules header starting `<!-- ack: ... -->`; ask only what the user wants changed.
 A legacy header without `settings_guard` gets the check's migration warning: ask for its visibility before adding the value. A project rules file without the section "Print runs" gets it, word for word as in [team-rules.md](team-rules.md), as one of the plan's fixes, even when the check does not name it; a `.claude/rules/` without one of the four house rules gets them by the install line of "House rules" there. A project that builds an agent or a host extension: read `## Agent hosts` in [topics/software-development.md](topics/software-development.md); the host skills its agents lack are proposed among the plan's fixes. Beyond the check: [more/team-practice.md](more/team-practice.md).
 
 ## From one sentence to a structure
@@ -136,10 +139,7 @@ One plain-language message. Where the talk gave the understanding no yes of its 
   files over about 50 MB; other people's documents only after asking. The user may move any file in or out. Media,
   archives, big files, a closed folder (never listed) out: say "These files have no undo and are not in the second copy."
 - Files dirty before the build stay out of the team's commits; a build-changed `.gitignore`, `CLAUDE.md` or
-  `.claude/settings.json` is named here, and the yes covers it. A repository whose remote other people use (a
-  customer's, an employer's): ask whether the team's files go into its history or stay local (recommended for a
-  customer's project): then every team path goes into the file `git rev-parse --git-path info/exclude` names, and build
-  item 9 commits nothing.
+  `.claude/settings.json` is named here, and the yes covers it. Where "Whose repository" above asks, its question comes before "Shall I build it?", and the plan names where the team's files go.
 - Intended deliverables, planned parts and selected capabilities: purpose, routing, acceptance check, skills (a named
   gap each) and authority. Use [team-agents.md](team-agents.md) only for a useful boundary; agents may share skills, but routing
   stays narrow.
@@ -191,7 +191,7 @@ Example for a new web shop `harbor`, with a copy on a USB drive:
 6. `OWNERS`, project rules (with the selected `settings_guard` in its ACK header), `.claude/settings.json`, `CLAUDE.md`, the ACK file ([ack-file.md](ack-file.md)): the accepted map after agents exist; [team-ownership.md](team-ownership.md), then [team-rules.md](team-rules.md).
 7. The file board: [team-board.md](team-board.md); a family also [team-family.md](team-family.md).
 8. Check: "Verification" in [team-rules.md](team-rules.md), until no line is `missing`.
-9. One commit of what the build created or changed, with no changelog entry (the team is no change for the project's
+9. Unless "Whose repository" keeps the team out of the history: one commit of what the build created or changed, with no changelog entry (the team is no change for the project's
    users): the files you wrote (the ACK file too) and those skilletor reported (`commit it`: `.claude/skilletor.json`,
    `.claude/.gitignore`, `.worktreeinclude`, `.claude/settings.json`). `git status --short -uall` first, against the
    list from before the build: a file on that list stays out, unless the plan named it as one the build changes.

@@ -16,8 +16,7 @@ short project rules file; then the settings, the `CLAUDE.md` section and the che
 `skilletor install bundle:house@getty --project` installs four rules, the same in every
 project, as `.claude/rules/.local.<name>.md` and keeps them current; never edit or repeat them:
 
-- `engineering-discipline`: think before coding, small changes, tests prove intent,
-  report only what was verified.
+- `engineering-discipline`: think before coding, small changes, tests prove intent, report only what was verified.
 - `agent-delegation`: the session the user talks to (the main agent) hands work on
   behaviour-relevant code to the team's agents, never to built-in ones; one agent
   commits; the reviewer (none selected: the main agent) runs the checks before a commit.
@@ -108,6 +107,10 @@ Fill it like this:
 - **Committer line**: the plan's explicit choice. A selected `release-manager` writes every
   commit and marks cards done; `main` commits exactly the checked state; `user` alone commits,
   the main agent proposes the message and moves the card. No committer role is always required.
+- **Team files kept local** ("Whose repository" in [team-analysis.md](team-analysis.md)), into "Check and commits" and a
+  release-manager's body: "The team's files (`BOARD.md`, `OWNERS`, `CLAUDE.md`, <each other team file or folder>) are
+  never committed here, tracked ones included, never `git add -f`: this history is not only the user's. Board moves stay
+  local." Where [team-board.md](team-board.md) sends the board edit into the next commit: "stays local, in no commit".
 - **A copy on a drive** (`ack-repo disk-remote`), when the user allowed its updates, into "Check and commits" (two
   lines): "After each commit <who pushes> runs `git push <name>` (the copy on <drive>, allowed in advance); drive not
   plugged in: one line saying so, the next push catches up." It is the go-ahead `publish-gate` asks for. `<who pushes>`:
@@ -153,21 +156,19 @@ Every enabled plugin outside the built-in marketplace (`anthropic-plugin-directo
 `extraKnownMarketplaces`; `claude-plugins-official` is not built in. A plugin whose skills an agent names goes into
 `enabledPlugins`: so Claude Code offers superpowers itself once the folder is trusted. superpowers already active from
 another marketplace: say so and ask (e.g. enable that id here instead), never enter a second one silently.
-`settings_guard` comes only from confirmed remote visibility, never `Project: shared`: `public-push`
-merges only `Bash(git push *)` and `Bash(git * push *)` into `permissions.ask`, preserving
-user-authored additions; `none` adds no `permissions.ask` or `permissions.deny` array. Keep
-user-authored `permissions.allow`, `permissions.ask` and `permissions.deny` entries and every
-other settings key. The kit never adds system or SSH permission patterns; already present
-user-authored permission rules stay: [more/team-guard.md](more/team-guard.md).
-`publish-gate` remains a behavioral rule, not a technical prompt for a private project. No hook by default: a PreToolUse
-hook that reads the whole command catches forms no pattern names (not a script that deletes or pushes from inside); a
-team that needs one decides it with the user. `disallowedTools` in an agent takes whole tools, never a command pattern.
+`settings_guard` comes only from confirmed remote visibility, never `Project: shared`: `public-push` merges only
+`Bash(git push *)` and `Bash(git * push *)` into `permissions.ask`, preserving user-authored additions; `none` adds no
+`permissions.ask` or `permissions.deny` array. Keep user-authored `permissions.allow`, `permissions.ask` and
+`permissions.deny` entries and every other settings key. The kit never adds system or SSH permission patterns; already
+present user-authored permission rules stay: [more/team-guard.md](more/team-guard.md). `publish-gate` remains a
+behavioral rule, not a technical prompt for a private project. No hook by default: a PreToolUse hook that reads the
+whole command catches forms no pattern names (not a script that deletes or pushes from inside); a team that needs one
+decides it with the user. `disallowedTools` in an agent takes whole tools, never a command pattern.
 
 ## The section in `CLAUDE.md`
 
-Add it to `CLAUDE.md` (create the file if needed), replacing an older section of the same
-heading: one line per selected agent with its purpose and routing; do not repeat paths because
-`OWNERS` is authoritative.
+Add it to `CLAUDE.md` (create the file if needed), replacing an older section of the same heading: one line per selected
+agent with its purpose and routing; do not repeat paths because `OWNERS` is authoritative.
 
 ```markdown
 ## The agent team

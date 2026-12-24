@@ -107,15 +107,17 @@ the full dialog below has no room for:
 - What has a good default is a plan line with that default: own or shared (from the authors,
   the remote and `CONTRIBUTING*`; a question only when they contradict each other), the board
   (question 6 said as a line with its recommendation), the notes, the team's name, the ACK
-  file, the kit's sources.
+  file, the kit's sources. "Own" there does not settle whether the team's files may be
+  committed: "Whose repository" in [team-analysis.md](team-analysis.md) does.
 - After the plan's text one dialog with at most three questions: who commits, the second copy
   and "Shall I build it?". The second copy comes only without a `remote` line
   ([team-second-copy.md](team-second-copy.md)); the option text of the copy question names the
   risk ("Only on this computer: if the disk fails, the history is gone").
 - A further question only on a real occasion: no name in the history (question 4), a remote
-  whose visibility `gh` or `glab` cannot tell, a remote other people use, a test runner to
-  install (question 5), work for clients or under professional secrecy, a family (question 3,
-  once the look of "Neighbour repositories" has shown the neighbours). It joins that dialog,
+  whose visibility `gh` or `glab` cannot tell, a remote not shown to be the user's own
+  ("Whose repository" in [team-analysis.md](team-analysis.md)), a test runner to install
+  (question 5), work for clients or under professional secrecy, a family (question 3, once
+  the look of "Neighbour repositories" has shown the neighbours). It joins that dialog,
   which takes four in all ([talking.md](talking.md)); what does not fit goes first, in a
   dialog of its own, so that "Shall I build it?" stays the last question. An optional agent
   is no such occasion: its dialog came before the plan ("After the answer").

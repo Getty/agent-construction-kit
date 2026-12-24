@@ -14,7 +14,8 @@ area's folder", and only under one yes of the user, given for its scope:
 - Before: one message says what changes; in which areas (`AREAS` rows by folder, or a filter on
   them, such as every `software` row); how (this session itself in each area's folder, or a
   headless run there), and for headless runs their permission mode; what it costs (each headless
-  run is a paid session of its own); and whether each area gets a local commit. Then one yes/no
+  run is a paid session of its own); and whether each area gets a local commit (of team files only
+  where "Whose repository" in [../team-analysis.md](../team-analysis.md) allows it). Then one yes/no
   question. That yes covers every area and every headless run in that scope, with no question per
   area or per run. Anything outside it is a new question: another area, another change, a fix the
   change turns out to need.

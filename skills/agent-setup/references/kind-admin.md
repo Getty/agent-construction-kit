@@ -170,9 +170,9 @@ here or in an area, through any tool, shell and MCP included. Apply the skills a
 
 ## Handing work to an area
 
-1. **A card**, always possible: with karr on the area's board (skill
-   `kanban-issues-karr-coordination`), else a row under `Todo` in its `BOARD.md`, committed with the
-   area's next commit. The card names no admin; the admin's own card notes
+1. **A card**, always possible: with karr on the area's board (`kanban-issues-karr-coordination`),
+   else a `Todo` row in its `BOARD.md`, committed with the area's next commit (in none with "Team
+   files kept local", [team-rules.md](team-rules.md)). It names no admin; the admin's card notes
    `handed to <folder> c<M>`. The user starts there: `/exit`, `cd "<folder>"`, the start command.
 2. **A card and a running session.** Only when this session has Claude Code's own tools for local
    sessions (list them, send one a message); the kit installs none. If one runs in that folder:

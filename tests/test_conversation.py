@@ -1083,5 +1083,129 @@ class ConversationTest(unittest.TestCase):
             self.assertNotIn(gone, analysis)
 
 
+class WhoseRepositoryTest(unittest.TestCase):
+    """c52: before team files go into a history the user does not own alone, the kit asks."""
+
+    def pins(self, where, text, *phrases):
+        for words in phrases:
+            self.assertTrue(words in text, "%s does not say: %s" % (where, words))
+
+    def rule(self):
+        analysis = read(REFS / "team-analysis.md")
+        self.assertIn("**Whose repository.**", analysis)
+        return squash(analysis.partition("**Whose repository.**")[2].partition("\n## ")[0])
+
+    def test_the_owner_of_each_remote_is_compared_with_the_account_names(self):
+        self.pins("Whose repository", self.rule(),
+                  "Before any team file is committed, in every path",
+                  'whatever "Shared or own" says',
+                  "compare the `<owner>` of each `remote` line with the names `ack-repo accounts` prints "
+                  "for the same service, offline, ignoring case",
+                  "One such remote is enough")
+
+    def test_a_missing_account_name_is_no_proof_of_own(self):
+        self.pins("Whose repository", self.rule(),
+                  "another owner (an organization",
+                  'or no name to compare',
+                  'which is no proof of "own"')
+
+    def test_the_default_keeps_the_team_out_of_the_history(self):
+        self.pins("Whose repository", self.rule(),
+                  "Shall the team's files stay out of its history, only on this computer? I recommend yes.",
+                  "Out of its history (the default)",
+                  "every team path goes into the file `git rev-parse --git-path info/exclude` names",
+                  "build item 9 commits nothing",
+                  "Or the team lives in the user's own hub ([team-home.md](team-home.md))")
+
+    def test_the_question_offers_the_history_or_a_hub_and_the_local_board_is_the_file_board(self):
+        self.pins("Whose repository", self.rule(),
+                  "Or shall they go into its history, or the team into a folder of your own (a hub)?",
+                  "and a new board is the file board (karr sends its cards to `origin`)",
+                  '("Team files kept local" in [team-rules.md](team-rules.md))')
+
+    def test_no_question_where_nobody_else_holds_the_copy(self):
+        self.pins("Whose repository", self.rule(),
+                  "`-` on a local path or a `disk` copy: nobody else's service holds it, no question.",
+                  "A copy the user just created in the second-copy question "
+                  "([team-second-copy.md](team-second-copy.md)): their own, no question; the ACK file notes it.")
+        self.pins("ack-file.md", squash(read(REFS / "ack-file.md")),
+                  "a copy the user created in the second-copy question: their own")
+
+    def test_team_files_kept_local_are_never_committed_in_later_sessions(self):
+        rules = read(REFS / "team-rules.md")
+        start = rules.find("- **Team files kept local**")
+        self.assertNotEqual(start, -1, "team-rules.md has no bullet for team files kept local")
+        self.pins("team-rules.md, Team files kept local", squash(rules[start:].partition("\n- **A copy on a drive**")[0]),
+                  'into "Check and commits" and a release-manager\'s body',
+                  "are never committed here, tracked ones included, never `git add -f`",
+                  "Board moves stay local.",
+                  'sends the board edit into the next commit: "stays local, in no commit".')
+
+    def test_the_places_that_commit_the_board_point_to_the_local_variant(self):
+        name = '"Team files kept local" in [team-rules.md](team-rules.md)'
+        board = read(REFS / "team-board.md")
+
+        def section(title, following):
+            # by the next section's title: the board's own template holds "## " lines
+            start = board.find("\n## %s\n\n" % title)
+            end = board.find("\n## %s\n\n" % following, start + 1)
+            self.assertTrue(-1 < start < end, "team-board.md: no section %s before %s" % (title, following))
+            return squash(board[start:end])
+
+        self.pins("team-board.md, The file board", section("The file board", "Card lines for the agent files"),
+                  "committed with the team, or in no commit where the team stays out of the history (%s)" % name,
+                  "(team files kept local: into none)")
+        self.pins("team-board.md, Card lines", section("Card lines for the agent files", "The board section of the project rules"),
+                  "the release-manager's change with %s" % name)
+        self.pins("team-board.md, The board section", section("The board section of the project rules", "karr"),
+                  'its "goes into the next commit" changes with "Team files kept local" there')
+        self.pins("team-agents.md", squash(read(REFS / "team-agents.md")),
+                  "<Team files kept local, if so: team-rules.md.>")
+        work = squash(read(REFS / "kind-admin.md").partition("\n## Handing work to an area")[2].partition("\n2. ")[0])
+        self.pins("kind-admin.md, handing work by a card", work,
+                  'in none with "Team files kept local"', "[team-rules.md](team-rules.md)")
+
+    def test_an_existing_local_team_still_counts_as_the_kit_s(self):
+        self.pins("SKILL.md, step 2", squash(read(SKILL)),
+                  "also when git's `info/exclude` hides that file instead (a team kept local)")
+        self.pins("team-home.md, When hub mode runs", squash(read(REFS / "team-home.md")),
+                  "committed, or hidden by git's `info/exclude`")
+
+    def test_the_hand_over_of_a_local_team_says_that_nothing_is_committed(self):
+        self.pins("using-the-team.md", squash(read(REFS / "using-the-team.md")),
+                  'The team\'s files kept out of the history ("Whose repository" in [team-analysis.md](team-analysis.md)): '
+                  'in place of the commit line and the lines below, "Everything I set up stays on this computer only: '
+                  'it is in no commit and in no copy of this repository."')
+
+    def test_the_analysis_applies_the_rule_in_the_plan_the_build_and_an_existing_team(self):
+        raw = read(REFS / "team-analysis.md")
+        self.assertRegex(raw, r'(?m)^9\. Unless "Whose repository" keeps the team out of the history: one commit')
+        existing = squash(raw.partition("\n## An existing team")[2].partition("\n## ")[0])
+        self.pins("An existing team", existing, 'only where "Whose repository" allows it')
+        self.pins("team-analysis.md", squash(raw),
+                  'Where "Whose repository" above asks, its question comes before "Shall I build it?", '
+                  "and the plan names where the team's files go")
+
+    def test_every_other_path_that_commits_points_to_the_rule(self):
+        link = '"Whose repository" in [team-analysis.md](team-analysis.md)'
+        self.pins("repository-talk.md", squash(read(REFS / "repository-talk.md")),
+                  '"Own" there does not settle whether the team\'s files may be committed: %s does' % link,
+                  "a remote not shown to be the user's own (%s)" % link)
+        home = read(REFS / "team-home.md")
+        self.pins("team-home.md, the questions",
+                  squash(home.partition("\n## The questions, in order")[2].partition("\n## ")[0]),
+                  'without a `remote` line), "Whose repository"')
+        self.pins("team-home.md, the build",
+                  squash(home.partition("\n## The build and the hand-over")[2].partition("\n## ")[0]),
+                  'one commit per folder, if "Whose repository" allows')
+        under = squash(home.partition("\n4. `ack-team check` in the area and the admin")[2].partition("\n## ")[0])
+        self.pins("team-home.md, a new area under an admin, step 4", under,
+                  'one commit per folder, if "Whose repository" allows')
+        self.pins("team-family.md", squash(read(REFS / "team-family.md")), "(%s for each one)" % link)
+        self.pins("admin-bulk-job.md", squash(read(REFS / "more" / "admin-bulk-job.md")),
+                  "local commit (of team files only where \"Whose repository\" in "
+                  "[../team-analysis.md](../team-analysis.md) allows it)")
+
+
 if __name__ == "__main__":
     unittest.main()

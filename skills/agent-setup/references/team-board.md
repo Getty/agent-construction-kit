@@ -15,7 +15,8 @@ several repositories, many agents at once, cards passed between repositories.
 
 ## The file board
 
-`BOARD.md` in the top folder of the repository, committed with the team:
+`BOARD.md` in the top folder of the repository, committed with the team, or in no commit where the
+team stays out of the history ("Team files kept local" in [team-rules.md](team-rules.md)):
 
 ```markdown
 # Board
@@ -71,7 +72,8 @@ How a card moves:
 4. Whoever checks before the commit says ready: the reviewer when the plan selected one,
    otherwise the main agent. The committer commits exactly the checked state and moves
    the row to `Done`, the commit hash into `Notes`; that edit of `BOARD.md` goes into the
-   next commit, never amended into this one. A change after the check needs a new check.
+   next commit, never amended into this one (team files kept local: into none). A change
+   after the check needs a new check.
    Changes needed: back to `In progress`, the finding in `Notes`. A card goes back from
    `Review` to `In progress` at most twice; the third time the main agent asks the user.
 
@@ -82,7 +84,8 @@ card goes into the report; the main agent makes a card of it.
 
 ## Card lines for the agent files
 
-The `<card lines>` of the templates in [team-agents.md](team-agents.md), file board:
+The `<card lines>` of the templates in [team-agents.md](team-agents.md), file board (the release-manager's
+change with "Team files kept local" in [team-rules.md](team-rules.md)):
 
 | Role | Card lines |
 |---|---|
@@ -93,7 +96,8 @@ The `<card lines>` of the templates in [team-agents.md](team-agents.md), file bo
 
 ## The board section of the project rules
 
-Into the section `## Board` of [team-rules.md](team-rules.md)'s template, file board:
+Into the section `## Board` of [team-rules.md](team-rules.md)'s template, file board (its "goes into the
+next commit" changes with "Team files kept local" there):
 
 ```markdown
 `BOARD.md` holds the cards (`c1`, `c2`, …); a card moves by moving its row. Only the main

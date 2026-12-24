@@ -19,14 +19,14 @@ after Steps 0 to 3 of SKILL.md, the survey included ("Scan" in
 ## When hub mode runs
 
 `ack-repo inspect` printed `home<TAB><dir>` (the home folder itself, in git or not), or this
-folder's committed rules file (`.claude/rules/*.md`, not `.local.*`) has a rules header holding
-`shape=hub`: an admin folder. The `team` lines are then not read as a team, and "An existing team"
-of team-analysis.md does not apply, except to this admin's own agents ("Again in the admin"): in the
-home folder `~/.claude/` is Claude Code's configuration for every session, its agents the user's
-own; in an admin folder the team is the admin. Before the survey's yes nothing of it is read, not
-even `README*` or `CLAUDE.md`, and `ack-repo accounts` does not run. `hub` lines in the home
-folder: ask whether to continue in one of those admins or build one beside them
-([survey-lines.md](survey-lines.md)).
+folder's rules file (`.claude/rules/*.md`, not `.local.*`; committed, or hidden by git's
+`info/exclude`) has a rules header holding `shape=hub`: an admin folder. The `team` lines are then
+not read as a team, and "An existing team" of team-analysis.md does not apply, except to this
+admin's own agents ("Again in the admin"): in the home folder `~/.claude/` is Claude Code's
+configuration for every session, its agents the user's own; in an admin folder the team is the
+admin. Before the survey's yes nothing of it is read, not even `README*` or `CLAUDE.md`, and
+`ack-repo accounts` does not run. `hub` lines in the home folder: ask whether to continue in one of
+those admins or build one beside them ([survey-lines.md](survey-lines.md)).
 
 ## Where folders go
 
@@ -93,8 +93,8 @@ asked again, nor what the survey, the user's words or a preset say ("Presets" in
 
 Then, once for all folders and bundled as [talking.md](talking.md) says, where they apply, of
 team-analysis.md: the history (each area folder without one), the second copy (each folder
-without a `remote` line), the name in the history. The board is a plan line with its default
-(with an admin karr, once ready: two writers on one `BOARD.md` lose rows).
+without a `remote` line), "Whose repository", the name in the history. The board is a plan
+line with its default (with an admin karr, once ready: two writers on one `BOARD.md` lose rows).
 
 Each confirmed area to build, no other, is read before the plan as the folder start reads it
 (`ack-repo inspect DIR`, "Reading the repository", its files after the yes of "What you read" in
@@ -140,7 +140,7 @@ Nothing is written into the home folder itself.
    click leads to "Again in the admin": `ack-machine shortcut --name "<its name>" --dir "<folder>"`,
    `--with <p>` for `claude_with_<p>`.
 3. `ack-team check` in the admin only ("Verification" in [team-rules.md](team-rules.md)), until no
-   line is `missing`, then build items 9 and 10: one commit per folder in all.
+   line is `missing`, then build items 9, 10: one commit per folder, if "Whose repository" allows.
 4. The hand-over, one message ([using-the-team.md](using-the-team.md)): one line per area (folder,
    team, first cards), the proposals, the "Next steps" that apply. With an admin: its first cards
    and its "With a hub" sentences with the real folder names in place of the fixed start sentence;
@@ -195,5 +195,5 @@ Asked in the admin's folder for a new team or an update, the admin says that the
    the user picks one or names a new one. New projects: the survey after its question ("Scan").
 3. Build the chosen one by the three sections from "The questions, in order" on, asking only
    what applies to it, then its `.local.admin.md` and `AREAS` row ("An area under an admin").
-4. `ack-team check` in the area and the admin until no line is `missing`; one commit per
-   folder, the card to `Done` ([team-board.md](team-board.md)); then the hand-over.
+4. `ack-team check` in the area and the admin until no line is `missing`; one commit per folder, if
+   "Whose repository" allows; the card to `Done` ([team-board.md](team-board.md)); the hand-over.

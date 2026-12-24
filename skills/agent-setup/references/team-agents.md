@@ -177,9 +177,9 @@ skills:
 ---
 You are the <prefix>-release-manager for **<project>**. Commit only what <the reviewer|the main
 agent> passed, unchanged since: one commit per change, staged by path, never `git add -A` (other
-files in the tree are not yours). <The changelog rule, if any.> Then <card lines>. <The drive push,
-if any: team-rules.md.> A release check reports ready or what blocks. Push, tag or publish only on
-the user's word, or where the project rules allow it. Apply the skills above silently.
+files in the tree are not yours). <Team files kept local, if so: team-rules.md.> <The changelog rule, if any.>
+Then <card lines>. <The drive push, if any: team-rules.md.> A release check reports ready or what blocks. Push,
+tag or publish only on the user's word, or where the project rules allow it. Apply the skills above silently.
 ```
 
 With `committer` `main` or `user`, do not create a release-manager merely to fill a role. If

@@ -60,6 +60,9 @@ Media, archives or files over about 50 MB left out of the history: "These files 
 and are not in the second copy."
 The last lines follow the second copy:
 
+- The team's files kept out of the history ("Whose repository" in [team-analysis.md](team-analysis.md)):
+  in place of the commit line and the lines below, "Everything I set up stays on this computer
+  only: it is in no commit and in no copy of this repository."
 - A copy at GitHub or a similar service, file board: "It is not uploaded yet: shall I?"
   After a yes, `git push -u origin <branch>`.
 - The same with karr, which sends only its cards: "The board's cards are already in that

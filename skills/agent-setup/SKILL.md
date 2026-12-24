@@ -66,12 +66,11 @@ On every supported host, `/agent-setup` uses only that current host's prerequisi
 `marketplace:getty`, `plugin:skilletor`, `plugin:superpowers`, `runtime:skilletor` all `ok`: skip this step.
 Else fix only current-host Claude Code prerequisites, each in one question as in Step 0, by step 1 of
 [machine.md](../agent-machine/references/machine.md). A project that develops Codex or Hermes may still create their project agent
-files. When this session runs in Codex or Hermes, superpowers is user-wide, no setup prerequisite: if
-`superpowers:brainstorming` is missing in this session, say once that brainstorming runs worse without it and
-`/agent-machine` sets it up; no install, no question.
-On Claude Code, superpowers is required: no yes, no team. Then the user types `/reload-plugins`.
-These and the kit's own sources follow their branch, a plan line; every other source is pinned
-("Trust and freshness" in [skill-search.md](references/skill-search.md)).
+files. When this session runs in Codex or Hermes, superpowers is user-wide, no setup prerequisite: if `superpowers:brainstorming`
+is missing in this session, say once that brainstorming runs worse without it and `/agent-machine` sets it up; no install, no
+question. On Claude Code, superpowers is required: no yes, no team. Then the user types `/reload-plugins`. These and the kit's own
+sources follow their branch, a plan line; every other source is pinned ("Trust and freshness" in
+[skill-search.md](references/skill-search.md)).
 
 ## Step 2: where the command was typed
 `ack-repo inspect` here, then the ACK file ([ack-file.md](references/ack-file.md)): what it decided is not asked again. The lines
@@ -84,9 +83,10 @@ now; `ack-repo init` and `ack-repo disk-remote` are offers after the understandi
   before Step 3: its refresh question comes before any scan. Building an admin: [kind-admin.md](references/kind-admin.md).
 - A desktop or drive is no project: ask where, or suggest a new folder ("Where folders go" in team-home.md); `/agent-setup` there.
 - Agents exist, in no admin folder: read "An existing team" in team-analysis.md now; no survey, topics or brainstorming, except
-  host skills it names. Built by the kit (a committed rules file whose first line starts `<!-- ack:`): an update. After Step 1 ask
-  first what to refresh now: this team or a new area. By hand: no refresh question. Then the scan's question (Step 3, stage 1),
-  after its answer `ack-team check`; never overwrite an agent file unasked. A change: its plan and yes (stage 5), Steps 4 to 6.
+  host skills it names. Built by the kit (a committed rules file whose first line starts `<!-- ack:`): an update, also when git's
+  `info/exclude` hides that file instead (a team kept local). After Step 1 ask first what to refresh now: this team or a new area.
+  By hand: no refresh question. Then the scan's question (Step 3, stage 1), after its answer `ack-team check`; never overwrite an
+  agent file unasked. A change: its plan and yes (stage 5), Steps 4 to 6.
 
 ## Step 3: talk first, then the plan
 No `team-*.md` before the confirmed understanding unless Step 2 sends you there; Step 4's build files wait for the plan's yes.

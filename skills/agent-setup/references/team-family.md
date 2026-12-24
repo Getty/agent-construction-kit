@@ -104,7 +104,8 @@ With the file board, drop `kanban-issues-karr-coordination` from the list.
 2. Select the dedicated `<family>-coordinator` only when actual cross-repository card routing
    needs it; the knowledge skill remains available either way.
 3. Then each other repository, one after another: its own analysis questions only where
-   it differs, `skilletor add` and `skilletor install` as above, its own team; commit.
+   it differs ("Whose repository" in [team-analysis.md](team-analysis.md) for each one),
+   `skilletor add` and `skilletor install` as above, its own team; commit.
 4. `ack-team check` in each repository ("Verification" in [team-rules.md](team-rules.md)).
 
 The project rules of every member carry one line in `## Lanes`: "Work owned by another

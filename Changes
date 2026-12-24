@@ -8,6 +8,10 @@ Revision history for agent-construction-kit
   - `/agent-setup` in a repository that already has a team now also proposes
     the host skills its agents lack, when the project builds an agent or a
     host extension.
+  - `/agent-setup` asks before it commits team files into a repository whose
+    remote is not shown to be your own; a missing account name counts as not
+    shown. By default the team stays local, hidden by git's `info/exclude` and
+    told never to commit its files there; it can also live in your own hub.
 
 0.15.0    2026-12-23 18:11:55Z
   - `ack-team check`'s `leaf` line counts the homelab catalog's names only in a
