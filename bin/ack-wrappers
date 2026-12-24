@@ -7,7 +7,8 @@
 #   ack-wrappers dir [--dir DIR]
 #   ack-wrappers key-template <provider>      ack-wrappers key-edit <provider>
 #   ack-wrappers set <provider> KEY=VALUE...
-#   ack-wrappers test <provider> [--dir DIR]
+#   ack-wrappers test <provider> [--tools] [--dir DIR]
+#     asks for one word; --tools has the model read a file instead, to check that tool calls work (costs a few more API calls)
 #   ack-wrappers probe-local
 #   ack-wrappers new-provider <name> --url URL --model MODEL [--key-var VAR] [--context N] [--small-model MODEL] [--max-output N] [--thinking N] [--description TEXT] [--replace]
 #     a definition for any service or server with an Anthropic-compatible API; without --key-var it needs no key

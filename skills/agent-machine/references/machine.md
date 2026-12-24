@@ -134,6 +134,15 @@ Per service:
      [providers.md](providers.md); do not debug the provider.
    - `ok`: it works; in a new terminal window the user types the starter's name.
 
+   This quick test asks for one word. After its `ok`, offer once, as voluntary, a test of the
+   tool calls (Claude Code reads and changes files through them): most useful for local models
+   and services the user added; it costs a few more API calls, so run it only on the user's yes:
+   `ack-wrappers test <provider> --tools`, same timeout, same kind of line; on `ok`
+   (`text and tool calls work`) say so.
+   - `the model answers, but its tool calls do not work`: say "This model can chat, but it
+     cannot work with your files in Claude Code; let us try another model." and help choose one.
+   - Any other reason: as in the quick test.
+
 MiniMax with `tool:uvx` not `ok`: see "MiniMax and uvx" in the providers reference.
 
 ## 3. OpenAI with a ChatGPT subscription
@@ -150,7 +159,8 @@ Ollama too).
   a letter, not a name `list` shows), and for its context window unless the model's
   description gives it (no number: leave `--context` out, never guess). Mode as in
   step 2. Run `ack-wrappers new-provider <name> --url <url> --model <model> --context <N>`,
-  `ack-wrappers install <name> --permissions <mode>` and `ack-wrappers test <name>`.
+  `ack-wrappers install <name> --permissions <mode>` and `ack-wrappers test <name>`; after
+  its `ok`, offer the test of the tool calls (step 2).
 - Nothing found: ask for a model server on another machine (address, model name) and go on
   the same way; a key or a failing test: [other-services.md](other-services.md).
 

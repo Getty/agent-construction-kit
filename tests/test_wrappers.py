@@ -1068,6 +1068,94 @@ class WrappersTest(Sandbox):
             time.sleep(0.1)
         self.assertFalse(self._alive(child), "the fake claude is still running")
 
+    # ---- test --tools: the model has to read a file ------------------------
+
+    TOOLS_OK = "test\tok\ttext and tool calls work\n"
+    TOOLS_BROKEN = ("test\tmissing\tthe model answers, but its tool calls do not work, "
+                    "so Claude Code cannot work with files there\n")
+
+    def tools_test(self, body, *extra, code=0, key="sk-dummy-ABCDEFGH1234", cwd=None):
+        """`ack-wrappers test minimax --tools` with a fake claude running BODY, which first
+        keeps its arguments and a copy of note.txt in HOME; TMPDIR is a folder of its own."""
+        tmp = self.root / "temp dir"
+        tmp.mkdir(exist_ok=True)
+        for name in ("argv.txt", "note-seen.txt"):
+            if (self.home / name).exists():
+                (self.home / name).unlink()
+        self.fake_claude('printf "%s\\n" "$@" > "$HOME/argv.txt"\n'
+                         'if [ -f note.txt ]; then cat note.txt > "$HOME/note-seen.txt"; fi\n' + body, code)
+        r = self.run_cmd("bash", AW, "test", "minimax", "--tools", *extra, cwd=cwd,
+                         env={"MINIMAX_API_KEY": key, "TMPDIR": str(tmp)})
+        self.assertEqual(os.listdir(str(tmp)), [], "the run left something in the temp folder")
+        return r
+
+    def seen_args(self):
+        return (self.home / "argv.txt").read_text().splitlines()
+
+    def test_test_tools_ok_when_claude_reads_the_file_and_the_token_is_no_argument(self):
+        self.assertEqual(self.aw("install", "minimax").returncode, 0)
+        r = self.tools_test("cat note.txt")
+        self.assertEqual(r.stdout, self.TOOLS_OK, r.stderr)
+        self.assertEqual(r.returncode, 0)
+        token = (self.home / "note-seen.txt").read_text().strip()
+        self.assertRegex(token, r"^[0-9A-Za-z]{12,}$")
+        args = self.seen_args()
+        self.assertNotIn(token, "\n".join(args))
+        for option in ("--tools", "--allowedTools"):
+            self.assertIn(option, args)
+            self.assertEqual(args[args.index(option) + 1:][:1], ["Read"], args)
+
+    def test_test_tools_missing_when_the_answer_has_no_token(self):
+        self.assertEqual(self.aw("install", "minimax").returncode, 0)
+        for body in ("echo OK", 'printf "%s\\n" "$@"'):
+            r = self.tools_test(body)
+            self.assertEqual(r.stdout, self.TOOLS_BROKEN, body + r.stderr)
+            self.assertEqual(r.returncode, 1, body)
+
+    def test_test_tools_with_a_relative_dir(self):
+        self.assertEqual(self.run_cmd("bash", AW, "install", "minimax", "--dir", "rel bin",
+                                      cwd=str(self.root)).returncode, 0)
+        r = self.tools_test("cat note.txt", "--dir", "rel bin", cwd=str(self.root))
+        self.assertEqual(r.stdout, self.TOOLS_OK, r.stderr)
+        self.assertEqual(r.returncode, 0)
+
+    def test_test_tools_names_a_key_failure_and_never_echoes_the_key(self):
+        self.assertEqual(self.aw("install", "minimax").returncode, 0)
+        key = "sk-live-ABCDEFGH12345678"
+        cases = (
+            ('echo "API Error: 401 invalid x-api-key $ANTHROPIC_AUTH_TOKEN"', "the provider rejected the key"),
+            ('echo "odd: $ANTHROPIC_AUTH_TOKEN"', "odd: ***"),
+        )
+        for body, reason in cases:
+            r = self.tools_test(body, code=1, key=key)
+            self.assertEqual(r.stdout, "test\tmissing\t%s\n" % reason, r.stderr)
+            self.assertEqual(r.returncode, 1)
+            self.assertNotIn(key, r.stdout + r.stderr)
+
+    def test_only_test_takes_tools(self):
+        for argv in (("install", "minimax"), ("list",)):
+            r = self.aw(*argv, "--tools")
+            self.assertEqual(r.returncode, 2, argv)
+            self.assertIn("unknown option '--tools'", r.stderr)
+        self.assertFalse(self.wrapper("minimax").exists())
+
+    def test_the_quick_test_hands_claude_the_same_arguments_as_before(self):
+        self.assertEqual(self.aw("install", "minimax").returncode, 0)
+        self.fake_claude('printf "%s\\n" "$@" > "$HOME/argv.txt"; echo OK')
+        r = self.aw("test", "minimax", env={"MINIMAX_API_KEY": "k"})
+        self.assertEqual(r.stdout, "test\tok\tOK\n", r.stderr)
+        args = self.seen_args()
+        self.assertEqual([args[0]] + args[2:], ["--mcp-config", "-p", "Reply with the single word OK"])
+        self.assertTrue(args[1].endswith("minimax.mcp.json"), args)
+
+    def test_the_machine_setup_names_the_tool_test_as_voluntary(self):
+        machine = ROOT / "skills" / "agent-machine" / "references" / "machine.md"
+        flat = " ".join(machine.read_text(encoding="utf-8").split())
+        for words in ("offer once, as voluntary, a test of the tool calls", "run it only on the user's yes",
+                      "`ack-wrappers test <provider> --tools`", "`text and tool calls work`",
+                      "`the model answers, but its tool calls do not work`"):
+            self.assertTrue(words in flat, "machine.md does not say: %s" % words)
+
     def test_test_without_a_wrapper_says_so(self):
         r = self.aw("test", "minimax")
         self.assertEqual(r.returncode, 1)

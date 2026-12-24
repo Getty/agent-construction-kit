@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { ACK_CLEAR_VARS, ACK_KNOWN_KEYS, exportName, loadProvider, providerNames } from "../lib/index.ts";
 import { Sandbox } from "../lib/testlib.ts";
 import { maskKey, modelIds, runWrappers } from "./wrappers.ts";
@@ -393,5 +393,177 @@ describe("ack-wrappers", () => {
 
   test("the repository root layout holds what the data copy needs", () => {
     for (const f of ["bootstrap/getty-bun.sh", "dist/ack.js", "share/claude-with", "share/providers"]) expect(existsSync(join(repoRoot, f))).toBe(true);
+  });
+});
+
+describe.skipIf(!posix)("ack-wrappers test --tools", () => {
+  const log = () => join(sb.root, "seen.json");
+  const temp = () => join(sb.root, "temp dir");
+  const run = (extra = {}) => env({ PATH: `${sb.bin}:/usr/bin:/bin`, MINIMAX_API_KEY: "sk-dummy-ABCDEFGH1234", TMPDIR: temp(), ...extra });
+  const note = "const prompt = argv[argv.indexOf('-p') + 1]; const file = /\\S+\\.txt/.exec(prompt)?.[0] ?? 'none'; const token = () => fs.readFileSync(file, 'utf8').trim();";
+  /** A fake claude that logs how it was started, then answers with BODY; `token()` reads the file the prompt names from its own folder. */
+  const claude = (body: string) => sb.fakeBun("claude", `
+    const fs = require("node:fs"); const argv = process.argv.slice(2);
+    fs.writeFileSync(${JSON.stringify(log())}, JSON.stringify({ argv, cwd: process.cwd(), files: fs.readdirSync("."), pid: process.pid, text: fs.readdirSync(".").length === 1 ? fs.readFileSync(fs.readdirSync(".")[0], "utf8").trim() : "" }));
+    ${note}
+    ${body}`);
+  const seen = () => JSON.parse(readFileSync(log(), "utf8")) as { argv: string[]; cwd: string; files: string[]; pid: number; text: string };
+  /** The launcher of the data copy runs this source tree, so no test needs the starter or a fresh dist/. */
+  const launcher = (data = join(sb.home, ".local/share/agent-construction-kit")) =>
+    writeFileSync(join(data, "claude-with"), `#!/usr/bin/env bash\nexec "${process.execPath}" "${join(repoRoot, "src/ack.ts")}" claude-with "$@"\n`, { mode: 0o755 });
+  const install = async (perm = "ask", name = "minimax") => {
+    expect((await aw(["install", name, "--permissions", perm])).code).toBe(0);
+    launcher();
+  };
+  const tools = (extra = {}) => runIn(runWrappers, ["test", "minimax", "--tools"], run(extra));
+  const cli = (args: string[], e: Record<string, string | undefined>, cwd: string) =>
+    Bun.spawn([process.execPath, join(repoRoot, "src/ack.ts"), "wrappers", ...args], { cwd, env: e, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const BROKEN = "test\tmissing\tthe model answers, but its tool calls do not work, so Claude Code cannot work with files there\n";
+
+  beforeEach(() => {
+    rmSync(temp(), { recursive: true, force: true });
+    mkdirSync(temp(), { recursive: true });
+    rmSync(log(), { force: true });
+  });
+
+  test("a model that reads the file passes, with other words around the token too; nothing stays behind", async () => {
+    await install();
+    for (const say of ["console.log(token())", "console.log('NOTICE: x\\nThe file says **\"' + token() + '\"**.')"]) {
+      claude(say);
+      const r = await tools();
+      expect(r.out).toBe("test\tok\ttext and tool calls work\n");
+      expect(r.code).toBe(0);
+      expect(readdirSync(temp())).toEqual([]);
+    }
+  });
+
+  test("the token is random, alone in the child's folder and not in the arguments; only the read tool is there", async () => {
+    await install("skip");
+    claude("console.log(token())");
+    const tokens = new Set<string>();
+    for (let i = 0; i < 2; i++) {
+      expect((await tools()).code).toBe(0);
+      const s = seen();
+      expect(s.files.length).toBe(1);
+      expect(s.cwd).toStartWith(temp());
+      expect(s.text).toMatch(/^[A-Za-z0-9]{12,}$/);
+      expect(s.argv.join("\n")).not.toContain(s.text);
+      tokens.add(s.text);
+      const at = s.argv.indexOf("-p");
+      const prompt = s.argv[at + 1]!;
+      expect(s.argv.slice(0, at)).toEqual(["--dangerously-skip-permissions", "--mcp-config", expect.stringContaining("minimax.mcp.json")]);
+      expect(prompt).toContain(s.files[0]!);
+      expect(prompt).not.toMatch(/secret|key|token|password|[/\\"'%]/i);
+      // options with several values come last, so none of them takes the prompt
+      expect(s.argv.slice(at + 2)).toEqual(["--strict-mcp-config", "--tools", "Read", "--allowedTools", "Read", "--disallowedTools", "mcp__*"]);
+    }
+    expect(tokens.size).toBe(2);
+  });
+
+  test("an answer without the token says that tool calls do not work", async () => {
+    await install();
+    for (const say of ["console.log('OK')", "console.log(prompt)", "console.log(argv.join(' '))", "console.log('I cannot read files.')"]) {
+      claude(say);
+      const r = await tools();
+      expect(r.out).toBe(BROKEN);
+      expect(r.code).toBe(1);
+      expect(readdirSync(temp())).toEqual([]);
+    }
+  });
+
+  test("failures of the run keep the reasons of the quick test, keys masked", async () => {
+    await install();
+    const cases: [string, string][] = [
+      ["console.log('API Error: 401 invalid x-api-key'); process.exit(1)", "the provider rejected the key"],
+      ["console.log('API Error: 402 Insufficient Balance')", "the account has no credit"],
+      ["console.log('connect ECONNREFUSED 1.2.3.4:443'); process.exit(1)", "could not reach api.minimax.io"],
+      ["console.log('odd: ' + process.env.ANTHROPIC_AUTH_TOKEN); process.exit(1)", "odd: ***"],
+      ["console.log(token()); console.log('API Error: 402 billing'); process.exit(1)", "the account has no credit"],
+      ["process.exit(7)", "claude exited with status 7 and no output"],
+      ["", "unexpected answer: (empty)"],
+    ];
+    for (const [body, reason] of cases) {
+      claude(body);
+      const r = await tools();
+      expect(r.out).toBe(`test\tmissing\t${reason}\n`);
+      expect(r.code).toBe(1);
+    }
+    expect((await tools({ MINIMAX_API_KEY: undefined })).out).toStartWith("test\tmissing\tno key yet — add it to ");
+    rmSync(join(bindir(), "claude_with_minimax"));
+    expect((await tools()).out).toStartWith("test\tmissing\tno wrapper installed at ");
+  });
+
+  test("the timeout and a signal end claude and remove the folder", async () => {
+    await install();
+    claude("setTimeout(() => {}, 30000)");
+    const alive = () => {
+      try {
+        process.kill(seen().pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    // long enough for the fake to start on a busy machine
+    const r = await tools({ ACK_TEST_TIMEOUT: "4" });
+    expect(r.out).toBe("test\tmissing\tcould not reach api.minimax.io (no answer after 4s)\n");
+    expect(readdirSync(temp())).toEqual([]);
+    expect(existsSync(log())).toBe(true);
+    expect(alive()).toBe(false);
+    rmSync(log());
+    const p = cli(["test", "minimax", "--tools"], run(), sb.root);
+    for (let i = 0; i < 200 && !existsSync(log()); i++) await Bun.sleep(50);
+    await Bun.sleep(100);
+    expect(alive()).toBe(true);
+    p.kill("SIGTERM");
+    expect(await p.exited).toBe(143);
+    for (let i = 0; i < 100 && alive(); i++) await Bun.sleep(50);
+    expect(alive()).toBe(false);
+    expect(readdirSync(temp())).toEqual([]);
+  });
+
+  test("relative paths still start at the user's folder", async () => {
+    claude("console.log(process.env.ANTHROPIC_AUTH_TOKEN === 'sk-from-file' ? token() : 'wrong key')");
+    mkdirSync(join(sb.root, "k"), { recursive: true });
+    writeFileSync(join(sb.root, "k/mm.env"), "MINIMAX_API_KEY=sk-from-file\n", { mode: 0o600 });
+    const base = { MINIMAX_API_KEY: undefined, PWD: sb.root, ACK_DATA_DIR: "rel/data", ACK_CONFIG_DIR: "rel/conf", ACK_STATE_DIR: "rel/state", ACK_CLAUDE_BIN: "fakebin/claude", TMPDIR: relative(sb.root, temp()) };
+    const go = async (args: string[], extra: Record<string, string>) => {
+      const p = cli(args, run({ ...base, ...extra }), sb.root);
+      return { out: await new Response(p.stdout).text(), err: await new Response(p.stderr).text(), code: await p.exited };
+    };
+    expect((await go(["install", "minimax", "--dir", "rel/bin"], {})).code).toBe(0);
+    launcher(join(sb.root, "rel/data"));
+    const want = { out: "test\tok\ttext and tool calls work\n", err: "", code: 0 };
+    // the key file named by a variable, by the definition, and the default one below ACK_CONFIG_DIR
+    expect(await go(["test", "minimax", "--dir", "rel/bin", "--tools"], { ACK_MINIMAX_KEY_FILE: "k/mm.env" })).toEqual(want);
+    sb.write("rel/conf/providers/minimax.conf", "KEY_FILE=k/mm.env\n");
+    expect(await go(["test", "minimax", "--dir", "rel/bin", "--tools"], {})).toEqual(want);
+    rmSync(join(sb.root, "rel/conf/providers"), { recursive: true });
+    sb.write("rel/conf/minimax.env", "MINIMAX_API_KEY=sk-from-file\n", 0o600);
+    expect(await go(["test", "minimax", "--dir", "rel/bin", "--tools"], {})).toEqual(want);
+    // claude and the starter found through relative PATH entries
+    expect(await go(["test", "minimax", "--tools"], { ACK_CLAUDE_BIN: "", PATH: "fakebin:rel/bin:/usr/bin:/bin" })).toEqual(want);
+    expect(readdirSync(temp())).toEqual([]);
+  });
+
+  test("without --tools the quick test is what it was", async () => {
+    await install();
+    claude("console.log('OK')");
+    const r = await runIn(runWrappers, ["test", "minimax"], run());
+    expect(r).toEqual({ code: 0, out: "test\tok\tOK\n", err: "" });
+    const s = seen();
+    expect(s.argv.slice(2)).toEqual(["-p", "Reply with the single word OK"]);
+    expect(s.cwd).toBe(process.cwd());
+  });
+
+  test("only test takes --tools; the help says that it costs API calls", async () => {
+    for (const argv of [["list"], ["install", "minimax"], ["uninstall", "minimax"], ["path-fix"], ["dir"], ["key-template", "minimax"], ["key-edit", "minimax"], ["probe-local"], ["new-provider", "x1"]]) {
+      const r = await aw([...argv, "--tools"]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("unknown option '--tools' for this subcommand.");
+    }
+    const h = (await aw(["--help"])).out;
+    expect(h).toContain("ack-wrappers test <provider> [--tools] [--dir DIR]\n");
+    expect(h).toMatch(/--tools[^\n]*\n?[^\n]*API calls/);
   });
 });

@@ -6,10 +6,11 @@
 //   ack-wrappers dir [--dir DIR]
 //   ack-wrappers key-template <provider>      ack-wrappers key-edit <provider>
 //   ack-wrappers set <provider> KEY=VALUE...
-//   ack-wrappers test <provider> [--dir DIR]
+//   ack-wrappers test <provider> [--tools] [--dir DIR]
 //   ack-wrappers probe-local
 //   ack-wrappers new-provider <name> --url URL --model MODEL [--key-var VAR] ...
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   accessSync,
   chmodSync,
@@ -35,7 +36,7 @@ import {
 } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { isatty } from "node:tty";
 import {
   ACK_KNOWN_KEYS,
@@ -62,6 +63,16 @@ const MARK = "agent-construction-kit wrapper v1";
 /** Line 2 of the starter SETUP-PROVIDER.md has the AI write before the kit is installed. */
 const SETUP_MARK = "agent-construction-kit setup-provider v1";
 const PROMPT = "Reply with the single word OK";
+/** test --tools: the file with the random token, alone in the child's folder, so its bare name is enough. */
+const NOTE = "note.txt";
+const TOOLS_PROMPT = `Read the file ${NOTE} in the current folder with the Read tool and reply with exactly the text it contains.`;
+/**
+ * The Read tool and nothing else. --tools limits only the built-in tools and --strict-mcp-config only drops the user's own MCP
+ * servers; those of a starter's --mcp-config stay, so --disallowedTools takes their tools away. The options take several values, so they follow the prompt.
+ */
+const TOOLS_ARGS = ["--strict-mcp-config", "--tools", "Read", "--allowedTools", "Read", "--disallowedTools", "mcp__*"];
+/** The variables that may hold a relative path the kit or Claude Code reads. */
+const PATH_VARS = new Set(["ACK_CLAUDE_BIN", "ACK_PROXY_BIN", "ACK_CONFIG_DIR", "ACK_DATA_DIR", "ACK_STATE_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR", "TMPDIR"]);
 /** What list says of a claude_with_danger the kit made before it stopped offering one. */
 const DANGER_DESC = "an earlier starter without a provider, no longer offered";
 const WIN = process.platform === "win32";
@@ -131,6 +142,7 @@ interface Opts {
   perm: string;
   dir: string;
   replace: boolean;
+  tools: boolean;
   url: string;
   model: string;
   context: string;
@@ -179,7 +191,11 @@ class Wrappers {
 
   private cleanup(): void {
     if (this.tmp !== "") {
-      rmSync(this.tmp, { recursive: true, force: true });
+      try {
+        rmSync(this.tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      } catch {
+        // Windows keeps the folder a process still works in; the lock below has to go all the same
+      }
       this.tmp = "";
     }
     if (this.lock !== "") {
@@ -306,7 +322,7 @@ class Wrappers {
 
   private parse(args: string[], allowed: string): void {
     this.allowed = allowed;
-    const o: Opts = { perm: "", dir: "", replace: false, url: "", model: "", context: "", thinking: "", keyVar: "", small: "", maxOut: "", desc: "", args: [] };
+    const o: Opts = { perm: "", dir: "", replace: false, tools: false, url: "", model: "", context: "", thinking: "", keyVar: "", small: "", maxOut: "", desc: "", args: [] };
     let i = 0;
     while (i < args.length) {
       const a = args[i]!;
@@ -320,6 +336,11 @@ class Wrappers {
         if (!` ${allowed} `.includes(` ${opt} `)) this.usageErr(`unknown option '${opt}' for this subcommand.`);
         if (opt === "--replace") {
           o.replace = true;
+          i++;
+          continue;
+        }
+        if (opt === "--tools") {
+          o.tools = true;
           i++;
           continue;
         }
@@ -1312,8 +1333,26 @@ class Wrappers {
     return r;
   }
 
+  /** The environment for a child that starts in another folder: relative paths made absolute from the user's folder. */
+  private envFromHere(): Env {
+    const here = this.pwd();
+    const abs = (p: string): string => (p === "" || isAbsolute(p) ? p : resolve(here, p));
+    const out: Env = {};
+    for (const [k, v] of Object.entries(this.env)) {
+      // Windows reads a variable's name in any case
+      const name = WIN ? k.toUpperCase() : k;
+      if (v !== undefined && PATH_VARS.has(name)) out[k] = abs(v);
+      else if (v !== undefined && name === "PATH") out[k] = v.split(delimiter).map(abs).join(delimiter);
+      else out[k] = v;
+    }
+    // a relative KEY_FILE may come from the definition itself; the variable goes before it
+    const keyFile = this.prov!.get("KEY_FILE");
+    if (!isAbsolute(keyFile)) out[`${this.prov!.get("PREFIX")}_KEY_FILE`] = abs(keyFile);
+    return out;
+  }
+
   private async cmdTest(args: string[]): Promise<number> {
-    this.parse(args, "--dir");
+    this.parse(args, "--dir --tools");
     this.needNames(1);
     const name = this.opts.args[0]!;
     this.validName(name);
@@ -1335,8 +1374,18 @@ class Wrappers {
     const outFile = `${this.tmp}/out`;
     const fd = openSync(outFile, "w");
     const bash = onPath("bash", this.env);
-    const [cmd, cargs] = bash !== "" ? [bash, [file, "-p", PROMPT]] : [file, ["-p", PROMPT]];
-    const child = spawn(cmd, cargs, { stdio: ["ignore", fd, fd], env: this.env as NodeJS.ProcessEnv });
+    const tools = this.opts.tools;
+    let token = "";
+    let cwd: string | undefined;
+    if (tools) {
+      token = randomBytes(8).toString("hex");
+      cwd = resolve(this.pwd(), this.tmp, "files");
+      mkdirSync(cwd);
+      writeFileSync(join(cwd, NOTE), `${token}\n`);
+    }
+    const ask = tools ? ["-p", TOOLS_PROMPT, ...TOOLS_ARGS] : ["-p", PROMPT];
+    const [cmd, cargs] = bash !== "" ? [tools ? resolve(this.pwd(), bash) : bash, [file, ...ask]] : [file, ask];
+    const child = spawn(cmd, cargs, { stdio: ["ignore", fd, fd], env: (tools ? this.envFromHere() : this.env) as NodeJS.ProcessEnv, cwd });
     closeSync(fd);
     this.child = child;
     let exited = false;
@@ -1427,7 +1476,11 @@ class Wrappers {
       else reason = line !== "" ? line : `claude exited with status ${rc} and no output`;
     }
     // the answer is a line that is just OK; one that only mentions it (an echoed prompt, "Not OK") is not
-    if (reason === "") {
+    if (reason === "" && tools) {
+      if (line === "") reason = "unexpected answer: (empty)";
+      else if (!body.includes(token)) reason = "the model answers, but its tool calls do not work, so Claude Code cannot work with files there";
+      line = "text and tool calls work";
+    } else if (reason === "") {
       const ok = ls.some((l) => /^[Oo][Kk]$/.test(l.replace(/[ \t\n\v\f\r!-/:-@[-`{-~]/g, "")));
       if (!ok) reason = `unexpected answer: ${line !== "" ? line : "(empty)"}`;
     }

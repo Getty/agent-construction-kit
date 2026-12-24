@@ -8793,6 +8793,7 @@ async function main2(argv, ctx) {
 
 // src/cmd/wrappers.ts
 import { spawn as spawn3, spawnSync as spawnSync13 } from "child_process";
+import { randomBytes } from "crypto";
 import {
   accessSync as accessSync5,
   chmodSync as chmodSync2,
@@ -8818,11 +8819,15 @@ import {
 } from "fs";
 import { request as httpRequest } from "http";
 import { tmpdir } from "os";
-import { delimiter as delimiter3, dirname as dirname6, join as join9 } from "path";
+import { delimiter as delimiter3, dirname as dirname6, isAbsolute, join as join9, resolve as resolve3 } from "path";
 import { isatty as isatty2 } from "tty";
 var MARK2 = "agent-construction-kit wrapper v1";
 var SETUP_MARK = "agent-construction-kit setup-provider v1";
 var PROMPT = "Reply with the single word OK";
+var NOTE = "note.txt";
+var TOOLS_PROMPT = `Read the file ${NOTE} in the current folder with the Read tool and reply with exactly the text it contains.`;
+var TOOLS_ARGS = ["--strict-mcp-config", "--tools", "Read", "--allowedTools", "Read", "--disallowedTools", "mcp__*"];
+var PATH_VARS = new Set(["ACK_CLAUDE_BIN", "ACK_PROXY_BIN", "ACK_CONFIG_DIR", "ACK_DATA_DIR", "ACK_STATE_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR", "TMPDIR"]);
 var DANGER_DESC = "an earlier starter without a provider, no longer offered";
 var WIN = process.platform === "win32";
 var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -8916,7 +8921,9 @@ class Wrappers {
   }
   cleanup() {
     if (this.tmp !== "") {
-      rmSync5(this.tmp, { recursive: true, force: true });
+      try {
+        rmSync5(this.tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      } catch {}
       this.tmp = "";
     }
     if (this.lock !== "") {
@@ -9042,7 +9049,7 @@ class Wrappers {
   }
   parse(args, allowed) {
     this.allowed = allowed;
-    const o = { perm: "", dir: "", replace: false, url: "", model: "", context: "", thinking: "", keyVar: "", small: "", maxOut: "", desc: "", args: [] };
+    const o = { perm: "", dir: "", replace: false, tools: false, url: "", model: "", context: "", thinking: "", keyVar: "", small: "", maxOut: "", desc: "", args: [] };
     let i = 0;
     while (i < args.length) {
       const a = args[i];
@@ -9057,6 +9064,11 @@ class Wrappers {
           this.usageErr(`unknown option '${opt}' for this subcommand.`);
         if (opt === "--replace") {
           o.replace = true;
+          i++;
+          continue;
+        }
+        if (opt === "--tools") {
+          o.tools = true;
           i++;
           continue;
         }
@@ -10101,8 +10113,26 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     }
     return r;
   }
+  envFromHere() {
+    const here = this.pwd();
+    const abs = (p) => p === "" || isAbsolute(p) ? p : resolve3(here, p);
+    const out = {};
+    for (const [k, v] of Object.entries(this.env)) {
+      const name = WIN ? k.toUpperCase() : k;
+      if (v !== undefined && PATH_VARS.has(name))
+        out[k] = abs(v);
+      else if (v !== undefined && name === "PATH")
+        out[k] = v.split(delimiter3).map(abs).join(delimiter3);
+      else
+        out[k] = v;
+    }
+    const keyFile = this.prov.get("KEY_FILE");
+    if (!isAbsolute(keyFile))
+      out[`${this.prov.get("PREFIX")}_KEY_FILE`] = abs(keyFile);
+    return out;
+  }
   async cmdTest(args) {
-    this.parse(args, "--dir");
+    this.parse(args, "--dir --tools");
     this.needNames(1);
     const name = this.opts.args[0];
     this.validName(name);
@@ -10125,8 +10155,19 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
     const outFile = `${this.tmp}/out`;
     const fd = openSync6(outFile, "w");
     const bash = onPath("bash", this.env);
-    const [cmd, cargs] = bash !== "" ? [bash, [file, "-p", PROMPT]] : [file, ["-p", PROMPT]];
-    const child = spawn3(cmd, cargs, { stdio: ["ignore", fd, fd], env: this.env });
+    const tools = this.opts.tools;
+    let token = "";
+    let cwd;
+    if (tools) {
+      token = randomBytes(8).toString("hex");
+      cwd = resolve3(this.pwd(), this.tmp, "files");
+      mkdirSync5(cwd);
+      writeFileSync5(join9(cwd, NOTE), `${token}
+`);
+    }
+    const ask = tools ? ["-p", TOOLS_PROMPT, ...TOOLS_ARGS] : ["-p", PROMPT];
+    const [cmd, cargs] = bash !== "" ? [tools ? resolve3(this.pwd(), bash) : bash, [file, ...ask]] : [file, ask];
+    const child = spawn3(cmd, cargs, { stdio: ["ignore", fd, fd], env: tools ? this.envFromHere() : this.env, cwd });
     closeSync6(fd);
     this.child = child;
     let exited = false;
@@ -10229,7 +10270,13 @@ rem ${MARK2} provider=${name} permissions=${perm}\r
       else
         reason = line !== "" ? line : `claude exited with status ${rc} and no output`;
     }
-    if (reason === "") {
+    if (reason === "" && tools) {
+      if (line === "")
+        reason = "unexpected answer: (empty)";
+      else if (!body.includes(token))
+        reason = "the model answers, but its tool calls do not work, so Claude Code cannot work with files there";
+      line = "text and tool calls work";
+    } else if (reason === "") {
       const ok = ls.some((l) => /^[Oo][Kk]$/.test(l.replace(/[ \t\n\v\f\r!-/:-@[-`{-~]/g, "")));
       if (!ok)
         reason = `unexpected answer: ${line !== "" ? line : "(empty)"}`;

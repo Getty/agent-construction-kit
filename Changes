@@ -12,6 +12,9 @@ Revision history for agent-construction-kit
     remote is not shown to be your own; a missing account name counts as not
     shown. By default the team stays local, hidden by git's `info/exclude` and
     told never to commit its files there; it can also live in your own hub.
+  - `ack-wrappers test <provider> --tools` is a new, optional test that passes
+    only when the model read a random value from a file, so tool calls work; it
+    costs a few more API calls, and `/agent-machine` offers it as voluntary.
 
 0.15.0    2026-12-23 18:11:55Z
   - `ack-team check`'s `leaf` line counts the homelab catalog's names only in a

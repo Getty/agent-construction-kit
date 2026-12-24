@@ -47,7 +47,8 @@ The name is lower case, starts with a letter and is not one `ack-wrappers list` 
 Leave out `--key-var` only for a server that needs no key. Then, as in step 2 of
 [machine.md](machine.md): ask for the permissions, `ack-wrappers install acme --permissions <mode>`,
 `ack-wrappers test acme`, and `ack-wrappers key-edit acme` when the test says
-`no key yet`. Change a single value later with `ack-wrappers set acme KEY=VALUE`.
+`no key yet`; after `ok`, offer the test of the tool calls (same step). Change a single
+value later with `ack-wrappers set acme KEY=VALUE`.
 
 The definition holds no key. It is one small file in the providers folder of the kit's
 config directory, so the user can hand it to a colleague as it is.
