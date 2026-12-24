@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# ack-team: check a finished agent team or resolve repository file ownership. It changes
-# no file in DIR.
+# ack-team: check a finished agent team. It changes no file in DIR.
 #   ack-team check [DIR]
-#   ack-team owner [--dir DIR] [--] FILE...
 # DIR defaults to the current directory. One finding per line, four fields separated by
 # tabs (the last may be empty, its tab stays):
 #   WHAT<TAB>ok|missing|warn<TAB>FILE-OR-NAME<TAB>TEXT
@@ -57,12 +55,10 @@
 #              address; else ok, FILE the ACK file.
 #   git        missing without a repository (when a .git is there but git refuses to
 #              read it, the text is the reason, git's or the kit's); warn without a remote.
-#   owners     ok when DIR's OWNERS map is valid (the rules `owner` applies); missing
-#              when it is invalid or unreadable; warn without an OWNERS file.
-#   owner      with `owner`: ok for each requested relative file mapped by the selected
-#              directory's OWNERS file; missing for an invalid or missing map, an
-#              out-of-scope file or an unowned file. Exact paths win; otherwise the
-#              longest literal directory prefix wins. OWNERS rows are path<TAB>owner.
+#   owners     ok when DIR's OWNERS map is valid: rows path<TAB>owner, the path relative to
+#              DIR, inside it, with forward slashes and named once, the owner main or an
+#              agent's name; missing when it is invalid or unreadable; warn without an
+#              OWNERS file.
 #   areas      in an admin folder: only when a file AREAS is at the top of DIR, or a
 #              committed rules file (a *.md in .claude/rules/, not .local.*) starts with
 #              an <!-- ack: ... --> header holding shape=hub. AREAS rows are

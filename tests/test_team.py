@@ -167,10 +167,6 @@ class TeamBase(Sandbox):
         hits = [x for x in self.of(r, what) if x[1] == status]
         self.assertEqual(hits, [], r.stdout)
 
-    def owner(self, directory, *files, cwd=None, env=None):
-        """Run the public ownership lookup against DIRECTORY."""
-        return self.at("owner", "--dir", str(directory), "--", *files, cwd=cwd, env=env)
-
     def complete_team(self, name="harbor"):
         """A good team that also carries a valid OWNERS map, committed."""
         d = self.team(name=name)
@@ -955,120 +951,62 @@ class TeamTest(TeamBase):
         self.one(r, "owners", "ok", "OWNERS")
         self.assertEqual([x for x in self.rows(r) if x[1] != "ok"], [])
 
-    # ---- owner
-
-    def test_owner_prefers_exact_and_longest_directory_rules(self):
+    def test_check_reads_an_owners_map_with_a_comment_nested_and_exact_rows(self):
         d = self.ownable_team()
         self.put(d, "OWNERS", "# paths are relative to this directory\n"
                  "src/\tharbor-worker\n"
                  "src/api/\tharbor-api\n"
                  "src/api/health.sh\tharbor-docs\n"
                  "README.md\tharbor-docs\n")
-        r = self.owner(d, "src/api/new file.sh", "src/api/health.sh", "README.md")
+        r = self.at("check", cwd=d)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.rows(r), [
-            ["owner", "ok", "src/api/new file.sh", "harbor-api"],
-            ["owner", "ok", "src/api/health.sh", "harbor-docs"],
-            ["owner", "ok", "README.md", "harbor-docs"],
-        ])
-        self.assertEqual(r.stderr, "")
+        self.one(r, "owners", "ok", "OWNERS")
 
-    def test_owner_reports_unknown_and_out_of_repository_paths(self):
-        d = self.ownable_team()
-        self.put(d, "OWNERS", "src/\tharbor-worker\n")
-        r = self.owner(d, "unassigned.txt", "../other/file.txt")
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        rows = self.rows(r)
-        self.assertEqual([row[:2] for row in rows], [["owner", "missing"],
-                                                       ["owner", "missing"]])
-        self.assertEqual(rows[0][2], "unassigned.txt")
-        self.assertEqual(rows[1][2], "../other/file.txt")
-        self.assertEqual(r.stderr, "")
-
-    def test_owner_accepts_planned_space_paths_and_crlf(self):
+    def test_check_accepts_an_owners_path_with_spaces_and_a_crlf_row(self):
         d = self.ownable_team()
         self.put(d, "OWNERS", "drafts and notes/\tharbor-docs\r\n")
-        r = self.owner(d, "drafts and notes/future page.md")
+        r = self.at("check", cwd=d)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.rows(r), [["owner", "ok", "drafts and notes/future page.md",
-                                         "harbor-docs"]])
+        self.one(r, "owners", "ok", "OWNERS")
 
-    def test_owner_rejects_invalid_maps_before_resolving(self):
+    def test_check_does_not_search_parent_folders_for_owners(self):
         d = self.ownable_team()
-        bad_maps = {
-            "duplicate normalized path": "docs/\tharbor-docs\ndocs//\tharbor-docs\n",
-            "malformed row": "docs/ harbor-docs\n",
-            "unknown owner": "docs/\tmissing-agent\n",
-            "path outside repository": "../outside/\tharbor-docs\n",
-        }
-        for label, owners in bad_maps.items():
-            with self.subTest(label=label):
-                self.put(d, "OWNERS", owners)
-                r = self.owner(d, "docs/future.md")
+        self.put(d, "OWNERS", "README.md\tharbor-docs\n")
+        nested = d / "nested"
+        nested.mkdir()
+        r = self.at("check", cwd=nested)
+        self.one(r, "owners", "warn", "OWNERS")
+        self.assertEqual(len(self.of(r, "owners")), 1, r.stdout)
+
+    def test_check_rejects_drive_prefixed_owners_rules(self):
+        d = self.ownable_team()
+        for rule in ("C:outside/", "./C:outside/", "C:/outside/", "./C:/outside/"):
+            with self.subTest(rule=rule):
+                self.put(d, "OWNERS", rule + "\tmain\n")
+                r = self.at("check", cwd=d, env={"OSTYPE": "msys"})
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                row = self.one(r, "owner", "missing", "OWNERS")
-                self.assertGreaterEqual(len([sentence for sentence in row[3].split(".")
-                                             if sentence.strip()]), 2, row)
+                self.one(r, "owners", "missing", "OWNERS")
                 self.assertEqual(r.stderr, "")
-
-    def test_owner_missing_map_and_child_directory_do_not_search_parents(self):
-        d = self.ownable_team()
-        r = self.owner(d, "README.md")
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.one(r, "owner", "missing", "OWNERS")
-        self.put(d, "OWNERS", "README.md\tharbor-docs\n")
-        nested = d / "nested"
-        nested.mkdir()
-        r = self.owner(nested, "README.md")
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.one(r, "owner", "missing", "OWNERS")
-
-    def test_owner_uses_its_directory_as_the_relative_path_root(self):
-        d = self.ownable_team()
-        self.put(d, "OWNERS", "README.md\tharbor-docs\n")
-        nested = d / "nested"
-        nested.mkdir()
-        r = self.owner(d, "README.md", cwd=nested)
+        # the same run with a relative rule is fine, so the drive prefix is what was refused
+        self.put(d, "OWNERS", "src/\tharbor-worker\n")
+        r = self.at("check", cwd=d, env={"OSTYPE": "msys"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.rows(r), [["owner", "ok", "README.md", "harbor-docs"]])
-        r = self.at("owner", "--", "README.md", cwd=d)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.rows(r), [["owner", "ok", "README.md", "harbor-docs"]])
+        self.one(r, "owners", "ok", "OWNERS")
 
-    def test_owner_is_read_only_and_needs_no_json_runtime(self):
+    def test_check_reads_an_owners_map_without_a_json_runtime_and_changes_nothing(self):
         d = self.ownable_team()
         self.put(d, "OWNERS", "src/\tharbor-worker\n")
         before = {str(p.relative_to(d)): p.read_bytes() for p in d.rglob("*")
                   if p.is_file() and ".git" not in p.parts}
         for command in ("jq", "node", "nodejs", "python3", "python", "py"):
             self.fake(command, "#!/bin/sh\nexit 1\n")
-        r = self.owner(d, "src/new.sh")
+        r = self.at("check", cwd=d)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.rows(r), [["owner", "ok", "src/new.sh", "harbor-worker"]])
+        self.one(r, "owners", "ok", "OWNERS")
+        self.assertEqual(r.stderr, "")
         after = {str(p.relative_to(d)): p.read_bytes() for p in d.rglob("*")
                  if p.is_file() and ".git" not in p.parts}
         self.assertEqual(after, before)
-        self.assertEqual(r.stderr, "")
-
-    def test_owner_rejects_drive_prefixed_rules_without_breaking_absolute_directory_use(self):
-        d = self.ownable_team()
-        bad_maps = {
-            "drive relative": ("C:outside/\tmain\n", "C:outside/file.txt"),
-            "dot drive relative": ("./C:outside/\tmain\n", "./C:outside/file.txt"),
-            "drive absolute": ("C:/outside/\tmain\n", "C:/outside/file.txt"),
-            "dot drive absolute": ("./C:/outside/\tmain\n", "./C:/outside/file.txt"),
-        }
-        for label, (owners, requested) in bad_maps.items():
-            with self.subTest(label=label):
-                self.put(d, "OWNERS", owners)
-                r = self.owner(d, requested, env={"OSTYPE": "msys"})
-                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                self.one(r, "owner", "missing", "OWNERS")
-                self.assertEqual(r.stderr, "")
-        self.put(d, "OWNERS", "src/\tharbor-worker\n")
-        r = self.owner(d, "src/in-root.sh", env={"OSTYPE": "msys"})
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.rows(r), [["owner", "ok", "src/in-root.sh", "harbor-worker"]])
 
     # ---- rules
 
@@ -1475,6 +1413,18 @@ class TeamTest(TeamBase):
         err = r.stderr.splitlines()
         self.assertEqual(len(err), 2, r.stderr)
         self.assertTrue(all(l.startswith("ack-team: ") for l in err))
+
+    def test_owner_is_no_subcommand_and_the_usage_does_not_name_it(self):
+        d = self.complete_team()
+        r = self.at("owner", "--dir", str(d), "--", "README", cwd=d)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "")
+        err = r.stderr.splitlines()
+        self.assertEqual(len(err), 2, r.stderr)
+        self.assertIn("unknown subcommand 'owner'", err[0])
+        usage = err[1].split(" (see ")[0]   # without the path of the script
+        self.assertIn("usage: ack-team check [DIR]", usage)
+        self.assertNotIn("owner", usage)
 
     def test_no_subcommand(self):
         self.assertEqual(self.at().returncode, 2)

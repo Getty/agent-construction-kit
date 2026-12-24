@@ -1,6 +1,8 @@
 Revision history for agent-construction-kit
 
 {{$NEXT}}
+  - The subcommand `ack-team owner` is gone; `ack-team check` still checks
+    `OWNERS`.
 
 0.15.0    2026-12-23 18:11:55Z
   - `ack-team check`'s `leaf` line counts the homelab catalog's names only in a

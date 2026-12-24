@@ -68,6 +68,8 @@ function same(args: string[], cwd: string, extra: Record<string, string> = {}): 
   // the port's answer is returned for the pinned checks, and the bash comparison is skipped.
   if (!posix) return port(args, cwd, e);
   const b = bash(args, cwd, e);
+  // the original still has the subcommand owner (removed, c59) in its usage line
+  b.err = b.err.replace("ack-team check [DIR] | owner [--dir DIR] [--] FILE... (see", "ack-team check [DIR] (see");
   const p = port(args, cwd, e);
   // the ack, leaf and guard lines (the project's ACK file, c77, c79) came after the port: the
   // original has none
@@ -303,6 +305,22 @@ describe.skipIf(!posix)("check against the bash original", () => {
       same(["check"], d);
     }
   });
+  test("OWNERS names an agent by its frontmatter name, not by its file name", () => {
+    const d = team();
+    put(d, ".claude/agents/file-name.md", agentText("frontmatter-name"));
+    put(d, ".claude/agents/.local.hidden.md", agentText("hidden-name"));
+    put(d, "OWNERS", "a\tfrontmatter-name\nb\thidden-name\n");
+    expect(same(["check"], d).out).toContain("owners\tok\tOWNERS\t\n");
+    put(d, "OWNERS", "a\tfile-name\n");
+    expect(same(["check"], d).out).toContain("owners\tmissing\tOWNERS\tThe OWNERS map names an owner that is neither main nor a declared agent.");
+  });
+  test.skipIf(process.getuid?.() === 0)("an unreadable OWNERS", () => {
+    const d = team();
+    put(d, "OWNERS", "README\tmain\n");
+    chmodSync(join(d, "OWNERS"), 0);
+    expect(same(["check"], d).out).toContain("owners\tmissing\tOWNERS\tThe OWNERS map is missing or unreadable.");
+    chmodSync(join(d, "OWNERS"), 0o644);
+  });
   test("areas: no table, shape=hub, rows of every kind", () => {
     const d = team();
     const area = team();
@@ -368,16 +386,10 @@ describe.skipIf(!posix)("check against the bash original", () => {
     same(["check", join(sb.root, "nowhere")], d);
     same(["check", join(d, "README")], d);
     same(["check", ""], d);
-    same(["owner"], d);
-    same(["owner", "--dir"], d);
-    same(["owner", "--dir", d, "--dir", d, "x"], d);
-    same(["owner", "--bad", "x"], d);
-    same(["owner", "--dir", join(sb.root, "nowhere"), "x"], d);
-    same(["owner", "--"], d);
   });
   test("help", () => {
     const d = team();
-    for (const a of [["--help"], ["-h"], ["help"], ["owner", "--help"], ["owner", "-h"]]) {
+    for (const a of [["--help"], ["-h"], ["help"]]) {
       const r = same(a, d);
       expect(r.code).toBe(0);
       expect(r.out).toContain("ack-team check [DIR]");
@@ -385,64 +397,14 @@ describe.skipIf(!posix)("check against the bash original", () => {
   });
 });
 
-describe.skipIf(!posix)("owner against the bash original", () => {
-  function owned(): string {
-    const d = team();
-    put(d, ".claude/agents/harbor-api.md", agentText("harbor-api"));
-    put(d, "OWNERS", "README\tmain\nsrc/\tharbor-worker\nsrc/api/\tharbor-api\nsrc/api/special.ts\tmain\ndocs/\tharbor-reviewer\n");
-    return d;
-  }
-  test("exact paths win, the longest directory prefix wins, the rest is unowned", () => {
-    const d = owned();
-    const a = same(["owner", "--", "README", "src/a.ts", "src/api/x.ts", "src/api/special.ts", "src/apix.ts", "src", "docs/a/b/c", "zzz"], d);
-    expect(a.out.split("\n").slice(0, 4)).toEqual([
-      "owner\tok\tREADME\tmain",
-      "owner\tok\tsrc/a.ts\tharbor-worker",
-      "owner\tok\tsrc/api/x.ts\tharbor-api",
-      "owner\tok\tsrc/api/special.ts\tmain",
-    ]);
-    expect(a.code).toBe(1);
-  });
-  test("spellings of a requested path", () => {
-    const d = owned();
-    same(["owner", "--dir", d, "--", "./src/../README", "src//a.ts", "src/./api/y", "src/api/", "../x", "/abs", "C:/x", "a\tb", "a\nb", "a\rb", "", ".", "..", "src\\a.ts"], sb.root);
-    same(["owner", "--dir", d, "src/a.ts"], sb.root);
-    same(["owner", "--dir", `${d}/`, "src/a.ts"], sb.root);
-    same(["owner", "--dir", `work/t${n}`, "src/a.ts"], sb.root);
-    // `--dir ""` is left out: bash 5.3 treats `cd ""` as the current folder, bash 5.2 (the CI runner) refuses it.
-  });
-  test("a missing or invalid map is one missing line", () => {
-    const d = team();
-    same(["owner", "README"], d);
-    put(d, "OWNERS", "README\tstranger\n");
-    same(["owner", "README"], d);
-    put(d, "OWNERS", "README\tmain\n/abs\tmain\n");
-    same(["owner", "README"], d);
-  });
-  test("an owner named by the frontmatter name, not by the file name", () => {
-    const d = team();
-    put(d, ".claude/agents/file-name.md", agentText("frontmatter-name"));
-    put(d, ".claude/agents/.local.hidden.md", agentText("hidden-name"));
-    put(d, "OWNERS", "a\tfrontmatter-name\nb\thidden-name\nc\tfile-name\n");
-    same(["owner", "a", "b", "c"], d);
-  });
-  if (posix) {
-    test("an unreadable OWNERS", () => {
-      const d = team();
-      put(d, "OWNERS", "README\tmain\n");
-      chmodSync(join(d, "OWNERS"), 0);
-      if (process.getuid?.() !== 0) same(["owner", "README"], d);
-      chmodSync(join(d, "OWNERS"), 0o644);
-    });
-  }
-});
-
 describe("pinned answers", () => {
-  test("the unknown-subcommand answer is two lines and exit 2", () => {
-    const a = port(["build"], sb.root, env());
-    expect(a.code).toBe(2);
-    expect(a.out).toBe("");
-    expect(a.err).toBe(`ack-team: unknown subcommand 'build'.\nack-team: usage: ack-team check [DIR] | owner [--dir DIR] [--] FILE... (see the header of ${shown(orig)}).\n`);
+  test("the unknown-subcommand answer is two lines and exit 2, for the removed owner (c59) too", () => {
+    for (const args of [["build"], ["owner"], ["owner", "--dir", sb.root, "--", "README"], ["owner", "--help"]]) {
+      const a = port(args, sb.root, env());
+      expect(a.code).toBe(2);
+      expect(a.out).toBe("");
+      expect(a.err).toBe(`ack-team: unknown subcommand '${args[0]}'.\nack-team: usage: ack-team check [DIR] (see the header of ${shown(orig)}).\n`);
+    }
   });
   // A customer's area carries `private` as a fourth field: the admin's scout reads only counts
   // and dates there. The bash original knew three fields only, so these answers are pinned.

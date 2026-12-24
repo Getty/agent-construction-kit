@@ -5047,7 +5047,6 @@ class Team {
   ownerAgents = [];
   rulePaths = [];
   ruleDirs = [];
-  ruleOwners = [];
   mapError = "";
   constructor(env, io, self, shareDir, hostname) {
     this.env = env;
@@ -5064,7 +5063,7 @@ ack-team: ${todo}
     throw new Exit(code);
   }
   usageErr(what) {
-    return this.fail(2, what, `usage: ack-team check [DIR] | owner [--dir DIR] [--] FILE... (see the header of ${this.self}).`);
+    return this.fail(2, what, `usage: ack-team check [DIR] (see the header of ${this.self}).`);
   }
   emit(what, status, name, text = "") {
     const t = text.replaceAll(TAB2, " ").replaceAll("\r", "").replaceAll(`
@@ -5553,23 +5552,10 @@ ack-team: ${todo}
       return null;
     return { path: c, directory };
   }
-  inputPath(input) {
-    if (input.includes(TAB2) || input.includes(`
-`) || input.includes("\r"))
-      return null;
-    const path = slashes(input);
-    if (path === "" || path.startsWith("/") || DRIVE.test(path))
-      return null;
-    const c = collapsePath(path);
-    if (c === null || c === "" || DRIVE.test(c))
-      return null;
-    return c;
-  }
   readMap() {
     const map = `${this.dir}/OWNERS`;
     this.rulePaths = [];
     this.ruleDirs = [];
-    this.ruleOwners = [];
     this.mapError = "";
     if (!isFile3(map) || !readable(map)) {
       this.mapError = "is missing or unreadable";
@@ -5610,29 +5596,8 @@ ack-team: ${todo}
       }
       this.rulePaths.push(rule.path);
       this.ruleDirs.push(rule.directory);
-      this.ruleOwners.push(owner);
     }
     return true;
-  }
-  ownerFor(path) {
-    for (let i = 0;i < this.rulePaths.length; i++) {
-      if (!this.ruleDirs[i] && this.rulePaths[i] === path)
-        return this.ruleOwners[i];
-    }
-    let found = null;
-    let longest = -1;
-    for (let i = 0;i < this.rulePaths.length; i++) {
-      if (!this.ruleDirs[i])
-        continue;
-      const rule = this.rulePaths[i];
-      if (path.length <= rule.length || !path.startsWith(rule) || path[rule.length] !== "/")
-        continue;
-      if (rule.length > longest) {
-        found = this.ruleOwners[i];
-        longest = rule.length;
-      }
-    }
-    return found;
   }
   checkOwners() {
     const p = `${this.dir}/OWNERS`;
@@ -5828,58 +5793,6 @@ ack-team: ${todo}
     const dir = slashes(abs);
     return dir.endsWith("/") ? dir.slice(0, -1) : dir;
   }
-  cmdOwner(args) {
-    let directory = ".";
-    let directorySet = false;
-    let i = 0;
-    while (i < args.length) {
-      const a = args[i];
-      if (a === "--dir") {
-        if (directorySet)
-          this.usageErr("owner takes --dir only once.");
-        if (args.length - i < 2)
-          this.usageErr("--dir needs a directory.");
-        directory = args[i + 1];
-        directorySet = true;
-        i += 2;
-      } else if (a === "--") {
-        i++;
-        break;
-      } else if (a === "-h" || a === "--help") {
-        this.help();
-        return 0;
-      } else if (a.startsWith("-")) {
-        this.usageErr(`unknown option '${a}'.`);
-      } else
-        break;
-    }
-    const files = args.slice(i);
-    if (files.length === 0)
-      this.usageErr("owner needs at least one file.");
-    const dir = this.resolveDir(directory);
-    if (dir === null || dir === "")
-      this.fail(2, `'${directory}' is not a directory.`, "pass the directory that contains OWNERS.");
-    this.dir = dir;
-    if (!this.readMap()) {
-      this.emit("owner", "missing", "OWNERS", `The OWNERS map ${this.mapError}. Correct the map and run ack-team owner again.`);
-      return this.rc;
-    }
-    for (const file of files) {
-      const path = this.inputPath(file);
-      if (path === null) {
-        const shown = file.replaceAll(TAB2, " ").replaceAll("\r", " ").replaceAll(`
-`, " ");
-        this.emit("owner", "missing", shown, "The requested path is outside the selected directory or contains a tab or newline. Use a relative file path below the selected directory.");
-        continue;
-      }
-      const owner = this.ownerFor(path);
-      if (owner !== null)
-        this.emit("owner", "ok", path, owner);
-      else
-        this.emit("owner", "missing", path, "No owner is mapped for this path. Add an exact or directory rule to OWNERS.");
-    }
-    return this.rc;
-  }
   cmdCheck(args) {
     if (args.length > 1)
       this.usageErr("check takes at most one directory.");
@@ -5915,8 +5828,6 @@ ack-team: ${todo}
     switch (sub) {
       case "check":
         return this.cmdCheck(rest);
-      case "owner":
-        return this.cmdOwner(rest);
       case "-h":
       case "--help":
       case "help":

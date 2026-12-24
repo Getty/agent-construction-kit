@@ -1159,9 +1159,7 @@ class SkillTest(Sandbox):
                         "ack-team prints the agent, skill and settings lines itself")
         self.assertNotRegex(team_ts, r'emit\("(?:hook|briefing)"')
         self.assertNotIn("hook", whats)
-        # `owner` is ack-team's subcommand (`ack-team owner FILE...`, tests/test_team.py), not a
-        # line of `check`; the project text no longer mentions it, so the What table omits it
-        self.assertEqual(whats, emitted - {"owner"},
+        self.assertEqual(whats, emitted,
                          "the What table of team-rules.md and ack-team differ")
 
     def test_every_repo_and_team_option_is_on_its_help(self):
