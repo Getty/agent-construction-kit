@@ -3,6 +3,9 @@ Revision history for agent-construction-kit
 {{$NEXT}}
   - The subcommand `ack-team owner` is gone; `ack-team check` still checks
     `OWNERS`.
+  - `/agent-setup` in a repository that already has a team now also proposes
+    the host skills its agents lack, when the project builds an agent or a
+    host extension.
 
 0.15.0    2026-12-23 18:11:55Z
   - `ack-team check`'s `leaf` line counts the homelab catalog's names only in a

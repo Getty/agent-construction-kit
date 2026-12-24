@@ -83,9 +83,9 @@ now; `ack-repo init` and `ack-repo disk-remote` are offers after the understandi
 - An admin folder (its rules header holds `shape=hub`): the kit was here before; "Again in the admin" of team-home.md first,
   before Step 3: its refresh question comes before any scan. Building an admin: [kind-admin.md](references/kind-admin.md).
 - A desktop or drive is no project: ask where, or suggest a new folder ("Where folders go" in team-home.md); `/agent-setup` there.
-- Agents exist, in no admin folder: read "An existing team" in team-analysis.md now; no survey, topics or brainstorming. Built by
-  the kit (a committed rules file whose first line starts `<!-- ack:`): an update. After Step 1 ask first what to refresh now:
-  this team or a new area. By hand: no refresh question. Then the scan's question (Step 3, stage 1),
+- Agents exist, in no admin folder: read "An existing team" in team-analysis.md now; no survey, topics or brainstorming, except
+  host skills it names. Built by the kit (a committed rules file whose first line starts `<!-- ack:`): an update. After Step 1 ask
+  first what to refresh now: this team or a new area. By hand: no refresh question. Then the scan's question (Step 3, stage 1),
   after its answer `ack-team check`; never overwrite an agent file unasked. A change: its plan and yes (stage 5), Steps 4 to 6.
 
 ## Step 3: talk first, then the plan

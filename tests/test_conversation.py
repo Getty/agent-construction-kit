@@ -151,6 +151,15 @@ class ConversationTest(unittest.TestCase):
             self.assertIn(words, text)
         self.assertIn("For an agent host: \"Agent hosts\" below.", squash(doc_section(card, "Skills")))
 
+    def test_an_existing_team_gets_the_host_skills_its_agents_lack(self):
+        # c113: an existing team skips the talk, yet a project for an agent host still gets its skills
+        self.assertIn("no survey, topics or brainstorming, except host skills it names",
+                      squash(read(SKILL)))
+        section = doc_section(REFS / "team-analysis.md", "An existing team")
+        self.assertIn("A project that builds an agent or a host extension: read `## Agent hosts` in "
+                      "[topics/software-development.md](topics/software-development.md); the host "
+                      "skills its agents lack are proposed among the plan's fixes", squash(section))
+
     def test_the_new_files_are_short_english_and_hold_nothing_real(self):
         for path in new_files():
             text = read(path)
